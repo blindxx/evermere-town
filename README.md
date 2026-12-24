@@ -27,3 +27,7 @@ A single shared Evermere, persisted in cloud Redis. The browser is a view and au
 Run `node --test` from the root. The tests cover server time and catch-up, concurrent requests, repeated actions, event limits, pause/speed, import validation, authentication, Redis REST commands, and a simulated browser client.
 
 Live Redis, HTTPS deployment and real browser verification must be completed after provisioning the database. Tests do not consume real Redis quota.
+
+## Developer sandbox
+
+Open `/?sandbox=1` or choose **Sandbox** from the map. This creates a disposable, browser-only world using the same map and simulation, without loading the live key or calling the cloud API. It starts fresh on reload. Developer controls advance time, choose a time of day, change weather, move a selected resident, gather residents, force events, inspect moving residents and road routes, and reset the isolated town. Export saves a sandbox-labeled JSON snapshot. Live import and cloud actions are not available in sandbox mode.
