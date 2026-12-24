@@ -1,0 +1,23 @@
+name: Production inspection
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    # Only a reviewed default-branch workflow may receive the environment secret.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: evermere-production-test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read-only production smoke check
+        env:
+          TOWN_TEST_KEY: ${{ secrets.TOWN_TEST_KEY }}
+        run: node scripts/production-smoke.cjs

@@ -7,7 +7,7 @@ A single shared Evermere, persisted in cloud Redis. The browser is a view and au
 1. Use the existing GitHub repository `blindxx/evermere-town`, with the project at its root (including api, lib, public, tests, package.json, and vercel.json).
 2. In Vercel, import the new repository into a **separate project** with the Other framework preset.
 3. In Vercel Storage/Marketplace, create and link a dedicated **Upstash Redis** database on the free tier. Do not reuse Disney Wait Planner's database or project.
-4. The integration should supply UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN. The compatible KV_REST_API_URL and KV_REST_API_TOKEN names are also accepted.
+4. Connect Redis to Production only. The integration should supply UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN. The compatible KV_REST_API_URL and KV_REST_API_TOKEN names are also accepted. Keep all Redis credentials and real town keys out of Preview and Development. The legacy Preview-only TOWN_ACCESS_KEY may be set to the non-secret placeholder local-only until that entry is removed.
 5. Add a secret production environment variable TOWN_ACCESS_KEY with a unique long password or random key (minimum 12 characters). Never commit this or the Redis token to GitHub.
 6. Redeploy, open the HTTPS website, and enter your town key. The first authorized request initializes the town. No continuously running server or scheduled task is required.
 
@@ -20,13 +20,37 @@ A single shared Evermere, persisted in cloud Redis. The browser is a view and au
 - Writes are atomic and immediate retries are idempotent. The saved state is compressed to reduce database transfer.
 - The newspaper retains the latest 600 stories and each resident the latest 35 memories. Export to retain an external snapshot.
 - Existing standalone JSON saves can be imported with confirmation.
-- The page is access-key gated. Do not share the owner key with outside agents; they can be offered a separate scoped API later. No external agent integration is enabled now.
+- The live page is owner-key gated. The optional production inspection API has separate read-only testing access; no external visitor or agent participation is enabled.
 
 ## Verification
 
 Run `node --test` from the root. The tests cover server time and catch-up, concurrent requests, repeated actions, event limits, pause/speed, import validation, authentication, Redis REST commands, and a simulated browser client.
 
 Live Redis, HTTPS deployment and real browser verification must be completed after provisioning the database. Tests do not consume real Redis quota.
+
+### Phase 3B.0 testing
+
+**Browser QA.** GitHub Actions runs the Node tests and Playwright desktop (1360×900) and phone (390×844) checks on PRs and main. The browser suite starts a local preview fixture using the actual preview mode and API handlers. It checks navigation, profile selection, guide, saved state, reload, catch-up, pause, reset, and both direct API denials; the page must make zero API requests. Its screenshots contain only disposable sandbox history and can be downloaded from the workflow artifacts.
+
+Run locally with Node 22:
+
+```sh
+npm test
+npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
+npx playwright install chromium
+node scripts/browser-smoke.cjs
+```
+
+For deployed-preview QA, use the same script with PREVIEW_URL set to the stable Evermere branch URL, including HTTPS, and EXPECTED_PREVIEW_BRANCH set to the exact Git branch. The script accepts only Evermere Git preview domains in the project account and verifies the branch scope. The Preview QA workflow also accepts these inputs for manual runs once the workflow is on main. Do not point browser tests at production.
+
+**Opening a preview for direct testing.** Keep Vercel Authentication enabled at project level. First verify that all live credentials are Production-only. The preview build fails if it sees any of the known town/Redis credential environment variables, except the exact non-secret legacy placeholder local-only for TOWN_ACCESS_KEY (it reports only variable names). Verify the new deployment's isolation build message and the preview API denial, then enable a Deployment Protection Exception only for its stable Git branch URL. Anyone with that URL can load the independent sandbox. Leave historical protected deployments and the production access gate unchanged. Older deployments keep their original environment and should not be made public without checking them. Repeat this check for new phase URLs.
+
+**Production tester setup (owner-approved, after the code is ready).** The optional GET /api/inspect-town endpoint returns the last persisted snapshot, its revision, the simulation clock anchor (clockAsOf), and when the read occurred (observedAt). It never initializes, catches up, or changes the town. The clock anchor may be behind real time if no owner has visited. The regular owner route continues to catch up on authorized requests. The tester key cannot use the owner route; all mutations remain owner-only.
+
+1. Generate a unique random inspection key (for example, with a password manager or `openssl rand -hex 32`) of at least 32 characters and configure TOWN_TEST_KEY as a **sensitive Production-only** variable. Never reuse TOWN_ACCESS_KEY. The inspection endpoint also requires the provider's **read-only** REST token (UPSTASH_REDIS_REST_READ_ONLY_TOKEN or KV_REST_API_READ_ONLY_TOKEN) and will never use the write-capable token.
+2. In GitHub repository Settings → Environments, create an environment named evermere-production-test, restrict deployment branches to main only, and add the same value as an environment secret named TOWN_TEST_KEY. Use the environment secret, not a repository-wide secret accessible to feature workflows. Keep the owner and Redis keys out of GitHub.
+3. After the owner approves and the production deployment includes the endpoint and key, dispatch the Production inspection workflow from main. It uses only GET requests against the fixed production hostname; no live snapshot content or credentials are printed. A missing key leaves the feature disabled. Verify write denials in the unit tests and isolated previews instead of trying destructive actions against production.
+4. To revoke access, remove the tester variable from Vercel, redeploy production with owner approval, and delete the GitHub environment secret. To rotate it, replace both values with a new random key and redeploy. Do not save credentials in chat memory, source files, URLs, screenshots, or logs.
 
 ## Developer sandbox
 
