@@ -21,12 +21,43 @@ function apply(town,action,now){
  case "weather":if(!["Clear","Rain","Mist","Cloudy"].includes(action.weather))throw Error("Invalid weather.");town.weather=action.weather;break;
  case "move":if(!Number.isInteger(action.person)||!town.people[action.person]||!Object.hasOwn(T.LOC,action.loc))throw Error("Invalid resident or location.");town.people[action.person].loc=action.loc;town.people[action.person].activity="exploring "+T.LOC[action.loc].name;break;
  case "gather":for(const person of town.people){person.loc="square";person.activity="gathering in the square";}break;
- case "event":case "forceEvent":if(!T.EVENTS.some(e=>e.id===action.event))throw Error("Unknown event.");if(action.type==="forceEvent")town.lastEvent=0;if(!T.introduce(town,action.event))throw Error("Only one normal event is allowed per town day.");break;
+ case "event":case "forceEvent":if(!T.EVENTS.some(e=>e.id===action.event))throw Error("Unknown event.");town.lastEvent=0;if(!T.introduce(town,action.event))throw Error("Could not introduce event.");break;
  default:throw Error("Unknown sandbox action.");
  }
  return town;
 }
-const api={advanceClock,apply};
+// Only sandbox snapshots use this store. Each browser origin and phase branch
+// has a distinct key. Read failures degrade to the in-memory sandbox.
+function openLocalStore(storage,scope){
+ const key=typeof scope==="string"&&scope?"evermere.sandbox.v1:"+scope:null;
+ let raw,enabled=!!storage&&!!key;
+ function sync(){
+  if(!enabled)return {status:"unavailable",changed:false};
+  try{
+   const next=storage.getItem(key);
+   if(next===raw)return {status:next===null?"empty":"saved",changed:false};
+   raw=next;
+   if(next===null)return {status:"empty",changed:true};
+   try{
+    const town=JSON.parse(next);
+    if(root.Town.valid(town))return {status:"saved",changed:true,town};
+   }catch{}
+   return {status:"invalid",changed:true};
+  }catch{enabled=false;return {status:"unavailable",changed:false};}
+ }
+ function save(town){
+  if(!enabled)return {status:"unavailable",changed:false};
+  // Avoid overwriting a newer snapshot already written by another tab.
+  const latest=sync();
+  if(latest.changed||latest.status==="unavailable")return latest;
+  try{
+   const next=JSON.stringify(town);
+   if(next!==raw)storage.setItem(key,next);raw=next;return {status:"saved",changed:false};
+  }catch{enabled=false;return {status:"unavailable",changed:false};}
+ }
+ return {key,sync,save};
+}
+const api={advanceClock,apply,openLocalStore};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 root.TownSandbox=api;
 })(globalThis);

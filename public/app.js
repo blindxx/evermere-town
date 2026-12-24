@@ -1,8 +1,8 @@
 const {LOC,PEOPLE,EVENTS,day,hour,mood,relation,pair}=Town, $=id=>document.getElementById(id);
 const liveDeployment=globalThis.EVERMERE_LIVE===true;
 const sandboxMode=!liveDeployment||/(?:^|[?&])sandbox=1(?:&|$)/.test(window.location?.search||"");
-const SESSION_KEY="evermere.cloud.key";let accessKey="",s=Town.fresh(),selected=0,edition=null,last=performance.now(),hover=-1;
-let connected=false,loading=false,revision=-1,generation=0,pollTimer=null,queue=Promise.resolve(),backlog=0;
+const SESSION_KEY="evermere.cloud.key";let accessKey="",s=Town.fresh(),selected=0,edition=null,expandedEdition=null,last=performance.now(),hover=-1;
+let connected=false,loading=false,revision=-1,generation=0,pollTimer=null,queue=Promise.resolve(),backlog=0,sandboxStore=null;
 if(!sandboxMode)try{accessKey=sessionStorage.getItem(SESSION_KEY)||"";}catch{}
 function cloudStatus(t){$("saveStatus").textContent=t;}
 function showGate(message=""){connected=false;document.body.classList.add("locked");$("cloudGate").hidden=false;$("gateStatus").textContent=message;}
@@ -24,37 +24,204 @@ async function request(action=null){
 }
 function enqueue(action=null){const task=queue.then(()=>request(action));queue=task.catch(()=>{});return task;}
 function action(type,fields={}){if(!connected)return;if(sandboxMode){sandboxAction(type,fields);return;}enqueue({id:crypto.randomUUID(),type,...fields});}
+function sandboxSaveStatus(status){
+ cloudStatus(status==="saved"?"Sandbox - saved locally":status==="unavailable"?"Sandbox - local only (saving unavailable)":"Sandbox - local save pending");
+}
+function adoptSandboxSnapshot(result){
+ if(!result.changed)return;
+ s=result.town||Town.fresh();
+ positions=TownMotion.create(s.people,LOC);refresh();
+ if(result.status==="invalid")$("devStatus").textContent="Local save was unreadable. Started a fresh sandbox.";
+}
+function syncSandbox(){
+ const result=sandboxStore.sync();
+ if(result.changed)adoptSandboxSnapshot(result);
+ if(result.status==="unavailable")sandboxSaveStatus(result.status);
+ return result;
+}
+function persistSandbox(){
+ const result=sandboxStore.save(s);
+ if(result.changed){
+  adoptSandboxSnapshot(result);
+  $("devStatus").textContent="Another tab changed the saved town. Refreshed from the latest snapshot.";
+ }
+ sandboxSaveStatus(result.status);
+ return !result.changed;
+}
 function sandboxAction(type,fields={}){
  if(!sandboxMode)return;
- try{const previous=s,oldTick=s.tick,oldLoc=s.people.map(a=>a.loc);s=TownSandbox.apply(s,{type,...fields},Date.now());if(type==="reset"||s!==previous||s.tick-oldTick>8||(s.paused&&s.people.some((a,i)=>a.loc!==oldLoc[i])))positions=TownMotion.create(s.people,LOC);refresh();cloudStatus("Sandbox · local only");$("devStatus").textContent="Applied: "+type;}
- catch(e){$("devStatus").textContent=e.message;}
+ try{
+  syncSandbox();
+  const previous=s,oldTick=s.tick,oldLoc=s.people.map(a=>a.loc);
+  s=TownSandbox.apply(s,{type,...fields},Date.now());
+  if(type==="reset"||s!==previous||s.tick-oldTick>8||(s.paused&&s.people.some((a,i)=>a.loc!==oldLoc[i])))positions=TownMotion.create(s.people,LOC);
+  if(persistSandbox())$("devStatus").textContent="Applied: "+type;
+  refresh();
+ }catch(e){$("devStatus").textContent=e.message;}
+}
+function advanceSandbox(forceSync=false){
+ if(!sandboxMode)return;
+ const now=Date.now();
+ // Read the store before a due tick or returning to the tab, not every animation frame.
+ if(!forceSync&&(s.paused||now-s.lastReal<300000/s.speed))return;
+ syncSandbox();
+ const oldTick=s.tick;
+ if(TownSandbox.advanceClock(s,now)){
+  if(s.tick-oldTick>8)positions=TownMotion.create(s.people,LOC);
+  persistSandbox();refresh();
+ }
 }
 function sandboxClock(){
- if(!sandboxMode)return;
- const oldTick=s.tick;if(TownSandbox.advanceClock(s,Date.now())){if(s.tick-oldTick>8)positions=TownMotion.create(s.people,LOC);refresh();}
- setTimeout(sandboxClock,1000);
+ advanceSandbox();setTimeout(sandboxClock,1000);
 }
 function schedulePoll(){if(pollTimer)clearTimeout(pollTimer);if(sandboxMode||!accessKey)return;pollTimer=setTimeout(async()=>{await enqueue();schedulePoll();},backlog?500:document.hidden?90000:s.speed===12?10000:30000);}
 $("accessForm").onsubmit=async e=>{e.preventDefault();if(sandboxMode||loading)return;loading=true;$("connect").disabled=true;$("gateStatus").textContent="Connecting…";accessKey=$("accessKey").value;generation++;revision=-1;if(await enqueue()){try{sessionStorage.setItem(SESSION_KEY,accessKey);}catch{};$("accessKey").value="";schedulePoll();}$("connect").disabled=false;loading=false;};
 $("signOut").onclick=()=>{if(!sandboxMode)clearKey();};
 const escape=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const time=h=>{let n=Math.floor(h);return (n%12||12)+":"+(h%1?"30":"00")+(n<12?" AM":" PM");};
-function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=s.traditions.length+" tradition"+(s.traditions.length===1?"":"s");$("historyCount").textContent=s.news.length+" stories";
- $("people").innerHTML=PEOPLE.map((p,i)=>{let a=s.people[i];return '<button class="person '+(i===selected?"selected":"")+'" data-person="'+i+'"><span class="portrait" style="background:'+p.color+'">'+p.icon+'</span><span><b>'+p.name+' · '+p.role+'</b><small>'+escape(a.activity)+'</small></span><span class="mood">'+mood(a)+'</span></button>'}).join("");
- document.querySelectorAll("[data-person]").forEach(b=>b.onclick=()=>{selected=+b.dataset.person;refresh();});
- let p=PEOPLE[selected], a=s.people[selected], oldOpen=[...$("profile").querySelectorAll("details")].map(x=>x.open);
- $("profile").innerHTML='<div class="profile"><h4>'+p.name+' <span class="tag">'+p.trait+'</span></h4><div>'+p.bio+'</div><div class="tag" style="margin-top:10px">LOCATION · '+escape(LOC[a.loc].name)+'</div><div style="margin-top:8px"><b>Personal ambition</b> · '+a.progress+'%</div><div>'+p.goal+'</div><div class="bar"><i style="width:'+a.progress+'%"></i></div><div class="tag">'+a.accomplished+' achievements · Energy '+Math.round(a.energy)+'%</div><details '+(oldOpen[0]?"open":"")+'><summary>Relationships</summary>'+PEOPLE.map((x,j)=>j===selected?"":'<div class="rel"><span>'+x.name+'</span><span>'+relation(s.rel[pair(j,selected)])+' · '+s.rel[pair(j,selected)]+'</span></div>').join("")+'</details><details '+(oldOpen[1]?"open":"")+'><summary>Personal memories ('+a.mem.length+')</summary>'+(a.mem.length?'<ul>'+a.mem.slice(0,10).map(m=>'<li>Day '+m.day+' · '+escape(m.text)+'</li>').join("")+'</ul>':'<div class="tag">A new chapter. Memories will accumulate.</div>')+'</details></div>';
- $("eventOptions").innerHTML=EVENTS.map(e=>'<button class="event" data-event="'+e.id+'" '+(s.lastEvent===d?"disabled":"")+'><span>'+e.icon+'</span>'+e.name+'</button>').join("");document.querySelectorAll("[data-event]").forEach(b=>b.onclick=()=>{edition=null;action("event",{event:b.dataset.event});});
- $("eventStatus").textContent=s.event?"Happening now: "+EVENTS.find(x=>x.id===s.event.id)?.name:s.lastEvent===d?"The town has had enough excitement today. Come back tomorrow.":"You may introduce one event per town day.";
- $("traditions").innerHTML=s.traditions.length?s.traditions.map(t=>'<div class="trad-item"><b>'+escape(t.name)+'</b><small>Every '+t.every+' days at '+escape(LOC[t.loc].name)+' · '+time(t.hour)+'</small><small>Started by '+t.founders.map(i=>PEOPLE[i].name).join(" & ")+' · '+t.gatherings+' gatherings</small></div>').join(""):'<p style="font-size:15px;line-height:1.5;color:#65786b">Nothing is tradition yet. When good friends share a memorable moment, something might take root.</p>';
- if(sandboxMode){$("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
- newspaper();$("mapHint").textContent=PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
+// The announcement is derived from the authoritative active event, not the button click.
+let lastEventNotice=null,eventPulseTimer=null,eventPulseGeneration=0;
+const reducedMotionMedia=window.matchMedia?.("(prefers-reduced-motion: reduce)");
+function stopEventPulse(){
+ eventPulseGeneration++;
+ if(eventPulseTimer!==null){clearTimeout(eventPulseTimer);eventPulseTimer=null;}
+ $("mapEvent").classList.remove("event-arrival");
 }
-function newspaper(){let days=[...new Set(s.news.map(n=>n.day))].sort((a,b)=>b-a);let current=edition===null?days[0]:edition;if(!days.includes(current))current=days[0];let index=days.indexOf(current),stories=s.news.filter(n=>n.day===current);$("edition").textContent="VOL. I · DAY "+(current||1);$("pageCount").textContent=index===0?"Latest edition":"Day "+current;$("older").disabled=index>=days.length-1;$("newer").disabled=index<=0;$("older").onclick=()=>{edition=days[index+1];newspaper();};$("newer").onclick=()=>{edition=index===1?null:days[index-1];newspaper();};let n=stories[0];$("headline").innerHTML=n?'<div class="headline"><div class="kicker">'+escape(n.kind).toUpperCase()+' · '+time(n.hour)+'</div><h3>'+escape(n.title)+'</h3><p>'+escape(n.body)+'</p></div>':"No news yet.";$("articles").innerHTML=stories.slice(1,8).map(n=>'<div class="article"><div class="kicker">'+escape(n.kind).toUpperCase()+' · '+time(n.hour)+'</div><h4>'+escape(n.title)+'</h4><p>'+escape(n.body)+'</p></div>').join("");if(stories.length>8){let b=document.createElement("button");b.textContent="Read "+(stories.length-8)+" more stories";b.className="event";b.style.marginTop="12px";b.onclick=()=>{b.replaceWith(...stories.slice(8).map(n=>{let div=document.createElement("div");div.className="article";div.innerHTML='<div class="kicker">'+escape(n.kind).toUpperCase()+' · '+time(n.hour)+'</div><h4>'+escape(n.title)+'</h4><p>'+escape(n.body)+'</p>';return div;}));};$("articles").append(b);}}
+function startEventPulse(){
+ stopEventPulse();
+ // The same banner is visible across mobile views; never replay on navigation.
+ if(document.hidden||reducedMotionMedia?.matches)return;
+ const banner=$("mapEvent"),generation=eventPulseGeneration;
+ void banner.offsetWidth;banner.classList.add("event-arrival");
+ // Fallback when animationend is not delivered (hidden or interrupted animation).
+ eventPulseTimer=setTimeout(()=>{if(generation===eventPulseGeneration)stopEventPulse();},1000);
+}
+function initEventPulse(){
+ const banner=$("mapEvent");
+ const finish=e=>{
+  if(e.target!==banner||e.animationName!=="event-arrival")return;
+  // Ignore a delayed cancellation/completion belonging to an older pulse if
+  // another accepted occurrence already started a new animation.
+  if(banner.getAnimations?.().some(a=>a.animationName==="event-arrival"&&a.playState==="running"))return;
+  stopEventPulse();
+ };
+ banner.addEventListener("animationend",finish);
+ banner.addEventListener("animationcancel",finish);
+ reducedMotionMedia?.addEventListener?.("change",()=>{if(reducedMotionMedia.matches)stopEventPulse();});
+}
+
+function updateEventNotice(activeEvent){
+ const banner=$("mapEvent");
+ if(!activeEvent){if(lastEventNotice!==null){stopEventPulse();banner.textContent="";banner.title="";}banner.hidden=true;lastEventNotice=null;return;}
+ // A repeated sandbox intervention can have the same ID and expiration in the very same tick.
+ // The newest matching recorded event story distinguishes those accepted occurrences.
+ const story=s.news.find(n=>n.title===activeEvent.name&&(n.kind==="A little intervention"||n.kind==="Chance encounter"));
+ const key=activeEvent.id+":"+s.event.until;
+ const newOccurrence=!lastEventNotice||lastEventNotice.key!==key||(story&&lastEventNotice.storyId!==story.id);
+ banner.hidden=false;
+ if(newOccurrence){
+  banner.textContent="Happening now: "+activeEvent.icon+" "+activeEvent.name;
+  banner.title=activeEvent.desc;
+  startEventPulse();
+ }
+ lastEventNotice={key,storyId:story?.id??lastEventNotice?.storyId};
+}
+const mobileViews={town:"townTitle",residents:"residentsHeading",events:"eventsHeading",news:"newsHeading"};
+let mobileView="town",openResident=null,renderedResident=null;
+const residentMobileMedia=window.matchMedia?.("(max-width: 780px)");
+function isResidentMobile(){return !!residentMobileMedia?.matches;}
+function revealResident(i){
+ const button=$("residentButton"+i),wrap=$("map").closest?.(".mapwrap");
+ if(wrap)button.style.scrollMarginTop=(Math.ceil(wrap.getBoundingClientRect().height)+8)+"px";
+ button.scrollIntoView?.({block:"start"});
+}
+function selectResident(i,toggle=false){
+ if(!Number.isInteger(i)||!PEOPLE[i])return;
+ selected=i;
+ openResident=toggle&&isResidentMobile()&&openResident===i?null:i;
+ refresh();
+ if(isResidentMobile()&&mobileView==="residents"&&openResident===i)revealResident(i);
+}
+function initResidentCards(){
+ $("people").innerHTML=PEOPLE.map((p,i)=>'<button type="button" class="person" id="residentButton'+i+'" data-person="'+i+'"><span class="portrait" style="background:'+p.color+'">'+p.icon+'</span><span><b>'+escape(p.name)+' &middot; '+escape(p.role)+'</b><small id="residentActivity'+i+'"></small></span><span class="mood" id="residentMood'+i+'"></span><span class="resident-chevron" aria-hidden="true"></span></button><div class="resident-slot" id="residentSlot'+i+'"></div>').join("");
+ PEOPLE.forEach((p,i)=>{$("residentButton"+i).onclick=()=>selectResident(i,true);});
+ residentMobileMedia?.addEventListener?.("change",()=>refresh());
+}
+function refreshResidentCards(){
+ const mobile=isResidentMobile(),expanded=mobile&&openResident===selected,profile=$("profile");
+ PEOPLE.forEach((p,i)=>{
+  const button=$("residentButton"+i),a=s.people[i];
+  button.classList.toggle("selected",i===selected);
+  $("residentActivity"+i).textContent=a.activity;
+  $("residentMood"+i).innerHTML=TownGuide.chip(mood(a));
+  if(mobile){button.setAttribute("aria-controls","profile");button.setAttribute("aria-expanded",String(expanded&&i===selected));button.removeAttribute?.("aria-pressed");}
+  else{button.removeAttribute?.("aria-expanded");button.removeAttribute?.("aria-controls");button.setAttribute("aria-pressed",String(i===selected));}
+ });
+ const target=expanded?$("residentSlot"+selected):$("residentsPanel");
+ if(profile.parentElement!==target)target.append(profile);
+ profile.hidden=mobile&&!expanded;
+}
+function setMobileView(view){
+ if(!Object.hasOwn(mobileViews,view))return false;
+ if(view!==mobileView)stopEventPulse();
+ mobileView=view;document.body.setAttribute("data-mobile-view",view);
+ document.querySelectorAll("[data-mobile-tab]").forEach(button=>{
+  if(button.dataset.mobileTab===view)button.setAttribute("aria-current","page");
+  else button.removeAttribute("aria-current");
+ });
+ window.scrollTo?.(0,0);
+ // Keep the selected tab focused if the Town heading is visually hidden on mobile.
+ if(view!=="town")$(mobileViews[view]).focus?.({preventScroll:true});
+ return true;
+}
+function initMobileNavigation(){
+ initResidentCards();
+ document.querySelectorAll("[data-mobile-tab]").forEach(button=>button.onclick=()=>setMobileView(button.dataset.mobileTab));
+ $("quickResident").innerHTML=PEOPLE.map((p,i)=>'<option value="'+i+'">'+escape(p.name+' - '+p.role)+'</option>').join("");
+ $("quickResident").onchange=()=>{const i=Number($("quickResident").value);if(Number.isInteger(i)&&PEOPLE[i])selectResident(i);};
+ $("quickProfile").onclick=()=>{setMobileView("residents");selectResident(selected);$("residentButton"+selected).focus?.({preventScroll:true});};
+ $("mobileMode").hidden=!sandboxMode;
+}
+function refreshQuickResident(p,a){
+ $("quickPortrait").textContent=p.icon;$("quickPortrait").style.background=p.color;
+ $("quickResident").value=String(selected);
+ $("quickMood").innerHTML=TownGuide.chip(mood(a));
+ $("quickEnergy").innerHTML='Energy: '+TownGuide.energyChip(a.energy);
+ $("quickGoal").textContent=p.goal;
+ $("quickProgress").textContent=Math.round(a.progress)+"%";
+ $("quickMeter").innerHTML=TownGuide.track(a.progress,"Ambition progress");
+}
+function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("mapClockDay").textContent=$("date").textContent;$("mapClockTime").textContent=$("time").textContent;$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=s.traditions.length+" tradition"+(s.traditions.length===1?"":"s");$("historyCount").textContent=s.news.length+" stories";
+ refreshResidentCards();
+
+ let p=PEOPLE[selected], a=s.people[selected];refreshQuickResident(p,a);let oldOpen=renderedResident===selected?[...$("profile").querySelectorAll("details")].map(x=>x.open):[];renderedResident=selected;
+ const info=TownGuide.help;
+ $("profile").innerHTML='<div class="profile"><div class="profile-heading"><span class="profile-portrait" style="background:'+p.color+'">'+p.icon+'</span><div><h4>'+p.name+'</h4><div class="tag">'+p.role+' · '+p.trait+'</div></div></div><p class="profile-bio">'+p.bio+'</p><div class="profile-current"><div class="tag">CURRENT ACTIVITY</div><strong>'+escape(a.activity)+'</strong><div class="tag">'+escape(LOC[a.loc].name)+'</div></div><div class="profile-metrics"><div class="metric-row"><b>Mood '+info("wellbeing","What mood means")+'</b>'+TownGuide.chip(mood(a))+'</div>'+TownGuide.track(a.mood,mood(a))+'<div class="metric-row"><b>Energy '+info("wellbeing","What energy means")+'</b>'+TownGuide.energyChip(a.energy)+'</div>'+TownGuide.energyTrack(a.energy)+'<div class="metric-row"><b>Personal journey '+info("wellbeing","How ambition chapters and achievements work")+'</b></div>'+TownGuide.chapter(a,p)+'</div><div class="profile-detail-head"><b>Connections</b>'+info("relationships","What relationship scores mean")+'</div><details '+(oldOpen[0]?"open":"")+'><summary>Relationships</summary>'+PEOPLE.map((x,j)=>{if(j===selected)return "";const score=s.rel[pair(j,selected)],label=relation(score);return '<div class="rel-card"><div class="rel"><span><span aria-hidden="true">'+x.icon+'</span> '+x.name+'</span>'+TownGuide.chip(label)+'</div>'+TownGuide.track(score,label,-100,100)+'</div>';}).join("")+'</details><details '+(oldOpen[1]?"open":"")+'><summary>Personal memories ('+a.mem.length+')</summary>'+(a.mem.length?'<ul class="memory-list">'+a.mem.map(m=>'<li><span class="memory-day">Day '+m.day+'</span>'+escape(m.text)+'</li>').join("")+'</ul>':'<div class="tag">A new chapter. Memories will accumulate.</div>')+'</details></div>';
+
+ $("eventOptions").innerHTML=EVENTS.map(e=>'<button class="event" data-event="'+e.id+'" '+(!sandboxMode&&s.lastEvent===d?"disabled":"")+'><span>'+e.icon+'</span><span class="event-copy"><b>'+escape(e.name)+'</b><small>'+escape(e.desc)+'</small></span></button>').join("");document.querySelectorAll("[data-event]").forEach(b=>b.onclick=()=>{edition=null;action("event",{event:b.dataset.event});});
+ const activeEvent=EVENTS.find(e=>e.id===s.event?.id);
+ updateEventNotice(activeEvent);
+ $("eventStatus").textContent=sandboxMode?"Sandbox: introduce another event anytime. It replaces the current one.":s.lastEvent===d?"Today’s intervention has been used. Come back tomorrow.":"You may introduce one event per town day.";
+ $("traditions").innerHTML=s.traditions.length?s.traditions.map(t=>TownGuide.traditionCard(t,Town,time,d,h)).join(""):'<div class="trad-empty"><span aria-hidden="true">&#10047;</span><strong>A tradition is waiting to begin</strong><p>When friends share a memorable moment, a recurring gathering may take root.</p></div>';
+ if(sandboxMode){$("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
+ newspaper();$("mapHint").textContent="Following "+PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
+}
+function newspaper(){
+ const days=[...new Set(s.news.map(n=>n.day))].sort((a,b)=>b-a);let current=edition===null?days[0]:edition;
+ if(!days.includes(current))current=days[0];const index=days.indexOf(current),stories=s.news.filter(n=>n.day===current),expanded=expandedEdition===current&&stories.length>8;
+ $("edition").textContent="VOL. I · DAY "+(current||1);$("pageCount").textContent=!days.length?"No editions":(index===0?"Latest":"Day "+current)+" · "+(index+1)+"/"+days.length;
+ $("older").disabled=index<0||index>=days.length-1;$("newer").disabled=index<=0;
+ $("older").onclick=()=>{if(index>=0&&index<days.length-1){edition=days[index+1];newspaper();}};
+ $("newer").onclick=()=>{if(index>0){edition=index===1?null:days[index-1];newspaper();}};
+ const article=(n,heading)=>'<div class="'+(heading?"headline":"article")+'"><div class="kicker">'+escape(n.kind).toUpperCase()+' · '+time(n.hour)+'</div><'+(heading?"h3":"h4")+'>'+escape(n.title)+'</'+(heading?"h3":"h4")+'><p>'+escape(n.body)+'</p></div>';
+ $("headline").innerHTML=stories[0]?article(stories[0],true):"No news yet.";
+ $("articles").innerHTML=stories.slice(1,expanded?undefined:8).map(n=>article(n,false)).join("");
+ if(stories.length>8){const b=document.createElement("button");b.textContent=expanded?"Show fewer stories":"Read "+(stories.length-8)+" more stories";b.className="event";b.style.marginTop="12px";b.onclick=()=>{expandedEdition=expanded?null:current;newspaper();};$("articles").append(b);}
+}
 $("play").onclick=()=>action("pause",{paused:!s.paused});document.querySelectorAll(".speed").forEach(b=>b.onclick=()=>action("speed",{speed:+b.dataset.speed}));$("step").onclick=()=>action("step");
 $("export").onclick=()=>{if(!connected)return;let url=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download=(sandboxMode?"Evermere-sandbox-day-":"Evermere-day-")+day(s)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);};
-$("import").onclick=()=>{if(!sandboxMode)$("file").click();};$("file").onchange=async()=>{try{if(sandboxMode)return;let f=$("file").files[0];if(!f)return;let data=JSON.parse(await f.text());if(!Town.valid(data))throw Error("not a town");if(confirm("Replace your current town with the imported history?")){selected=0;edition=null;action("import",{town:data,confirm:true});}}catch{alert("This file is not a valid Evermere town save.");}$("file").value="";};
-$("reset").onclick=()=>{if(confirm(sandboxMode?"Reset this disposable sandbox town?":"Start a new Evermere? Your current history will be erased unless you export it first.")){selected=0;edition=null;action("reset",{confirm:true});}};
+$("import").onclick=()=>{if(!sandboxMode)$("file").click();};$("file").onchange=async()=>{try{if(sandboxMode)return;let f=$("file").files[0];if(!f)return;let data=JSON.parse(await f.text());if(!Town.valid(data))throw Error("not a town");if(confirm("Replace your current town with the imported history?")){selected=0;openResident=null;edition=null;expandedEdition=null;action("import",{town:data,confirm:true});}}catch{alert("This file is not a valid Evermere town save.");}$("file").value="";};
+$("reset").onclick=()=>{if(confirm(sandboxMode?"Reset this saved sandbox town?":"Start a new Evermere? Your current history will be erased unless you export it first.")){selected=0;openResident=null;edition=null;expandedEdition=null;action("reset",{confirm:true});}};
 const canvas=$("map"), ctx=canvas.getContext("2d"), W=1000,H=660, scenery=document.createElement("canvas");scenery.width=W;scenery.height=H;let g=scenery.getContext("2d");
 function path(c,pts,fill,stroke,width=1){c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));if(fill){c.closePath();c.fillStyle=fill;c.fill();}if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.lineJoin="round";c.lineCap="round";c.stroke();}}
 function ellipse(c,x,y,rx,ry,fill,stroke=null,w=1){c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=w;c.stroke();}}
@@ -156,11 +323,17 @@ function draw(t,dt){
  displayPos.sort((a,b)=>a.y-b.y).forEach(p=>drawResident(ctx,p.x,p.y,p.i,vt));
 }
 function hit(e){let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;return displayPos.slice().reverse().find(p=>Math.hypot(p.x-x,p.y-17-y)<28)?.i??-1;}
-canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0){selected=i;refresh();}});
+canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0)selectResident(i);});
 function frame(t){const dt=Math.max(0,t-last);last=t;draw(t,Math.min(dt,80));requestAnimationFrame(frame);}
-document.addEventListener("visibilitychange",()=>{if(!sandboxMode&&!document.hidden&&accessKey){enqueue().then(schedulePoll);}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopEventPulse();if(!document.hidden){if(sandboxMode)advanceSandbox(true);else if(accessKey)enqueue().then(schedulePoll);}});
 function initSandbox(){
- s=Town.fresh();s.lastReal=Date.now();positions=TownMotion.create(s.people,LOC);hideGate();
+ let storage=null;try{storage=window.localStorage;}catch{}
+ const scope=globalThis.EVERMERE_SANDBOX_SCOPE===undefined?(liveDeployment?"production-sandbox":"local:development"):globalThis.EVERMERE_SANDBOX_SCOPE;
+ sandboxStore=TownSandbox.openLocalStore(storage,scope);
+ const loaded=sandboxStore.sync();
+ s=loaded.town||Town.fresh();
+ TownSandbox.advanceClock(s,Date.now());positions=TownMotion.create(s.people,LOC);hideGate();
+ window.addEventListener?.("storage",event=>{if(event.key===sandboxStore.key||event.key===null)advanceSandbox(true);});
  $("sandboxPanel").hidden=false;$("sandboxLink").hidden=true;$("sandboxExit").hidden=!liveDeployment;
  $("townTitle").textContent="Evermere Sandbox";$("clockCaption").textContent="Sandbox clock · no cloud connection";$("reset").textContent="Reset sandbox";$("import").hidden=true;$("signOut").hidden=true;
  $("devLocation").innerHTML=Object.entries(LOC).map(([id,l])=>'<option value="'+id+'">'+escape(l.name)+'</option>').join("");
@@ -172,7 +345,9 @@ function initSandbox(){
  $("devGather").onclick=()=>action("gather");
  $("devForceEvent").onclick=()=>action("forceEvent",{event:$("devEvent").value});
  $("devReset").onclick=()=>$("reset").onclick();
- cloudStatus("Sandbox · local only");sandboxClock();
+ persistSandbox();if(loaded.status==="invalid")$("devStatus").textContent="Local save was unreadable. Started a fresh sandbox.";sandboxClock();
 }
+initEventPulse();
+initMobileNavigation();
 if(sandboxMode)initSandbox();
 refresh();requestAnimationFrame(frame);if(!sandboxMode&&accessKey){enqueue().then(ok=>{if(ok)schedulePoll();});}
