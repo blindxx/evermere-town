@@ -27,3 +27,15 @@ test('preview scope follows Git branch rather than commit; production sandbox an
  assert.equal(sandboxScope({VERCEL_ENV:"preview"}),null);
  const box={};vm.runInNewContext(clientConfig(env),box);assert.equal(box.EVERMERE_SANDBOX_SCOPE,"preview:phase-3/town-guide");
 });
+
+test('preview build fails closed if any live credentials are attached and never prints values',()=>{
+ const {assertPreviewIsolation}=require('../lib/deployment-mode');
+ const vars=['TOWN_ACCESS_KEY','TOWN_TEST_KEY','KV_REST_API_URL','KV_REST_API_TOKEN','KV_REST_API_READ_ONLY_TOKEN','KV_URL','REDIS_URL','UPSTASH_REDIS_REST_URL','UPSTASH_REDIS_REST_TOKEN','UPSTASH_REDIS_REST_READ_ONLY_TOKEN'];
+ for(const key of vars){
+  const env={VERCEL_ENV:'preview',[key]:'secret-value-test'};
+  assert.throws(()=>assertPreviewIsolation(env),e=>e.message.includes(key)&&!e.message.includes('secret-value-test'));
+ }
+ assert.doesNotThrow(()=>assertPreviewIsolation({VERCEL_ENV:'preview',TOWN_ACCESS_KEY:'local-only'}));
+ assert.throws(()=>assertPreviewIsolation({VERCEL_ENV:'preview',TOWN_TEST_KEY:'local-only'}));
+ assert.doesNotThrow(()=>assertPreviewIsolation({VERCEL_ENV:'production',TOWN_ACCESS_KEY:'owner-fixture'}));
+});

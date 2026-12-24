@@ -4,3 +4,5 @@
 .vercel/
 node_modules/
 public/deployment-mode.js
+
+qa-artifacts/

@@ -1,0 +1,23 @@
+"use strict";
+const assert=require("node:assert/strict");
+const URL="https://evermere-town.vercel.app/api/inspect-town";
+(async()=>{
+ const key=process.env.TOWN_TEST_KEY;
+ if(typeof key!=="string"||key.trim().length<32)throw Error("Configure the production tester secret first.");
+ const options={method:"GET",redirect:"error",cache:"no-store"};
+ const anonymous=await fetch(URL,options);
+ assert.equal(anonymous.status,401,"Anonymous inspection should be denied");
+ const response=await fetch(URL,{...options,headers:{Authorization:"Bearer "+key}});
+ assert.equal(response.status,200,"Authenticated read-only snapshot should be available");
+ assert.match(response.headers.get("cache-control")||"",/no-store/);
+ const snapshot=await response.json();
+ assert.equal(snapshot.access,"read-only");
+ assert(Number.isInteger(snapshot.revision)&&snapshot.revision>=0);
+ assert(Number.isFinite(snapshot.observedAt)&&Number.isFinite(snapshot.clockAsOf));
+ assert(Number.isInteger(snapshot.town?.tick)&&snapshot.town.tick>=0);
+ assert.equal(snapshot.town?.people?.length,6);
+ assert(Array.isArray(snapshot.town?.news));
+ assert(!Object.hasOwn(snapshot,"requests"));
+ // Public repository: do not publish actual live history, timestamps, keys or scores.
+ console.log("Production inspection authenticated successfully. Saved-town shape and no-store verified.");
+})().catch(()=>{console.error("Production inspection failed. Check deployment, tester secret, read-only database configuration and authentication.");process.exitCode=1;});
