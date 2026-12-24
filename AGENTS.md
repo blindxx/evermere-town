@@ -1,11 +1,13 @@
 # AGENTS.md — Evermere Town
 
 ## Project purpose
-Evermere is an original, persistent, cozy town simulation. The world and residents evolve autonomously. The roadmap includes public visits, controlled community participation, and AI visitors; these are future features, not current authorization grants.
+Evermere is an original, persistent, cozy town with stories worth following. Residents live autonomously, develop relationships, make choices, and leave an understandable history. The design principle is **see it, understand it, remember it**: visible interactions, meaningful resident status and recorded consequences. Humans and future AI visitors should have a reason to return and discover what changed. See `ROADMAP.md` for the staged direction; planned features are not current authorization grants.
 
 ## Working conventions
 - Branch from the intended base and use a focused pull request. Do not deploy to production, merge, reset the world, or change live configuration without the owner's approval.
 - Keep changes scoped to the requested phase. Preserve the original art direction and existing functional behavior unless the task calls for a change.
+- Update the Town Guide and relevant contextual help in the same PR whenever a mechanic, role, relationship, status, event, or control changes. Help must reflect actual behavior, distinguish visual decoration from simulated events, and never promise unimplemented features.
+- Record durable project direction in `ROADMAP.md`; keep implementation details in README and standing review rules here. Do not advance a phase without owner approval.
 - Runtime: Node.js 22 on Vercel. The project uses plain browser JavaScript and Canvas, a serverless API, and Upstash Redis REST. Avoid unnecessary packages and infrastructure.
 - Run `npm test` (or `node --test`) from the repository root. Add regression tests for new behavior and bug fixes. Record actual test results; distinguish automated coverage from browser and live-service verification.
 
@@ -15,7 +17,7 @@ Evermere is an original, persistent, cozy town simulation. The world and residen
 - Redis is the authoritative shared state. Flag changes that make browser-local state authoritative, silently reset saves, discard catch-up time, or diverge across devices.
 - Preserve atomic compare-and-set updates, retry idempotency and revision ordering. Flag a reproducible race, duplicated action, stale write, incorrect pause/speed accounting, or lost progress.
 - Preserve existing save/import compatibility unless an explicit, tested migration is provided. Validate imported and request data before changing persistent state.
-- Keep the simulation's rules separate from decorative rendering. A visual animation must not advance the authoritative clock, fabricate a persistent interaction, or trigger extra writes.
+- Keep the simulation's rules separate from decorative rendering. A visual animation must not advance the authoritative clock, fabricate a persistent interaction, or trigger extra writes. Phase 3B should connect visible social expressions to real recorded events, including participants, causes and consequences; future agent visit summaries must be grounded in those records, not invented.
 
 ### Security, participation and deployment
 - Existing releases are access-key gated. A later public town may allow read-only or deliberately scoped visitor actions; this must not accidentally grant admin capabilities. Enforce authorization and input validation on the server, not only in the UI.
@@ -29,7 +31,7 @@ Evermere is an original, persistent, cozy town simulation. The world and residen
 ### Frontend and animation
 - Road routes should follow the same geometry as the displayed streets. Motion should remain continuous when a destination changes mid-walk; first load and major catch-up may align directly with the current snapshot instead of replaying stale travel.
 - Keep visual movement independent of frame rate and network polling. Pause and reduced-motion settings must remain usable. Moving residents should remain selectable and their displayed profile should refer to the selected resident.
-- Check responsive layout and the map at practical desktop and mobile sizes when changing UI. A simulated browser test is not a substitute for visual verification; disclose if a real preview was not tested.
+- Check responsive layout and the map at practical desktop and mobile sizes when changing UI. Contextual help must be keyboard accessible, dismissible, and must not interfere with live simulation controls. A simulated browser test is not a substitute for visual verification; disclose if a real preview was not tested.
 
 ### Review findings
 - Prioritize actionable regressions in the changed code: data loss, security, synchronization, runtime errors, or materially incorrect behavior. Report the specific file/line, triggering scenario, impact and a practical fix.

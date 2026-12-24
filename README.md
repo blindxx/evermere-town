@@ -1,6 +1,6 @@
 # The Little Town That Keeps Going — Cloud Edition
 
-A single shared Evermere, persisted in cloud Redis. The browser is a view and authorized controller, not the simulation authority.
+A single shared Evermere, persisted in cloud Redis. The browser is a view and authorized controller, not the simulation authority. Evermere is a persistent cozy town with stories worth following: see resident interactions, understand their motivations and remember meaningful changes. See [ROADMAP.md](ROADMAP.md) for the project vision and staged development direction.
 
 ## Deployment
 
@@ -35,3 +35,7 @@ Open `/?sandbox=1` or choose **Sandbox** from the map. This creates a disposable
 ### Preview-first workflow
 
 Vercel preview deployments open sandbox mode at the root automatically. The build generates a public boolean from Vercel's system `VERCEL_ENV` variable; no secrets are exposed. Only production builds open the authenticated live town, and only production runtime permits the live town API. Missing or unrecognized environment values default to sandbox and deny the cloud API. In production, `/?sandbox=1` remains available; preview cannot switch into live mode. Local static development defaults to sandbox.
+
+## Town Guide and contextual help
+
+Open **Town Guide** beside the map or use the contextual information buttons beside resident metrics, relationships, events, traditions and the newspaper. The guide explains existing mechanics, roles, status bands and history. Update the relevant guide sections whenever changing a mechanic or interface control. Phase 3 improves understanding and presentation without changing simulation rules or live permissions.
