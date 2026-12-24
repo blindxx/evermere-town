@@ -1,0 +1,85 @@
+(function(root){
+"use strict";
+// The same centerlines used to paint the village paths. Coordinates are map pixels.
+const ROADS=[
+ {points:[[103,177],[170,235],[292,220],[395,245],[498,326],[708,401],[881,431]],width:27},
+ {points:[[94,472],[160,425],[228,413],[360,391],[498,326],[570,251],[731,202],[862,138]],width:25},
+ {points:[[113,320],[228,320],[292,220],[395,176],[498,137],[590,185],[731,202],[830,255],[863,310],[708,401]],width:22},
+ {points:[[498,137],[498,326],[505,525]],width:28},
+ {points:[[228,413],[333,475],[505,525],[650,480],[708,401]],width:20}
+];
+const key=p=>p.join(","), distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const nodes=new Map(),edges=[];
+for(const {points} of ROADS)for(let i=1;i<points.length;i++){
+ const a=points[i-1],b=points[i],ak=key(a),bk=key(b),len=distance(a,b);
+ if(!nodes.has(ak))nodes.set(ak,{point:a,links:[]});
+ if(!nodes.has(bk))nodes.set(bk,{point:b,links:[]});
+ nodes.get(ak).links.push([bk,len]);nodes.get(bk).links.push([ak,len]);edges.push([a,b]);
+}
+function shortest(start,end){
+ const costs=new Map([[start,0]]),prev=new Map(),pending=new Set(nodes.keys());
+ while(pending.size){
+  let current=null,best=Infinity;
+  for(const k of pending){const cost=costs.get(k)??Infinity;if(cost<best){current=k;best=cost;}}
+  if(current===null)break;
+  if(current===end){const points=[];for(let k=end;k!==undefined;k=prev.get(k))points.unshift(nodes.get(k).point);return {points,cost:best};}
+  pending.delete(current);
+  for(const [next,len] of nodes.get(current).links){if(best+len<(costs.get(next)??Infinity)){costs.set(next,best+len);prev.set(next,current);}}
+ }
+ throw new Error("Disconnected town road");
+}
+function nearestRoad(p){
+ let best;
+ for(const [a,b] of edges){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy))),q=[a[0]+dx*t,a[1]+dy*t],gap=distance(q,p);
+  if(!best||gap<best.gap)best={a,b,q,gap};
+ }
+ return best;
+}
+function route(from,to){
+ const {a,b,q}=nearestRoad(from),end=key(to);
+ const choices=[a,b].map(p=>{const r=shortest(key(p),end);return {points:[q,...r.points],cost:distance(q,p)+r.cost};});
+ return choices.sort((x,y)=>x.cost-y.cost)[0].points.filter((p,i,all)=>distance(p,i?all[i-1]:from)>.01);
+}
+function anchor(loc,locations){const l=locations[loc];return [l.x,l.y];}
+function create(residents,locations){
+ return residents.map((a,i)=>{const [x,y]=localTarget(a.loc,i,0,locations);return {x,y,loc:a.loc,waypoints:[],moving:false,arrived:true,dwell:0,cycle:0,settled:false};});
+}
+function step(p,queue,amount){
+ while(queue.length&&amount>0){
+  const target=queue[0],d=distance([p.x,p.y],target);
+  if(d<=amount+.001){p.x=target[0];p.y=target[1];queue.shift();amount-=d;}
+  else{p.x+=(target[0]-p.x)*amount/d;p.y+=(target[1]-p.y)*amount/d;amount=0;}
+ }
+}
+function localTarget(loc,i,cycle,locations){
+ const [x,y]=anchor(loc,locations);
+ const angle=i*2.399+cycle*2.17;
+ const r=loc==="square"?19:loc.startsWith("home")?8:12;
+ return [x+Math.cos(angle)*r,y+Math.sin(angle)*r];
+}
+function advance(positions,residents,locations,dt,speed,paused,reduced=false){
+ if(paused&&!reduced)return;
+ const seconds=Math.min(Math.max(dt,0),100)/1000;
+ residents.forEach((a,i)=>{
+  const p=positions[i],dest=anchor(a.loc,locations);
+  if(reduced){const target=localTarget(a.loc,i,0,locations);p.x=target[0];p.y=target[1];p.loc=a.loc;p.waypoints=[];p.moving=false;p.arrived=true;return;}
+  if(p.loc!==a.loc){
+   p.loc=a.loc;p.waypoints=route([p.x,p.y],dest);p.arrived=false;p.settled=false;p.dwell=0;
+  }
+  if(!p.arrived){
+   step(p,p.waypoints,seconds*(speed===12?46:speed===3?32:23));
+   p.moving=p.waypoints.length>0;
+   if(!p.moving){p.arrived=true;p.dwell=0;}
+   return;
+  }
+  // Small local activity loops, rather than making new simulation decisions.
+  if(a.loc.startsWith("home")&&p.settled){p.moving=false;return;}
+  if(p.waypoints.length){step(p,p.waypoints,seconds*12);p.moving=p.waypoints.length>0;if(!p.moving){p.settled=true;p.dwell=2.2+(i%3)*.8;}return;}
+  p.moving=false;p.dwell-=seconds;
+  if(p.dwell<=0){p.waypoints=[localTarget(a.loc,i,p.cycle++,locations)];p.moving=true;}
+ });
+}
+const api={ROADS,route,create,advance};
+if(typeof module!=="undefined"&&module.exports)module.exports=api;
+root.TownMotion=api;
+})(globalThis);

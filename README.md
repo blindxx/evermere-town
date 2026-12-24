@@ -4,7 +4,7 @@ A single shared Evermere, persisted in cloud Redis. The browser is a view and au
 
 ## Deployment
 
-1. Create the private GitHub repository `blindxx/little-town-keeps-going`, and upload this project at its root (including api, lib, public, tests, package.json, and vercel.json).
+1. Use the existing GitHub repository `blindxx/evermere-town`, with the project at its root (including api, lib, public, tests, package.json, and vercel.json).
 2. In Vercel, import the new repository into a **separate project** with the Other framework preset.
 3. In Vercel Storage/Marketplace, create and link a dedicated **Upstash Redis** database on the free tier. Do not reuse Disney Wait Planner's database or project.
 4. The integration should supply UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN. The compatible KV_REST_API_URL and KV_REST_API_TOKEN names are also accepted.
@@ -14,6 +14,7 @@ A single shared Evermere, persisted in cloud Redis. The browser is a view and au
 ## Behavior
 
 - Every authorized browser sees the same town. Its clock, weather, residents, memories, relationships, traditions and newspaper are global.
+- Residents visibly travel along the village roads, linger at their destinations, and show role-specific activities. River glints, chimney smoke, butterflies, fountain droplets and evening lights are presentation-only; no additional requests or saved state are needed. Pausing freezes motion; reduced-motion users see stable positions.
 - The server simulates missed time on the next request, in batches of up to 30 game days without discarding remaining time.
 - 1× = five real minutes per town half-hour; 3× and 12× speed up the whole town. Pause persists globally.
 - Writes are atomic and immediate retries are idempotent. The saved state is compressed to reduce database transfer.
