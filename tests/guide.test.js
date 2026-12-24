@@ -10,7 +10,7 @@ test('guide covers engine relationship and mood labels at every score',()=>{
 });
 test('guide reflects all current residents, ambitions, and events',()=>{
  const roles=content('residents',T),events=content('town',T);
- for(const p of T.PEOPLE){assert.ok(roles.includes(p.name));assert.ok(roles.includes(p.role));assert.ok(roles.includes(T.LOC[p.job].name.replace(/&/g, "&amp;")));}
+ for(const p of T.PEOPLE){assert.ok(roles.includes(p.name));assert.ok(roles.includes(p.role));assert.ok(roles.includes(p.goal.replace(/&/g, "&amp;").replace(/'/g, "&#39;")));assert.ok(roles.includes(T.LOC[p.job].name.replace(/&/g, "&amp;")));}
  for(const e of T.EVENTS)assert.ok(events.includes(e.name));
  for(const [topic] of TOPICS)assert.ok(content(topic,T).includes('<h3>'));
  assert.equal(content('unknown',T),content('welcome',T));

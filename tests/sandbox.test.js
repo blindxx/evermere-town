@@ -71,29 +71,30 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
  elem('devEvent').value='market';elem('devForceEvent').onclick();assert.equal(vm.runInContext('s.event.id',box),'market');assert.match(elem('mapEvent').textContent,/Traveling market/);assert.equal(pulses,4);
  obsoleteTimer();assert.equal(isPulsing(),true); // An older timer cannot clear the newer occurrence.
  timers.at(-1)();assert.equal(isPulsing(),false); // Fallback cleanup when no animationend arrives.
- // Events first observed while away from Town remain visible afterward but do not animate.
+ // Events first observed in another pane animate there once, without replay on navigation.
  mobileTabs[2].onclick();vm.runInContext('action("event",{event:"letter"})',box);
- assert.match(banner.textContent,/Mysterious letter/);assert.equal(isPulsing(),false);assert.equal(pulses,4);
- mobileTabs[0].onclick();vm.runInContext('refresh()',box);assert.equal(isPulsing(),false);assert.equal(pulses,4);
- // A viewport resize into a hidden mobile pane clears an in-flight desktop pulse.
+ assert.match(banner.textContent,/Mysterious letter/);assert.equal(banner.hidden,false);assert.equal(isPulsing(),true);assert.equal(pulses,5);
+ mobileTabs[0].onclick();vm.runInContext('refresh()',box);assert.equal(isPulsing(),false);assert.equal(pulses,5);
+ // The banner remains visible across breakpoints; resize does not restart the pulse.
  media.matches=false;mobileTabs[1].onclick();vm.runInContext('action("event",{event:"market"})',box);
- assert.equal(isPulsing(),true);assert.equal(pulses,5);
- media.matches=true;media.listener();assert.equal(isPulsing(),false);mobileTabs[0].onclick();
+ assert.equal(isPulsing(),true);assert.equal(pulses,6);
+ media.matches=true;vm.runInContext("refresh()",box);assert.equal(isPulsing(),true);assert.equal(pulses,6);mobileTabs[0].onclick();assert.equal(isPulsing(),false);
  // Respect reduced motion even without waiting for CSS animation events.
  reduced.matches=true;vm.runInContext('action("event",{event:"letter"})',box);
- assert.equal(isPulsing(),false);assert.equal(pulses,5);reduced.matches=false;
+ assert.equal(isPulsing(),false);assert.equal(pulses,6);reduced.matches=false;
 
  // Real engine natural event at midnight: deterministic chance and first event.
  box.Math.random=()=>0;
  vm.runInContext('s.tick=47; Town.tick(s); refresh()',box);
- assert.match(elem('mapEvent').textContent,/Sudden rainstorm/);assert.equal(pulses,6);
- vm.runInContext('refresh()',box);assert.equal(pulses,6);
+ assert.match(elem('mapEvent').textContent,/Sudden rainstorm/);assert.equal(pulses,7);
+ assert.equal(elem("mapClockDay").textContent,"Day 2");assert.equal(elem("mapClockTime").textContent,elem("time").textContent);
+ vm.runInContext('refresh()',box);assert.equal(pulses,7);
  // Advance the engine to the actual event expiration, without a new midnight.
  vm.runInContext('s.tick=s.event.until-1; Town.tick(s); refresh()',box);
- assert.equal(elem('mapEvent').hidden,true);assert.equal(elem('mapEvent').textContent,'');assert.equal(pulses,6);assert.equal(isPulsing(),false);
+ assert.equal(elem('mapEvent').hidden,true);assert.equal(elem('mapEvent').textContent,'');assert.equal(pulses,7);assert.equal(isPulsing(),false);
  delete box.Math.random;
  frames.shift()(2500);timers.shift()();events.visibilitychange();await elem('accessForm').onsubmit({preventDefault(){}});elem('signOut').onclick();
- elem('devReset').onclick();assert.equal(elem('time').textContent,'8:00 AM');assert.equal(elem('mapEvent').hidden,true);assert.equal(network,0);assert.equal(storage,0);
+ elem('devReset').onclick();assert.equal(elem('time').textContent,'8:00 AM');assert.equal(elem('mapClockDay').textContent,elem('date').textContent);assert.equal(elem('mapClockTime').textContent,'8:00 AM');assert.equal(elem('mapEvent').hidden,true);assert.equal(network,0);assert.equal(storage,0);
 });
 
 test('event status strip follows the map and precedes resident label; pulse respects reduced motion',()=>{
@@ -113,12 +114,15 @@ test('mobile navigation uses existing unique sections and remains mobile-only',(
  assert.match(css,/\.locked \.mobile-nav\{display:none\}/);
 });
 
-test('secondary mobile panes retain a single sticky map without the full town controls',()=>{
+test('secondary mobile panes retain a single sticky map, clock and event notice',()=>{
  const html=fs.readFileSync(path.join(__dirname,'../public/index.html'),'utf8'),css=fs.readFileSync(path.join(__dirname,'../public/style.css'),'utf8');
  assert.equal([...html.matchAll(/<canvas\b/g)].length,1);
  assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.world\{display:contents\}/);
  assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.mapwrap\{\s*position:sticky;top:0/);
  assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.mapwrap canvas\{\s*width:min\(100%,330px,40vh\)/);
- assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.map-status,/);
+ assert.match(html,/<div class="mapwrap"><div class="mobile-map-clock"[^>]*>.*?id="mapClockDay".*?id="mapClockTime".*?<\/div><canvas/);
+ assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.map-status \.maphint,/);
+ assert.doesNotMatch(css,/body:not\(\[data-mobile-view="town"\]\) \.map-status,/);
+ assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.mobile-map-clock\{\s*display:flex/);
  assert.doesNotMatch(css,/body\[data-mobile-view="events"\] \.mapwrap,|body\[data-mobile-view="residents"\] \.world,|body\[data-mobile-view="news"\] \.world,/);
 });

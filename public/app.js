@@ -41,7 +41,7 @@ const escape=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 const time=h=>{let n=Math.floor(h);return (n%12||12)+":"+(h%1?"30":"00")+(n<12?" AM":" PM");};
 // The announcement is derived from the authoritative active event, not the button click.
 let lastEventNotice=null,eventPulseTimer=null,eventPulseGeneration=0;
-const mobileMedia=window.matchMedia?.("(max-width: 780px)"),reducedMotionMedia=window.matchMedia?.("(prefers-reduced-motion: reduce)");
+const reducedMotionMedia=window.matchMedia?.("(prefers-reduced-motion: reduce)");
 function stopEventPulse(){
  eventPulseGeneration++;
  if(eventPulseTimer!==null){clearTimeout(eventPulseTimer);eventPulseTimer=null;}
@@ -49,9 +49,8 @@ function stopEventPulse(){
 }
 function startEventPulse(){
  stopEventPulse();
- // Events first observed outside the visible status strip are still recorded, but
- // must not animate later just because the visitor returns to Town.
- if(document.hidden||reducedMotionMedia?.matches||(mobileMedia?.matches&&mobileView!=="town"))return;
+ // The same banner is visible across mobile views; never replay on navigation.
+ if(document.hidden||reducedMotionMedia?.matches)return;
  const banner=$("mapEvent"),generation=eventPulseGeneration;
  void banner.offsetWidth;banner.classList.add("event-arrival");
  // Fallback when animationend is not delivered (hidden or interrupted animation).
@@ -68,13 +67,12 @@ function initEventPulse(){
  };
  banner.addEventListener("animationend",finish);
  banner.addEventListener("animationcancel",finish);
- mobileMedia?.addEventListener?.("change",()=>{if(mobileMedia.matches&&mobileView!=="town")stopEventPulse();});
  reducedMotionMedia?.addEventListener?.("change",()=>{if(reducedMotionMedia.matches)stopEventPulse();});
 }
 
 function updateEventNotice(activeEvent){
  const banner=$("mapEvent");
- if(!activeEvent){if(lastEventNotice!==null){stopEventPulse();banner.textContent="";}banner.hidden=true;lastEventNotice=null;return;}
+ if(!activeEvent){if(lastEventNotice!==null){stopEventPulse();banner.textContent="";banner.title="";}banner.hidden=true;lastEventNotice=null;return;}
  // A repeated sandbox intervention can have the same ID and expiration in the very same tick.
  // The newest matching recorded event story distinguishes those accepted occurrences.
  const story=s.news.find(n=>n.title===activeEvent.name&&(n.kind==="A little intervention"||n.kind==="Chance encounter"));
@@ -82,7 +80,8 @@ function updateEventNotice(activeEvent){
  const newOccurrence=!lastEventNotice||lastEventNotice.key!==key||(story&&lastEventNotice.storyId!==story.id);
  banner.hidden=false;
  if(newOccurrence){
-  banner.textContent="Happening now: "+activeEvent.icon+" "+activeEvent.name+" - "+activeEvent.desc;
+  banner.textContent="Happening now: "+activeEvent.icon+" "+activeEvent.name;
+  banner.title=activeEvent.desc;
   startEventPulse();
  }
  lastEventNotice={key,storyId:story?.id??lastEventNotice?.storyId};
@@ -91,7 +90,7 @@ const mobileViews={town:"townTitle",residents:"residentsHeading",events:"eventsH
 let mobileView="town";
 function setMobileView(view){
  if(!Object.hasOwn(mobileViews,view))return false;
- if(view!=="town")stopEventPulse();
+ if(view!==mobileView)stopEventPulse();
  mobileView=view;document.body.setAttribute("data-mobile-view",view);
  document.querySelectorAll("[data-mobile-tab]").forEach(button=>{
   if(button.dataset.mobileTab===view)button.setAttribute("aria-current","page");
@@ -118,7 +117,7 @@ function refreshQuickResident(p,a){
  $("quickProgress").textContent=Math.round(a.progress)+"%";
  $("quickMeter").innerHTML=TownGuide.track(a.progress,"Ambition progress");
 }
-function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=s.traditions.length+" tradition"+(s.traditions.length===1?"":"s");$("historyCount").textContent=s.news.length+" stories";
+function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("mapClockDay").textContent=$("date").textContent;$("mapClockTime").textContent=$("time").textContent;$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=s.traditions.length+" tradition"+(s.traditions.length===1?"":"s");$("historyCount").textContent=s.news.length+" stories";
  $("people").innerHTML=PEOPLE.map((p,i)=>{let a=s.people[i];return '<button class="person '+(i===selected?"selected":"")+'" data-person="'+i+'"><span class="portrait" style="background:'+p.color+'">'+p.icon+'</span><span><b>'+p.name+' · '+p.role+'</b><small>'+escape(a.activity)+'</small></span><span class="mood">'+TownGuide.chip(mood(a))+'</span></button>'}).join("");
  document.querySelectorAll("[data-person]").forEach(b=>b.onclick=()=>{selected=+b.dataset.person;refresh();});
  let p=PEOPLE[selected], a=s.people[selected];refreshQuickResident(p,a);let oldOpen=[...$("profile").querySelectorAll("details")].map(x=>x.open);
@@ -129,7 +128,7 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
  $("eventOptions").innerHTML=EVENTS.map(e=>'<button class="event" data-event="'+e.id+'" '+(!sandboxMode&&s.lastEvent===d?"disabled":"")+'><span>'+e.icon+'</span><span class="event-copy"><b>'+escape(e.name)+'</b><small>'+escape(e.desc)+'</small></span></button>').join("");document.querySelectorAll("[data-event]").forEach(b=>b.onclick=()=>{edition=null;action("event",{event:b.dataset.event});});
  const activeEvent=EVENTS.find(e=>e.id===s.event?.id);
  updateEventNotice(activeEvent);
- $("eventStatus").textContent=activeEvent?"Happening now: "+activeEvent.name+(sandboxMode?" | Sandbox: trigger another event anytime.":""):sandboxMode?"Sandbox: unlimited interventions; a new event replaces the active one.":s.lastEvent===d?"The town has had enough excitement today. Come back tomorrow.":"You may introduce one event per town day.";
+ $("eventStatus").textContent=sandboxMode?"Sandbox: introduce another event anytime. It replaces the current one.":s.lastEvent===d?"Today’s intervention has been used. Come back tomorrow.":"You may introduce one event per town day.";
  $("traditions").innerHTML=s.traditions.length?s.traditions.map(t=>TownGuide.traditionCard(t,Town,time,d,h)).join(""):'<div class="trad-empty"><span aria-hidden="true">&#10047;</span><strong>A tradition is waiting to begin</strong><p>When friends share a memorable moment, a recurring gathering may take root.</p></div>';
  if(sandboxMode){$("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
  newspaper();$("mapHint").textContent="Following "+PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
