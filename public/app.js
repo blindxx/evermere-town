@@ -56,10 +56,40 @@ function updateEventNotice(activeEvent){
  }
  lastEventNotice={key,storyId:story?.id??lastEventNotice?.storyId};
 }
+const mobileViews={town:"townTitle",residents:"residentsHeading",events:"eventsHeading",news:"newsHeading"};
+let mobileView="town";
+function setMobileView(view){
+ if(!Object.hasOwn(mobileViews,view))return false;
+ mobileView=view;document.body.setAttribute("data-mobile-view",view);
+ document.querySelectorAll("[data-mobile-tab]").forEach(button=>{
+  if(button.dataset.mobileTab===view)button.setAttribute("aria-current","page");
+  else button.removeAttribute("aria-current");
+ });
+ window.scrollTo?.(0,0);
+ // Keep the selected tab focused if the Town heading is visually hidden on mobile.
+ if(view!=="town")$(mobileViews[view]).focus?.({preventScroll:true});
+ return true;
+}
+function initMobileNavigation(){
+ document.querySelectorAll("[data-mobile-tab]").forEach(button=>button.onclick=()=>setMobileView(button.dataset.mobileTab));
+ $("quickResident").innerHTML=PEOPLE.map((p,i)=>'<option value="'+i+'">'+escape(p.name+' - '+p.role)+'</option>').join("");
+ $("quickResident").onchange=()=>{const i=Number($("quickResident").value);if(Number.isInteger(i)&&PEOPLE[i]){selected=i;refresh();}};
+ $("quickProfile").onclick=()=>setMobileView("residents");
+ $("mobileMode").hidden=!sandboxMode;
+}
+function refreshQuickResident(p,a){
+ $("quickPortrait").textContent=p.icon;$("quickPortrait").style.background=p.color;
+ $("quickResident").value=String(selected);
+ $("quickMood").innerHTML=TownGuide.chip(mood(a));
+ $("quickEnergy").textContent="Energy "+Math.round(a.energy)+"%";
+ $("quickGoal").textContent=p.goal;
+ $("quickProgress").textContent=Math.round(a.progress)+"%";
+ $("quickMeter").innerHTML=TownGuide.track(a.progress,"Ambition progress");
+}
 function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=s.traditions.length+" tradition"+(s.traditions.length===1?"":"s");$("historyCount").textContent=s.news.length+" stories";
  $("people").innerHTML=PEOPLE.map((p,i)=>{let a=s.people[i];return '<button class="person '+(i===selected?"selected":"")+'" data-person="'+i+'"><span class="portrait" style="background:'+p.color+'">'+p.icon+'</span><span><b>'+p.name+' · '+p.role+'</b><small>'+escape(a.activity)+'</small></span><span class="mood">'+TownGuide.chip(mood(a))+'</span></button>'}).join("");
  document.querySelectorAll("[data-person]").forEach(b=>b.onclick=()=>{selected=+b.dataset.person;refresh();});
- let p=PEOPLE[selected], a=s.people[selected], oldOpen=[...$("profile").querySelectorAll("details")].map(x=>x.open);
+ let p=PEOPLE[selected], a=s.people[selected];refreshQuickResident(p,a);let oldOpen=[...$("profile").querySelectorAll("details")].map(x=>x.open);
  const info=TownGuide.help;
  const meter=(value,label,cls="")=>'<div class="bar '+cls+'" role="meter" aria-label="'+label+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(Math.max(0,Math.min(100,value)))+'"><i style="width:'+Math.max(0,Math.min(100,value))+'%"></i></div>';
  $("profile").innerHTML='<div class="profile"><div class="profile-heading"><span class="profile-portrait" style="background:'+p.color+'">'+p.icon+'</span><div><h4>'+p.name+'</h4><div class="tag">'+p.role+' · '+p.trait+'</div></div></div><p class="profile-bio">'+p.bio+'</p><div class="profile-current"><div class="tag">CURRENT ACTIVITY</div><strong>'+escape(a.activity)+'</strong><div class="tag">'+escape(LOC[a.loc].name)+'</div></div><div class="profile-metrics"><div class="metric-row"><b>Mood '+info("wellbeing","What mood means")+'</b>'+TownGuide.chip(mood(a))+'</div>'+TownGuide.track(a.mood,mood(a))+'<div class="metric-row"><b>Energy '+info("wellbeing","What energy means")+'</b><span>'+Math.round(a.energy)+'%</span></div>'+meter(a.energy,"Energy","energy-bar")+'<div class="metric-row"><b>Personal journey '+info("wellbeing","How ambition chapters and achievements work")+'</b></div>'+TownGuide.chapter(a,p)+'</div><div class="profile-detail-head"><b>Connections</b>'+info("relationships","What relationship scores mean")+'</div><details '+(oldOpen[0]?"open":"")+'><summary>Relationships</summary>'+PEOPLE.map((x,j)=>{if(j===selected)return "";const score=s.rel[pair(j,selected)],label=relation(score);return '<div class="rel-card"><div class="rel"><span><span aria-hidden="true">'+x.icon+'</span> '+x.name+'</span>'+TownGuide.chip(label)+'</div>'+TownGuide.track(score,label,-100,100)+'</div>';}).join("")+'</details><details '+(oldOpen[1]?"open":"")+'><summary>Personal memories ('+a.mem.length+')</summary>'+(a.mem.length?'<ul class="memory-list">'+a.mem.map(m=>'<li><span class="memory-day">Day '+m.day+'</span>'+escape(m.text)+'</li>').join("")+'</ul>':'<div class="tag">A new chapter. Memories will accumulate.</div>')+'</details></div>';
@@ -207,5 +237,6 @@ function initSandbox(){
  $("devReset").onclick=()=>$("reset").onclick();
  cloudStatus("Sandbox · local only");sandboxClock();
 }
+initMobileNavigation();
 if(sandboxMode)initSandbox();
 refresh();requestAnimationFrame(frame);if(!sandboxMode&&accessKey){enqueue().then(ok=>{if(ok)schedulePoll();});}

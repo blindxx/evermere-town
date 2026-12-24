@@ -30,6 +30,7 @@ Road-based continuous walking, visible local activity and atmosphere, isolated b
 - Tradition cards based on actual founders, schedule and gathering counts, plus explicitly presentation-only stages. Improve newspaper history and pagination.
 - Collapsible sandbox controls and unlimited sandbox interventions; one active sandbox event at a time, replacement allowed, no change to live daily limit.
 - Show active town events (natural and manually introduced, e.g. rainstorm or letter) in the status strip beneath the map, above the followed resident. A one-time gentle pulse on a newly observed occurrence; steady until it ends, no recurrent flash on a refresh; respect reduced motion. Separate this from resident interactions and milestones that currently appear in memories and the newspaper.
+- Phone-first navigation: persistent bottom bar for Town (map, clock, event notice, followed resident quick selector/profile shortcut), Residents, Events (interventions/traditions), News, and Guide. Compact header and collapsible sandbox tools; desktop retains the full two-column layout. Resize must not lose the selected resident or simulation state.
 - Keep live simulation mechanics, access model and history intact. Verify desktop/mobile preview before merge.
 
 ### Phase 3B - Town life and social storytelling

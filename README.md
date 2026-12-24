@@ -36,6 +36,10 @@ Open `/?sandbox=1` or choose **Sandbox** from the map. This creates a disposable
 
 Vercel preview deployments open sandbox mode at the root automatically. The build generates a public boolean from Vercel's system `VERCEL_ENV` variable; no secrets are exposed. Only production builds open the authenticated live town, and only production runtime permits the live town API. Missing or unrecognized environment values default to sandbox and deny the cloud API. In production, `/?sandbox=1` remains available; preview cannot switch into live mode. Local static development defaults to sandbox.
 
+## Mobile navigation
+
+On phones, use the fixed bottom navigation to switch between Town, Residents, Events (including traditions), News, and Guide. Town includes a compact resident selector and View profile shortcut; desktop retains the continuous layout. Switching views does not change town state, cloud behavior or permissions. Sandbox controls remain accessible under the map.
+
 ## Town Guide and contextual help
 
 Open **Town Guide** beside the map or use the contextual information buttons beside resident metrics, relationships, events, traditions and the newspaper. Hover over an information button for a short explanation, or click/tap for the corresponding guide section. Mood and relationship meters share the guide’s labels; hover over a meter for its score. Chapters and achievement counts derive from actual completed ambitions. Tradition stages derive from recorded gathering counts. The status strip beneath the map confirms the active event above the followed resident label. New occurrences gently pulse once, with reduced-motion support, and disappear on expiry; actual resident reactions still follow the simulation clock. Update the relevant guide sections whenever changing a mechanic or interface control. Phase 3 improves understanding and presentation without changing live simulation rules or permissions.

@@ -24,15 +24,28 @@ test('sandbox clock follows speed, pause, and bounded elapsed-time advancement',
  assert.equal(advanceClock(town,now+999999),false);assert.equal(town.tick,18);
 });
 for(const [label,live,search] of [['preview root',false,''],['production sandbox',true,'?sandbox=1'],['missing mode',undefined,'']])test(label+' sandbox UI never reads live credentials or calls cloud API, even on actions',async()=>{
- const elements={},frames=[],timers=[],events={};let network=0,storage=0,pulses=0;
+ const elements={},frames=[],timers=[],events={};let network=0,storage=0,pulses=0,scrolls=0;
  const context=new Proxy({measureText:t=>({width:t.length*7}),createLinearGradient:()=>({addColorStop(){}})},{get(o,k){return k in o?o[k]:(()=>{});},set(o,k,v){o[k]=v;return true;}});
- function elem(id){return elements[id]??={id,innerHTML:'',textContent:'',value:'',style:{},classList:{toggle(){},add(name){if(id==="mapEvent"&&name==="event-arrival")pulses++;},remove(){}},querySelectorAll:()=>[],setAttribute(){},append(){},getContext:()=>context,addEventListener(){},getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0})};}
- const box={EVERMERE_LIVE:live,console,Math:Object.create(Math),Date,performance:{now:()=>0},sessionStorage:{getItem(){storage++;throw Error('must not read');},setItem(){storage++;},removeItem(){storage++;}},document:{body:elem('body'),getElementById:elem,createElement:t=>elem(t+Math.random()),querySelectorAll:()=>[],addEventListener:(n,f)=>events[n]=f},window:{location:{search}},requestAnimationFrame:f=>frames.push(f),setTimeout:f=>{timers.push(f);return 1;},clearTimeout(){},confirm:()=>true,alert:m=>{throw Error(m)},Blob,URL,crypto,fetch:async()=>{network++;throw Error('must not fetch');}};
+ function elem(id){return elements[id]??={id,innerHTML:'',textContent:'',value:'',style:{},classList:{toggle(){},add(name){if(id==="mapEvent"&&name==="event-arrival")pulses++;},remove(){}},querySelectorAll:()=>[],attrs:{},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},append(){},getContext:()=>context,addEventListener(){},getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0})};}
+ const mobileTabs=["town","residents","events","news"].map(view=>Object.assign(elem("tab-"+view),{dataset:{mobileTab:view}}));
+ const box={EVERMERE_LIVE:live,console,Math:Object.create(Math),Date,performance:{now:()=>0},sessionStorage:{getItem(){storage++;throw Error('must not read');},setItem(){storage++;},removeItem(){storage++;}},document:{body:elem('body'),getElementById:elem,createElement:t=>elem(t+Math.random()),querySelectorAll:q=>q==="[data-mobile-tab]"?mobileTabs:[],addEventListener:(n,f)=>events[n]=f},window:{location:{search},scrollTo(){scrolls++;}},requestAnimationFrame:f=>frames.push(f),setTimeout:f=>{timers.push(f);return 1;},clearTimeout(){},confirm:()=>true,alert:m=>{throw Error(m)},Blob,URL,crypto,fetch:async()=>{network++;throw Error('must not fetch');}};
  vm.createContext(box);vm.runInContext(['engine.js','motion.js','sandbox.js','guide.js','app.js'].map(f=>fs.readFileSync(path.join(__dirname,'../public',f),'utf8')).join('\n'),box);
  assert.equal(elem('cloudGate').hidden,true);assert.equal(elem('sandboxPanel').hidden,false);assert.equal(elem('sandboxExit').hidden,!live);assert.equal(elem('townTitle').textContent,'Evermere Sandbox');assert.match(elem('saveStatus').textContent,/local only/);
  elem('step').onclick();assert.equal(elem('time').textContent,'8:30 AM');elem('devLocation').value='river';elem('devMove').onclick();assert.equal(vm.runInContext('s.people[0].loc',box),'river');
  elem('devWeather').value='Rain';elem('devWeather').onchange();assert.equal(vm.runInContext('s.weather',box),'Rain');elem('devGather').onclick();assert.equal(vm.runInContext('s.people.every(p=>p.loc==="square")',box),true);
  assert.match(elem('profile').innerHTML,/Chapter 1/);assert.match(elem('people').innerHTML,/status-chip/);
+ const beforeViews=vm.runInContext('JSON.stringify(s)',box);
+ for(const view of ["events","news","residents","town"]){
+  const button=mobileTabs.find(b=>b.dataset.mobileTab===view);button.onclick();
+  assert.equal(elem('body').attrs['data-mobile-view'],view);
+  assert.equal(button.attrs['aria-current'],'page');assert.equal(mobileTabs.filter(b=>b.attrs['aria-current']==='page').length,1);
+ }
+ assert.equal(scrolls,4);assert.equal(vm.runInContext('JSON.stringify(s)',box),beforeViews);
+ elem('quickResident').value='4';elem('quickResident').onchange();assert.match(elem('mapHint').textContent,/Following Bea/);assert.match(elem('profile').innerHTML,/Bea/);
+ elem('quickProfile').onclick();assert.equal(elem('body').attrs['data-mobile-view'],'residents');
+ mobileTabs[0].onclick();assert.equal(elem('quickResident').value,'4');assert.match(elem('quickGoal').textContent,/history/i);
+ elem('quickResident').value='0';elem('quickResident').onchange();assert.equal(vm.runInContext('JSON.stringify(s)',box),beforeViews);
+
  vm.runInContext('action("event",{event:"letter"})',box);assert.match(elem('mapEvent').textContent,/Mysterious letter/);assert.equal(elem('mapEvent').hidden,false);assert.doesNotMatch(elem('eventOptions').innerHTML,/disabled/);
  assert.equal(pulses,1);vm.runInContext('refresh(); refresh()',box);assert.equal(pulses,1);
  // An accepted repeat in the same tick has the same event expiry but a new event story.
@@ -58,4 +71,14 @@ test('event status strip follows the map and precedes resident label; pulse resp
  assert.match(html,/<\/canvas><div class="map-status"><div class="map-event" id="mapEvent" role="status"[^>]*hidden><\/div><div class="maphint" id="mapHint">/);
  assert.match(css,/animation:event-arrival 850ms ease-out 1/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.map-event\.event-arrival\{animation:none\}/);
+});
+
+test('mobile navigation uses existing unique sections and remains mobile-only',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../public/index.html'),'utf8'),css=fs.readFileSync(path.join(__dirname,'../public/style.css'),'utf8');
+ const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
+ for(const [tab,id] of [["town","worldPanel"],["residents","residentsPanel"],["events","eventsPanel"],["news","newsPanel"]])assert.ok(html.includes('data-mobile-tab="'+tab+'" aria-controls="'+id+'"'));
+ assert.match(html,/id="mobileGuide" data-guide-topic="welcome"/);
+ assert.match(css,/\.mobile-only,\.mobile-brand,\.mobile-nav\{display:none\}/);
+ assert.match(css,/body\[data-mobile-view="town"\] \.below,body\[data-mobile-view="town"\] aside\{display:none\}/);
+ assert.match(css,/\.locked \.mobile-nav\{display:none\}/);
 });
