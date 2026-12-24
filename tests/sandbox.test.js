@@ -34,6 +34,20 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
  elem('step').onclick();assert.equal(elem('time').textContent,'8:30 AM');elem('devLocation').value='river';elem('devMove').onclick();assert.equal(vm.runInContext('s.people[0].loc',box),'river');
  elem('devWeather').value='Rain';elem('devWeather').onchange();assert.equal(vm.runInContext('s.weather',box),'Rain');elem('devGather').onclick();assert.equal(vm.runInContext('s.people.every(p=>p.loc==="square")',box),true);
  assert.match(elem('profile').innerHTML,/Chapter 1/);assert.match(elem('people').innerHTML,/status-chip/);
+ // Every relationship tier uses the same visitor-facing icon and label as the guide,
+ // with the exact signed score available through meter metadata rather than inline text.
+ const originalRel=vm.runInContext('JSON.stringify(s.rel)',box);
+ for(const score of [-80,-20,0,20,50,80]){
+  vm.runInContext('s.rel[pair(0,1)]='+score+';refresh()',box);
+  const label=vm.runInContext('Town.relation('+score+')',box);
+  const chip=vm.runInContext('TownGuide.chip(Town.relation('+score+'))',box);
+  const profile=elem('profile').innerHTML;
+  assert.ok(profile.includes(chip));assert.ok(profile.includes('aria-label="'+label+'"'));
+  assert.ok(profile.includes('aria-valuenow="'+score+'"'));
+  assert.ok(!profile.includes('>'+score+'</'));
+ }
+ vm.runInContext('s.rel='+originalRel+';refresh()',box);
+
  const beforeViews=vm.runInContext('JSON.stringify(s)',box);
  for(const view of ["events","news","residents","town"]){
   const button=mobileTabs.find(b=>b.dataset.mobileTab===view);button.onclick();
@@ -119,6 +133,7 @@ test('secondary mobile panes retain a single sticky map, clock and event notice'
  assert.equal([...html.matchAll(/<canvas\b/g)].length,1);
  assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.world\{display:contents\}/);
  assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.mapwrap\{\s*position:sticky;top:0/);
+ assert.match(css,/padding:calc\(18px \+ env\(safe-area-inset-top,0px\)\) 0 9px/);
  assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.mapwrap canvas\{\s*width:min\(100%,330px,40vh\)/);
  assert.match(html,/<div class="mapwrap"><div class="mobile-map-clock"[^>]*>.*?id="mapClockDay".*?id="mapClockTime".*?<\/div><canvas/);
  assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.map-status \.maphint,/);

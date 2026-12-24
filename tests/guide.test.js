@@ -32,7 +32,7 @@ test('guide opens at the requested topic, navigates, closes, and restores focus'
 
 test('visual statuses share engine labels, signed scales, and safe chapter counts',()=>{
  const {chip,track,chapter,help}=require('../public/guide');
- for(const n of [-100,-36,-10,0,10,65,100]){const html=track(n,T.relation(n),-100,100);assert.match(html,/bipolar/);assert.ok(html.includes('aria-valuenow="'+n+'"'));assert.ok(chip(T.relation(n)).includes(T.relation(n)));}
+ for(const n of [-100,-36,-10,0,10,65,100]){const html=track(n,T.relation(n),-100,100);assert.match(html,/bipolar/);assert.ok(html.includes('aria-valuenow="'+n+'"'));assert.ok(chip(T.relation(n)).includes(T.relation(n)));assert.ok(content("relationships",T).includes(chip(T.relation(n))));}
  assert.match(track(-100,"Rivals",-100,100),/left:0%;width:50%/);
  assert.match(track(100,"Dear friends",-100,100),/left:50%;width:50%/);
  assert.match(track(0,"Acquainted",-100,100),/left:50%;width:0%/);

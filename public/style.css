@@ -27,7 +27,7 @@
 .person .status-chip>span{font-size:13px}
 .rel-card{border-bottom:1px solid #d9e1d2;padding:4px 0 5px}
 .rel-card:last-child{border:0}
-.rel-card .rel{border:0;padding:3px 0}
+.rel-card .rel{border:0;padding:3px 0;align-items:center;gap:6px}
 .rel-card .status-track{margin:3px 0 1px}
 .chapter-card{background:#f8f7ec;border:1px solid #d4dcc8;border-radius:8px;padding:10px;margin:2px 0 3px}
 .chapter-top,.chapter-progress{display:flex;justify-content:space-between;gap:8px;align-items:center;font:600 11px/1.4 Arial,sans-serif;color:#65765f}
@@ -140,7 +140,8 @@
  body:not([data-mobile-view="town"]) .mapwrap{
   position:sticky;top:0;z-index:20;overflow:visible;
   border:0;border-radius:0;background:#e7ecdf;
-  padding:5px 0 9px;margin:0 0 9px;
+  /* Keep the clock below browser chrome and the screen safe area. */
+  padding:calc(18px + env(safe-area-inset-top,0px)) 0 9px;margin:0 0 9px;
   box-shadow:0 4px 7px #243d3117;
  }
  body:not([data-mobile-view="town"]) .mapwrap canvas{
@@ -150,7 +151,7 @@
  }
  body:not([data-mobile-view="town"]) .mobile-map-clock{
   display:flex;justify-content:space-between;align-items:center;gap:8px;
-  width:min(100%,330px);margin:0 auto 6px;color:#365840;font:12px/1.3 Arial,sans-serif;
+  width:min(100%,330px);margin:0 auto 6px;padding:3px 2px;min-height:24px;color:#365840;font:13px/1.35 Arial,sans-serif;
  }
  body:not([data-mobile-view="town"]) .map-status{
   width:min(100%,330px);margin:0 auto;padding:0;gap:0;border:0;background:transparent;
@@ -158,7 +159,7 @@
  body:not([data-mobile-view="town"]) .map-event{margin-top:7px;padding:5px 8px;font-size:11px;text-align:center}
  body:not([data-mobile-view="town"]) #residentsHeading,
  body:not([data-mobile-view="town"]) #eventsHeading,
- body:not([data-mobile-view="town"]) #newsHeading{scroll-margin-top:calc(min(217px,26.4vh) + 80px)}
+ body:not([data-mobile-view="town"]) #newsHeading{scroll-margin-top:calc(min(217px,26.4vh) + 100px + env(safe-area-inset-top,0px))}
  body[data-mobile-view="news"] #newsPanel{margin-top:0}
  body:not([data-mobile-view="town"]) footer{display:none}
  footer{margin:12px 4%;padding-top:10px;gap:8px;font-size:11px}
