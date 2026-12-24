@@ -38,7 +38,7 @@ Vercel preview deployments open sandbox mode at the root automatically. The buil
 
 ## Mobile navigation
 
-On phones, use the fixed bottom navigation to switch between Town, Residents, Events (including traditions), News, and Guide. Town includes a compact resident selector and View profile shortcut; desktop retains the continuous layout. Switching views does not change town state, cloud behavior or permissions. Sandbox controls remain accessible under the map.
+On phones, use the fixed bottom navigation to switch between Town, Residents, Events (including traditions), News, and Guide. Town includes a full map, compact resident selector and View profile shortcut. Residents, Events and News keep the same interactive canvas pinned in a smaller map-only view while content scrolls; no duplicate simulation or canvas. Desktop retains the continuous layout. Switching views does not change town state, cloud behavior or permissions. Sandbox controls remain accessible under the map.
 
 ## Town Guide and contextual help
 

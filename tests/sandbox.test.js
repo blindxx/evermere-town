@@ -82,3 +82,13 @@ test('mobile navigation uses existing unique sections and remains mobile-only',(
  assert.match(css,/body\[data-mobile-view="town"\] \.below,body\[data-mobile-view="town"\] aside\{display:none\}/);
  assert.match(css,/\.locked \.mobile-nav\{display:none\}/);
 });
+
+test('secondary mobile panes retain a single sticky map without the full town controls',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../public/index.html'),'utf8'),css=fs.readFileSync(path.join(__dirname,'../public/style.css'),'utf8');
+ assert.equal([...html.matchAll(/<canvas\b/g)].length,1);
+ assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.world\{display:contents\}/);
+ assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.mapwrap\{\s*position:sticky;top:0/);
+ assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.mapwrap canvas\{\s*width:min\(100%,330px,40vh\)/);
+ assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.map-status,/);
+ assert.doesNotMatch(css,/body\[data-mobile-view="events"\] \.mapwrap,|body\[data-mobile-view="residents"\] \.world,|body\[data-mobile-view="news"\] \.world,/);
+});

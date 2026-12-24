@@ -124,11 +124,32 @@
  .sectionhead{gap:6px;margin-bottom:9px}
  .sectionhead h3{font-size:21px}
  body[data-mobile-view="town"] .below,body[data-mobile-view="town"] aside{display:none}
- body[data-mobile-view="residents"] .world,body[data-mobile-view="residents"] #newsPanel,
- body[data-mobile-view="news"] .world,body[data-mobile-view="news"] #residentsPanel,
- body[data-mobile-view="events"] aside,body[data-mobile-view="events"] .maphead,
- body[data-mobile-view="events"] .mapwrap,body[data-mobile-view="events"] .mapfoot,
- body[data-mobile-view="events"] #sandboxPanel,body[data-mobile-view="events"] .quick-resident{display:none}
+ body[data-mobile-view="residents"] #newsPanel,
+ body[data-mobile-view="news"] #residentsPanel,
+ body[data-mobile-view="events"] aside,
+ body[data-mobile-view="residents"] .below,body[data-mobile-view="news"] .below,
+ body:not([data-mobile-view="town"]) .maphead,
+ body:not([data-mobile-view="town"]) .mapfoot,
+ body:not([data-mobile-view="town"]) .map-status,
+ body:not([data-mobile-view="town"]) #sandboxPanel,
+ body:not([data-mobile-view="town"]) .quick-resident{display:none}
+ /* Flatten only the world layout box on secondary views. This lets the existing
+    canvas stick within main while either the Events section or aside scrolls. */
+ body:not([data-mobile-view="town"]) .world{display:contents}
+ body:not([data-mobile-view="town"]) .mapwrap{
+  position:sticky;top:0;z-index:20;overflow:visible;
+  border:0;border-radius:0;background:#e7ecdf;
+  padding:5px 0 9px;margin:0 0 9px;
+  box-shadow:0 4px 7px #243d3117;
+ }
+ body:not([data-mobile-view="town"]) .mapwrap canvas{
+  width:min(100%,330px,40vh);width:min(100%,330px,40dvh);
+  height:auto;aspect-ratio:1000/660;margin:0 auto;border-radius:8px;
+  box-shadow:0 0 0 2px #bfcca9;
+ }
+ body:not([data-mobile-view="town"]) #residentsHeading,
+ body:not([data-mobile-view="town"]) #eventsHeading,
+ body:not([data-mobile-view="town"]) #newsHeading{scroll-margin-top:calc(min(217px,26.4vh) + 18px)}
  body[data-mobile-view="news"] #newsPanel{margin-top:0}
  body:not([data-mobile-view="town"]) footer{display:none}
  footer{margin:12px 4%;padding-top:10px;gap:8px;font-size:11px}
