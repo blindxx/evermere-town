@@ -1,6 +1,6 @@
 # The Little Town That Keeps Going — Cloud Edition
 
-A single shared Evermere, persisted in cloud Redis. The browser is a view and authorized controller, not the simulation authority. Evermere is a persistent cozy town with stories worth following: see resident interactions, understand their motivations and remember meaningful changes. See [ROADMAP.md](ROADMAP.md) for the project vision and staged development direction.
+A single shared Evermere, persisted in cloud Redis. The browser is a view and authorized controller, not the simulation authority. Evermere is a persistent cozy town with stories worth following: see resident interactions, understand their motivations and remember meaningful changes. See [ROADMAP.md](ROADMAP.md) for the canonical roadmap, future feature ideas, planned launch archive/reset and new-chat handoff. Read it alongside AGENTS.md when resuming work.
 
 ## Deployment
 
@@ -38,4 +38,4 @@ Vercel preview deployments open sandbox mode at the root automatically. The buil
 
 ## Town Guide and contextual help
 
-Open **Town Guide** beside the map or use the contextual information buttons beside resident metrics, relationships, events, traditions and the newspaper. Hover over an information button for a short explanation, or click/tap for the corresponding guide section. Mood and relationship meters share the guide’s labels; hover over a meter for its score. Chapters and achievement counts derive from actual completed ambitions. Tradition stages derive from recorded gathering counts. The map banner confirms the active event; actual resident reactions still follow the simulation clock. Update the relevant guide sections whenever changing a mechanic or interface control. Phase 3 improves understanding and presentation without changing live simulation rules or permissions.
+Open **Town Guide** beside the map or use the contextual information buttons beside resident metrics, relationships, events, traditions and the newspaper. Hover over an information button for a short explanation, or click/tap for the corresponding guide section. Mood and relationship meters share the guide’s labels; hover over a meter for its score. Chapters and achievement counts derive from actual completed ambitions. Tradition stages derive from recorded gathering counts. The status strip beneath the map confirms the active event above the followed resident label. New occurrences gently pulse once, with reduced-motion support, and disappear on expiry; actual resident reactions still follow the simulation clock. Update the relevant guide sections whenever changing a mechanic or interface control. Phase 3 improves understanding and presentation without changing live simulation rules or permissions.

@@ -24,18 +24,38 @@ test('sandbox clock follows speed, pause, and bounded elapsed-time advancement',
  assert.equal(advanceClock(town,now+999999),false);assert.equal(town.tick,18);
 });
 for(const [label,live,search] of [['preview root',false,''],['production sandbox',true,'?sandbox=1'],['missing mode',undefined,'']])test(label+' sandbox UI never reads live credentials or calls cloud API, even on actions',async()=>{
- const elements={},frames=[],timers=[],events={};let network=0,storage=0;
+ const elements={},frames=[],timers=[],events={};let network=0,storage=0,pulses=0;
  const context=new Proxy({measureText:t=>({width:t.length*7}),createLinearGradient:()=>({addColorStop(){}})},{get(o,k){return k in o?o[k]:(()=>{});},set(o,k,v){o[k]=v;return true;}});
- function elem(id){return elements[id]??={id,innerHTML:'',textContent:'',value:'',style:{},classList:{toggle(){},add(){},remove(){}},querySelectorAll:()=>[],setAttribute(){},append(){},getContext:()=>context,addEventListener(){},getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0})};}
- const box={EVERMERE_LIVE:live,console,Math,Date,performance:{now:()=>0},sessionStorage:{getItem(){storage++;throw Error('must not read');},setItem(){storage++;},removeItem(){storage++;}},document:{body:elem('body'),getElementById:elem,createElement:t=>elem(t+Math.random()),querySelectorAll:()=>[],addEventListener:(n,f)=>events[n]=f},window:{location:{search}},requestAnimationFrame:f=>frames.push(f),setTimeout:f=>{timers.push(f);return 1;},clearTimeout(){},confirm:()=>true,alert:m=>{throw Error(m)},Blob,URL,crypto,fetch:async()=>{network++;throw Error('must not fetch');}};
+ function elem(id){return elements[id]??={id,innerHTML:'',textContent:'',value:'',style:{},classList:{toggle(){},add(name){if(id==="mapEvent"&&name==="event-arrival")pulses++;},remove(){}},querySelectorAll:()=>[],setAttribute(){},append(){},getContext:()=>context,addEventListener(){},getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0})};}
+ const box={EVERMERE_LIVE:live,console,Math:Object.create(Math),Date,performance:{now:()=>0},sessionStorage:{getItem(){storage++;throw Error('must not read');},setItem(){storage++;},removeItem(){storage++;}},document:{body:elem('body'),getElementById:elem,createElement:t=>elem(t+Math.random()),querySelectorAll:()=>[],addEventListener:(n,f)=>events[n]=f},window:{location:{search}},requestAnimationFrame:f=>frames.push(f),setTimeout:f=>{timers.push(f);return 1;},clearTimeout(){},confirm:()=>true,alert:m=>{throw Error(m)},Blob,URL,crypto,fetch:async()=>{network++;throw Error('must not fetch');}};
  vm.createContext(box);vm.runInContext(['engine.js','motion.js','sandbox.js','guide.js','app.js'].map(f=>fs.readFileSync(path.join(__dirname,'../public',f),'utf8')).join('\n'),box);
  assert.equal(elem('cloudGate').hidden,true);assert.equal(elem('sandboxPanel').hidden,false);assert.equal(elem('sandboxExit').hidden,!live);assert.equal(elem('townTitle').textContent,'Evermere Sandbox');assert.match(elem('saveStatus').textContent,/local only/);
  elem('step').onclick();assert.equal(elem('time').textContent,'8:30 AM');elem('devLocation').value='river';elem('devMove').onclick();assert.equal(vm.runInContext('s.people[0].loc',box),'river');
  elem('devWeather').value='Rain';elem('devWeather').onchange();assert.equal(vm.runInContext('s.weather',box),'Rain');elem('devGather').onclick();assert.equal(vm.runInContext('s.people.every(p=>p.loc==="square")',box),true);
  assert.match(elem('profile').innerHTML,/Chapter 1/);assert.match(elem('people').innerHTML,/status-chip/);
  vm.runInContext('action("event",{event:"letter"})',box);assert.match(elem('mapEvent').textContent,/Mysterious letter/);assert.equal(elem('mapEvent').hidden,false);assert.doesNotMatch(elem('eventOptions').innerHTML,/disabled/);
- vm.runInContext('action("event",{event:"rain"})',box);assert.match(elem('mapEvent').textContent,/Sudden rainstorm/);
- elem('devEvent').value='market';elem('devForceEvent').onclick();assert.equal(vm.runInContext('s.event.id',box),'market');assert.match(elem('mapEvent').textContent,/Traveling market/);
+ assert.equal(pulses,1);vm.runInContext('refresh(); refresh()',box);assert.equal(pulses,1);
+ // An accepted repeat in the same tick has the same event expiry but a new event story.
+ vm.runInContext('action("event",{event:"letter"})',box);assert.equal(pulses,2);
+ assert.match(elem('mapHint').textContent,/Following Mara/);
+ vm.runInContext('action("event",{event:"rain"})',box);assert.match(elem('mapEvent').textContent,/Sudden rainstorm/);assert.equal(pulses,3);
+ elem('devEvent').value='market';elem('devForceEvent').onclick();assert.equal(vm.runInContext('s.event.id',box),'market');assert.match(elem('mapEvent').textContent,/Traveling market/);assert.equal(pulses,4);
+ // Real engine natural event at midnight: deterministic chance and first event.
+ box.Math.random=()=>0;
+ vm.runInContext('s.tick=47; Town.tick(s); refresh()',box);
+ assert.match(elem('mapEvent').textContent,/Sudden rainstorm/);assert.equal(pulses,5);
+ vm.runInContext('refresh()',box);assert.equal(pulses,5);
+ // Advance the engine to the actual event expiration, without a new midnight.
+ vm.runInContext('s.tick=s.event.until-1; Town.tick(s); refresh()',box);
+ assert.equal(elem('mapEvent').hidden,true);assert.equal(elem('mapEvent').textContent,'');assert.equal(pulses,5);
+ delete box.Math.random;
  frames.shift()(2500);timers.shift()();events.visibilitychange();await elem('accessForm').onsubmit({preventDefault(){}});elem('signOut').onclick();
- elem('devReset').onclick();assert.equal(elem('time').textContent,'8:00 AM');assert.equal(network,0);assert.equal(storage,0);
+ elem('devReset').onclick();assert.equal(elem('time').textContent,'8:00 AM');assert.equal(elem('mapEvent').hidden,true);assert.equal(network,0);assert.equal(storage,0);
+});
+
+test('event status strip follows the map and precedes resident label; pulse respects reduced motion',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../public/index.html'),'utf8'),css=fs.readFileSync(path.join(__dirname,'../public/style.css'),'utf8');
+ assert.match(html,/<\/canvas><div class="map-status"><div class="map-event" id="mapEvent" role="status"[^>]*hidden><\/div><div class="maphint" id="mapHint">/);
+ assert.match(css,/animation:event-arrival 850ms ease-out 1/);
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.map-event\.event-arrival\{animation:none\}/);
 });

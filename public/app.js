@@ -39,6 +39,23 @@ $("accessForm").onsubmit=async e=>{e.preventDefault();if(sandboxMode||loading)re
 $("signOut").onclick=()=>{if(!sandboxMode)clearKey();};
 const escape=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const time=h=>{let n=Math.floor(h);return (n%12||12)+":"+(h%1?"30":"00")+(n<12?" AM":" PM");};
+// The announcement is derived from the authoritative active event, not the button click.
+let lastEventNotice=null;
+function updateEventNotice(activeEvent){
+ const banner=$("mapEvent");
+ if(!activeEvent){if(lastEventNotice!==null){banner.classList.remove("event-arrival");banner.textContent="";}banner.hidden=true;lastEventNotice=null;return;}
+ // A repeated sandbox intervention can have the same ID and expiration in the very same tick.
+ // The newest matching recorded event story distinguishes those accepted occurrences.
+ const story=s.news.find(n=>n.title===activeEvent.name&&(n.kind==="A little intervention"||n.kind==="Chance encounter"));
+ const key=activeEvent.id+":"+s.event.until;
+ const newOccurrence=!lastEventNotice||lastEventNotice.key!==key||(story&&lastEventNotice.storyId!==story.id);
+ banner.hidden=false;
+ if(newOccurrence){
+  banner.textContent="Happening now: "+activeEvent.icon+" "+activeEvent.name+" - "+activeEvent.desc;
+  banner.classList.remove("event-arrival");void banner.offsetWidth;banner.classList.add("event-arrival");
+ }
+ lastEventNotice={key,storyId:story?.id??lastEventNotice?.storyId};
+}
 function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=s.traditions.length+" tradition"+(s.traditions.length===1?"":"s");$("historyCount").textContent=s.news.length+" stories";
  $("people").innerHTML=PEOPLE.map((p,i)=>{let a=s.people[i];return '<button class="person '+(i===selected?"selected":"")+'" data-person="'+i+'"><span class="portrait" style="background:'+p.color+'">'+p.icon+'</span><span><b>'+p.name+' · '+p.role+'</b><small>'+escape(a.activity)+'</small></span><span class="mood">'+TownGuide.chip(mood(a))+'</span></button>'}).join("");
  document.querySelectorAll("[data-person]").forEach(b=>b.onclick=()=>{selected=+b.dataset.person;refresh();});
@@ -48,14 +65,12 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
  $("profile").innerHTML='<div class="profile"><div class="profile-heading"><span class="profile-portrait" style="background:'+p.color+'">'+p.icon+'</span><div><h4>'+p.name+'</h4><div class="tag">'+p.role+' · '+p.trait+'</div></div></div><p class="profile-bio">'+p.bio+'</p><div class="profile-current"><div class="tag">CURRENT ACTIVITY</div><strong>'+escape(a.activity)+'</strong><div class="tag">'+escape(LOC[a.loc].name)+'</div></div><div class="profile-metrics"><div class="metric-row"><b>Mood '+info("wellbeing","What mood means")+'</b>'+TownGuide.chip(mood(a))+'</div>'+TownGuide.track(a.mood,mood(a))+'<div class="metric-row"><b>Energy '+info("wellbeing","What energy means")+'</b><span>'+Math.round(a.energy)+'%</span></div>'+meter(a.energy,"Energy","energy-bar")+'<div class="metric-row"><b>Personal journey '+info("wellbeing","How ambition chapters and achievements work")+'</b></div>'+TownGuide.chapter(a,p)+'</div><div class="profile-detail-head"><b>Connections</b>'+info("relationships","What relationship scores mean")+'</div><details '+(oldOpen[0]?"open":"")+'><summary>Relationships</summary>'+PEOPLE.map((x,j)=>{if(j===selected)return "";const score=s.rel[pair(j,selected)],label=relation(score);return '<div class="rel-card"><div class="rel"><span><span aria-hidden="true">'+x.icon+'</span> '+x.name+'</span>'+TownGuide.chip(label)+'</div>'+TownGuide.track(score,label,-100,100)+'</div>';}).join("")+'</details><details '+(oldOpen[1]?"open":"")+'><summary>Personal memories ('+a.mem.length+')</summary>'+(a.mem.length?'<ul class="memory-list">'+a.mem.map(m=>'<li><span class="memory-day">Day '+m.day+'</span>'+escape(m.text)+'</li>').join("")+'</ul>':'<div class="tag">A new chapter. Memories will accumulate.</div>')+'</details></div>';
 
  $("eventOptions").innerHTML=EVENTS.map(e=>'<button class="event" data-event="'+e.id+'" '+(!sandboxMode&&s.lastEvent===d?"disabled":"")+'><span>'+e.icon+'</span><span class="event-copy"><b>'+escape(e.name)+'</b><small>'+escape(e.desc)+'</small></span></button>').join("");document.querySelectorAll("[data-event]").forEach(b=>b.onclick=()=>{edition=null;action("event",{event:b.dataset.event});});
- const activeEvent=EVENTS.find(e=>e.id===s.event?.id),eventBanner=$("mapEvent");
- const eventMessage=activeEvent?activeEvent.icon+" "+activeEvent.name+" - "+activeEvent.desc:"";
- if(eventBanner.textContent!==eventMessage)eventBanner.textContent=eventMessage;
- eventBanner.hidden=!activeEvent;
+ const activeEvent=EVENTS.find(e=>e.id===s.event?.id);
+ updateEventNotice(activeEvent);
  $("eventStatus").textContent=activeEvent?"Happening now: "+activeEvent.name+(sandboxMode?" | Sandbox: trigger another event anytime.":""):sandboxMode?"Sandbox: unlimited interventions; a new event replaces the active one.":s.lastEvent===d?"The town has had enough excitement today. Come back tomorrow.":"You may introduce one event per town day.";
  $("traditions").innerHTML=s.traditions.length?s.traditions.map(t=>TownGuide.traditionCard(t,Town,time,d,h)).join(""):'<div class="trad-empty"><span aria-hidden="true">&#10047;</span><strong>A tradition is waiting to begin</strong><p>When friends share a memorable moment, a recurring gathering may take root.</p></div>';
  if(sandboxMode){$("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
- newspaper();$("mapHint").textContent=PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
+ newspaper();$("mapHint").textContent="Following "+PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
 }
 function newspaper(){
  const days=[...new Set(s.news.map(n=>n.day))].sort((a,b)=>b-a);let current=edition===null?days[0]:edition;
