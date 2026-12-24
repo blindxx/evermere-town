@@ -26,14 +26,14 @@ test('sandbox clock follows speed, pause, and bounded elapsed-time advancement',
 for(const [label,live,search] of [['preview root',false,''],['production sandbox',true,'?sandbox=1'],['missing mode',undefined,'']])test(label+' sandbox UI never reads live credentials or calls cloud API, even on actions',async()=>{
  const elements={},frames=[],timers=[],events={};let network=0,storage=0,pulses=0,scrolls=0;const media={matches:true,addEventListener(n,f){this.listener=f;}};const reduced={matches:false,addEventListener(n,f){this.listener=f;}};
  const context=new Proxy({measureText:t=>({width:t.length*7}),createLinearGradient:()=>({addColorStop(){}})},{get(o,k){return k in o?o[k]:(()=>{});},set(o,k,v){o[k]=v;return true;}});
- function elem(id){return elements[id]??={id,innerHTML:'',textContent:'',value:'',style:{},classList:{names:new Set(),toggle(){},add(name){this.names.add(name);if(id==="mapEvent"&&name==="event-arrival")pulses++;},remove(name){this.names.delete(name);},contains(name){return this.names.has(name);}},querySelectorAll:()=>[],attrs:{},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},append(){},getContext:()=>context,listeners:{},addEventListener(n,f){this.listeners[n]=f;},getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0})};}
+ function elem(id){return elements[id]??={id,innerHTML:'',textContent:'',value:'',style:{},classList:{names:new Set(),toggle(){},add(name){this.names.add(name);if(id==="mapEvent"&&name==="event-arrival")pulses++;},remove(name){this.names.delete(name);},contains(name){return this.names.has(name);}},querySelectorAll:()=>[],attrs:{},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},append(child){if(child)child.parentElement=this;},scrollIntoView(){this.revealed=true;},getContext:()=>context,listeners:{},addEventListener(n,f){this.listeners[n]=f;},getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0})};}
  const mobileTabs=["town","residents","events","news"].map(view=>Object.assign(elem("tab-"+view),{dataset:{mobileTab:view}}));
  const box={EVERMERE_LIVE:live,console,Math:Object.create(Math),Date,performance:{now:()=>0},sessionStorage:{getItem(){storage++;throw Error('must not read');},setItem(){storage++;},removeItem(){storage++;}},document:{body:elem('body'),getElementById:elem,createElement:t=>elem(t+Math.random()),querySelectorAll:q=>q==="[data-mobile-tab]"?mobileTabs:[],addEventListener:(n,f)=>events[n]=f},window:{location:{search},scrollTo(){scrolls++;},matchMedia:q=>q.includes("max-width")?media:reduced},requestAnimationFrame:f=>frames.push(f),setTimeout:(f,ms)=>{timers.push(f);f.delay=ms;return timers.length;},clearTimeout(){},confirm:()=>true,alert:m=>{throw Error(m)},Blob,URL,crypto,fetch:async()=>{network++;throw Error('must not fetch');}};
  vm.createContext(box);vm.runInContext(['engine.js','motion.js','sandbox.js','guide.js','app.js'].map(f=>fs.readFileSync(path.join(__dirname,'../public',f),'utf8')).join('\n'),box);
  assert.equal(elem('cloudGate').hidden,true);assert.equal(elem('sandboxPanel').hidden,false);assert.equal(elem('sandboxExit').hidden,!live);assert.equal(elem('townTitle').textContent,'Evermere Sandbox');assert.match(elem('saveStatus').textContent,/local only/);
  elem('step').onclick();assert.equal(elem('time').textContent,'8:30 AM');elem('devLocation').value='river';elem('devMove').onclick();assert.equal(vm.runInContext('s.people[0].loc',box),'river');
  elem('devWeather').value='Rain';elem('devWeather').onchange();assert.equal(vm.runInContext('s.weather',box),'Rain');elem('devGather').onclick();assert.equal(vm.runInContext('s.people.every(p=>p.loc==="square")',box),true);
- assert.match(elem('profile').innerHTML,/Chapter 1/);assert.match(elem('people').innerHTML,/status-chip/);
+ assert.match(elem('profile').innerHTML,/Chapter 1/);assert.match(elem('residentMood0').innerHTML,/status-chip/);assert.match(elem('quickEnergy').innerHTML,/Energized/);
  // Every relationship tier uses the same visitor-facing icon and label as the guide,
  // with the exact signed score available through meter metadata rather than inline text.
  const originalRel=vm.runInContext('JSON.stringify(s.rel)',box);
@@ -55,8 +55,24 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
   assert.equal(button.attrs['aria-current'],'page');assert.equal(mobileTabs.filter(b=>b.attrs['aria-current']==='page').length,1);
  }
  assert.equal(scrolls,4);assert.equal(vm.runInContext('JSON.stringify(s)',box),beforeViews);
+ // One existing profile moves immediately below the selected mobile card.
+ mobileTabs[1].onclick();assert.equal(elem('profile').hidden,true);
+ const profileNode=elem('profile'),peopleMarkup=elem('people').innerHTML;
+ elem('residentButton0').onclick();
+ assert.equal(profileNode.hidden,false);assert.equal(profileNode.parentElement,elem('residentSlot0'));assert.equal(elem('residentButton0').attrs['aria-expanded'],'true');
+ assert.equal(elem('residentButton0').revealed,true);
+ vm.runInContext('refresh()',box);assert.equal(elem('people').innerHTML,peopleMarkup);assert.equal(profileNode.parentElement,elem('residentSlot0'));
+ elem('residentButton0').onclick();assert.equal(profileNode.hidden,true);assert.equal(elem('residentButton0').attrs['aria-expanded'],'false');
+ assert.equal(vm.runInContext('selected',box),0);
+ elem('residentButton2').onclick();assert.equal(profileNode.parentElement,elem('residentSlot2'));
+ elem('residentButton4').onclick();assert.equal(profileNode.parentElement,elem('residentSlot4'));assert.equal(elem('residentButton2').attrs['aria-expanded'],'false');assert.equal(elem('residentButton4').attrs['aria-expanded'],'true');
+ media.matches=false;media.listener();assert.equal(profileNode.hidden,false);assert.equal(profileNode.parentElement,elem('residentsPanel'));assert.equal(elem('residentButton4').attrs['aria-expanded'],undefined);
+ media.matches=true;media.listener();assert.equal(profileNode.parentElement,elem('residentSlot4'));assert.equal(elem('residentButton4').attrs['aria-expanded'],'true');
+ assert.equal(vm.runInContext('JSON.stringify(s)',box),beforeViews);
+ mobileTabs[0].onclick();
+
  elem('quickResident').value='4';elem('quickResident').onchange();assert.match(elem('mapHint').textContent,/Following Bea/);assert.match(elem('profile').innerHTML,/Bea/);
- elem('quickProfile').onclick();assert.equal(elem('body').attrs['data-mobile-view'],'residents');
+ elem('quickProfile').onclick();assert.equal(elem('body').attrs['data-mobile-view'],'residents');assert.equal(elem('profile').parentElement,elem('residentSlot4'));assert.equal(elem('profile').hidden,false);
  mobileTabs[0].onclick();assert.equal(elem('quickResident').value,'4');assert.match(elem('quickGoal').textContent,/history/i);
  elem('quickResident').value='0';elem('quickResident').onchange();assert.equal(vm.runInContext('JSON.stringify(s)',box),beforeViews);
 

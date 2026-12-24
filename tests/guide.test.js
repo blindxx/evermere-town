@@ -50,3 +50,12 @@ test('tradition card reflects real gathering count and next scheduled day',()=>{
  assert.match(traditionCard({...t,last:2},T,()=> "Noon",5,10),/Next gathering<\/small><b>Day 5/);
  assert.match(traditionCard({...t,last:2},T,()=> "Noon",5,14),/Next gathering<\/small><b>Day 8/);
 });
+
+test('energy status is visual, uses the engine rest threshold, and exposes the exact meter value',()=>{
+ const {energyLabel,energyChip,energyTrack}=require('../public/guide');
+ for(const [n,label] of [[100,"Energized"],[75,"Energized"],[74,"Steady"],[45,"Steady"],[44,"Tired"],[17,"Tired"],[16.9,"Needs rest"],[0,"Needs rest"]]){
+  assert.equal(energyLabel(n),label);assert.ok(energyChip(n).includes(label));assert.ok(energyChip(n).includes('title="Energy: '+Math.round(n)+'%"'));
+  assert.ok(energyTrack(n).includes('aria-valuenow="'+Math.round(n)+'"'));assert.ok(energyTrack(n).includes('aria-label="Energy: '+label+'"'));
+  assert.ok(content("wellbeing",T).includes(label));
+ }
+});
