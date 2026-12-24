@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 require('../public/engine');const Town=globalThis.Town;
-const {advanceClock,apply}=require('../public/sandbox');
+const {advanceClock,apply,openLocalStore}=require('../public/sandbox');
 test('sandbox controls alter only the local town; reset leaves another town intact',()=>{
  const now=1700000000000,live=Town.fresh(),before=JSON.stringify(live);let town=Town.fresh();town.lastReal=now;
  town=apply(town,{type:'pause',paused:true},now);
@@ -156,4 +156,50 @@ test('secondary mobile panes retain a single sticky map, clock and event notice'
  assert.doesNotMatch(css,/body:not\(\[data-mobile-view="town"\]\) \.map-status,/);
  assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.mobile-map-clock\{\s*display:flex/);
  assert.doesNotMatch(css,/body\[data-mobile-view="events"\] \.mapwrap,|body\[data-mobile-view="residents"\] \.world,|body\[data-mobile-view="news"\] \.world,/);
+});
+
+test('sandbox local store preserves snapshots, isolates scopes, detects stale saves, and falls back without storage',()=>{
+ const data=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+ const a=openLocalStore(storage,"preview:phase-3"),b=openLocalStore(storage,"preview:phase-3");
+ const t=Town.fresh();assert.equal(a.sync().status,"empty");assert.equal(a.save(t).status,"saved");
+ assert.deepEqual(b.sync().town,t);
+ const next=apply(t,{type:"step"},t.lastReal);a.save(next);
+ const conflict=b.save(Town.fresh());assert.equal(conflict.changed,true);assert.equal(conflict.town.tick,next.tick);
+ assert.equal(openLocalStore(storage,"preview:phase-3b").sync().status,"empty");
+ assert.equal(openLocalStore(storage,"production-sandbox").sync().status,"empty");
+ const broken=openLocalStore({getItem(){throw Error("blocked");}},"preview:phase-3");
+ assert.equal(broken.sync().status,"unavailable");assert.equal(broken.save(t).status,"unavailable");
+ const corrupted=openLocalStore(storage,"corrupted");data.set(corrupted.key,"bad JSON");assert.equal(corrupted.sync().status,"invalid");assert.equal(corrupted.save(t).status,"saved");
+});
+test('elapsed catch-up keeps backlog and does not discard the time beyond the batch limit',()=>{
+ const t=Town.fresh(),now=1700000000000;t.lastReal=now;
+ const later=now+1500*300000;advanceClock(t,later);assert.equal(t.tick,16+1440);assert.equal(t.lastReal,now+1440*300000);
+ advanceClock(t,later);assert.equal(t.tick,16+1500);assert.equal(t.lastReal,later);
+});
+test('browser sandbox reload catches up, preserves pause and resets only the active branch, with no live access',()=>{
+ const data=new Map();let now=1700000000000,writes=0,network=0,session=0;
+ const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>{writes++;data.set(k,v);}};
+ const scripts=['engine.js','motion.js','sandbox.js','guide.js','app.js'].map(f=>fs.readFileSync(path.join(__dirname,'../public',f),'utf8')).join('\n');
+ function browser(scope,live=false){
+  const elements={},frames=[],handlers={};
+  const ctx=new Proxy({measureText:t=>({width:t.length*7}),createLinearGradient:()=>({addColorStop(){}})},{get(o,k){return k in o?o[k]:(()=>{});},set(o,k,v){o[k]=v;return true;}});
+  function elem(id){return elements[id]??={id,innerHTML:'',textContent:'',value:'',style:{},classList:{toggle(){},add(){},remove(){}},querySelectorAll:()=>[],setAttribute(){},removeAttribute(){},append(child){if(child)child.parentElement=this;},getContext:()=>ctx,addEventListener(){},getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0})};}
+  const clock=class extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}};
+  const box={EVERMERE_LIVE:live,EVERMERE_SANDBOX_SCOPE:scope,console,Math:Object.create(Math),Date:clock,performance:{now:()=>0},sessionStorage:{getItem(){session++;throw Error("must not read live key");}},document:{body:elem('body'),getElementById:elem,querySelectorAll:()=>[],createElement:t=>elem(t),addEventListener:(n,f)=>handlers[n]=f},window:{location:{search:live?'?sandbox=1':''},localStorage:storage,addEventListener:(n,f)=>handlers[n]=f},requestAnimationFrame:f=>frames.push(f),setTimeout:()=>1,clearTimeout(){},confirm:()=>true,alert:m=>{throw Error(m)},Blob,URL,crypto,fetch:async()=>{network++;throw Error("must not use cloud");}};
+  box.Math.random=()=>0.01;vm.createContext(box);vm.runInContext(scripts,box);
+  return {run:js=>vm.runInContext(js,box),elem,handlers,snapshot:()=>JSON.parse(vm.runInContext("JSON.stringify(s)",box))};
+ }
+ const first=browser("preview:phase-3");assert.equal(first.snapshot().tick,16);assert.match(first.elem('saveStatus').textContent,/saved locally/);
+ const count=writes;first.run('refresh();advanceSandbox()');assert.equal(writes,count);
+ first.run('action("forceEvent",{event:"letter"})');const before=first.snapshot();assert.ok(before.news.some(n=>n.title==="Mysterious letter"));
+ now+=48*300000;
+ const again=browser("preview:phase-3");const caught=again.snapshot();assert.equal(caught.tick,64);assert.equal(caught.lastReal,now);assert.ok(caught.news.some(n=>n.title==="Mysterious letter"));assert.ok(caught.news.length>before.news.length);assert.ok(caught.people.some(p=>p.progress>0||p.mem.length>0));
+ again.run('action("pause",{paused:true})');now+=12*300000;
+ const paused=browser("preview:phase-3");assert.equal(paused.snapshot().tick,64);assert.equal(paused.snapshot().paused,true);
+ paused.run('action("pause",{paused:false})');now+=300000;paused.handlers.visibilitychange();assert.equal(paused.snapshot().tick,65);
+ const nextPhase=browser("preview:phase-3b");assert.equal(nextPhase.snapshot().tick,16);
+ const productionSandbox=browser("production-sandbox",true);assert.equal(productionSandbox.snapshot().tick,16);
+ paused.run('action("reset",{confirm:true})');assert.equal(browser("preview:phase-3").snapshot().tick,16);
+ assert.equal(browser("preview:phase-3b").snapshot().tick,16);
+ assert.equal(network,0);assert.equal(session,0);
 });

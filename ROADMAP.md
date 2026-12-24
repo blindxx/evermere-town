@@ -10,7 +10,7 @@ Keep the warm illustrated art direction, simple controls, and practical cloud us
 
 ## Current town and launch decision
 
-- Keep the original live prototype running during development. Test and reset disposable sandbox worlds instead.
+- Keep the original live prototype running during development. Test and reset isolated sandbox worlds instead; preview save history is browser-local, never production.
 - The intended official public launch will begin with a fresh town once the deeper simulation systems and launch prerequisites are ready, so those systems shape its history from Day 1.
 - Before any launch reset, export and verify a recoverable snapshot of the founding prototype, label it **Founding Prototype**, preserve its history separately, and obtain explicit owner approval for the reset and timing. Do not reset as part of routine development, a PR merge, or a preview deployment.
 - Distinguish the prototype's real-world founding date from the eventual public town's founding date and in-world calendar. A Founding Day celebration should be tied to the appropriate world's founding.
@@ -31,6 +31,7 @@ Road-based continuous walking, visible local activity and atmosphere, isolated b
 - Collapsible sandbox controls and unlimited sandbox interventions; one active sandbox event at a time, replacement allowed, no change to live daily limit.
 - Show active town events (natural and manually introduced, e.g. rainstorm or letter) in the status strip beneath the map, above the followed resident. A one-time gentle pulse on a newly observed occurrence; steady until it ends, no recurrent flash on a refresh; respect reduced motion. Separate this from resident interactions and milestones that currently appear in memories and the newspaper.
 - Phone-first navigation: persistent bottom bar for Town (map, clock, event notice, followed resident quick selector/profile shortcut), Residents, Events (interventions/traditions), News, and Guide. Compact header and collapsible sandbox tools; keep the same live interactive map pinned with day/time and the active-event notice above scrolling Residents, Events and News, with the full map and extra status details on Town. Residents use inline, one-at-a-time expandable cards on mobile; energy uses the same visual status style as mood. Guide remains a modal. Desktop retains the full two-column layout. Resize must not lose the selected resident or simulation state.
+- Persistent browser-local preview worlds: save and catch up across reloads/closed browsers, preserve within the same PR branch via its stable preview URL, start fresh on a new phase branch; manual reset remains available. Paused sandbox time does not catch up; no Redis or live credentials.
 - Keep live simulation mechanics, access model and history intact. Verify desktop/mobile preview before merge.
 
 ### Phase 3B - Town life and social storytelling
@@ -65,7 +66,7 @@ Design a backward-compatible structured event/history model first. Extend the si
 
 1. Read this roadmap, AGENTS.md, README.md, current PR and deployment state when resuming work, including in a new chat. Continue the agreed phase, not an assumed later phase.
 2. Design and implement changes on a focused branch or update the currently open PR when refining the same phase. Keep owner approval for phase advancement, merge and destructive/live changes.
-3. Vercel preview opens the disposable sandbox by default; preview API cannot touch live Redis. Production history stays intact until an explicitly approved launch reset.
+3. Vercel preview opens the branch-scoped local sandbox by default; preview API cannot touch live Redis. Production history stays intact until an explicitly approved launch reset.
 4. Run automated tests, review with Codex, visually test preview at practical desktop and mobile sizes; report what was actually verified. Merge only with owner approval, then verify production deployment/history continuity.
 5. Update Town Guide, relevant contextual explanations, README and this roadmap in the same PR when mechanics, controls or project direction change. Keep AGENTS.md as standing review/implementation rules, and this file as the canonical source for ideas and decisions.
 6. Medium reasoning is adequate for routine UI; consider High reasoning for complex simulation architecture, persistence, permissions and structured social-event design.

@@ -2,7 +2,7 @@ const {LOC,PEOPLE,EVENTS,day,hour,mood,relation,pair}=Town, $=id=>document.getEl
 const liveDeployment=globalThis.EVERMERE_LIVE===true;
 const sandboxMode=!liveDeployment||/(?:^|[?&])sandbox=1(?:&|$)/.test(window.location?.search||"");
 const SESSION_KEY="evermere.cloud.key";let accessKey="",s=Town.fresh(),selected=0,edition=null,expandedEdition=null,last=performance.now(),hover=-1;
-let connected=false,loading=false,revision=-1,generation=0,pollTimer=null,queue=Promise.resolve(),backlog=0;
+let connected=false,loading=false,revision=-1,generation=0,pollTimer=null,queue=Promise.resolve(),backlog=0,sandboxStore=null;
 if(!sandboxMode)try{accessKey=sessionStorage.getItem(SESSION_KEY)||"";}catch{}
 function cloudStatus(t){$("saveStatus").textContent=t;}
 function showGate(message=""){connected=false;document.body.classList.add("locked");$("cloudGate").hidden=false;$("gateStatus").textContent=message;}
@@ -24,15 +24,55 @@ async function request(action=null){
 }
 function enqueue(action=null){const task=queue.then(()=>request(action));queue=task.catch(()=>{});return task;}
 function action(type,fields={}){if(!connected)return;if(sandboxMode){sandboxAction(type,fields);return;}enqueue({id:crypto.randomUUID(),type,...fields});}
+function sandboxSaveStatus(status){
+ cloudStatus(status==="saved"?"Sandbox - saved locally":status==="unavailable"?"Sandbox - local only (saving unavailable)":"Sandbox - local save pending");
+}
+function adoptSandboxSnapshot(result){
+ if(!result.changed)return;
+ s=result.town||Town.fresh();
+ positions=TownMotion.create(s.people,LOC);refresh();
+ if(result.status==="invalid")$("devStatus").textContent="Local save was unreadable. Started a fresh sandbox.";
+}
+function syncSandbox(){
+ const result=sandboxStore.sync();
+ if(result.changed)adoptSandboxSnapshot(result);
+ if(result.status==="unavailable")sandboxSaveStatus(result.status);
+ return result;
+}
+function persistSandbox(){
+ const result=sandboxStore.save(s);
+ if(result.changed){
+  adoptSandboxSnapshot(result);
+  $("devStatus").textContent="Another tab changed the saved town. Refreshed from the latest snapshot.";
+ }
+ sandboxSaveStatus(result.status);
+ return !result.changed;
+}
 function sandboxAction(type,fields={}){
  if(!sandboxMode)return;
- try{const previous=s,oldTick=s.tick,oldLoc=s.people.map(a=>a.loc);s=TownSandbox.apply(s,{type,...fields},Date.now());if(type==="reset"||s!==previous||s.tick-oldTick>8||(s.paused&&s.people.some((a,i)=>a.loc!==oldLoc[i])))positions=TownMotion.create(s.people,LOC);refresh();cloudStatus("Sandbox · local only");$("devStatus").textContent="Applied: "+type;}
- catch(e){$("devStatus").textContent=e.message;}
+ try{
+  syncSandbox();
+  const previous=s,oldTick=s.tick,oldLoc=s.people.map(a=>a.loc);
+  s=TownSandbox.apply(s,{type,...fields},Date.now());
+  if(type==="reset"||s!==previous||s.tick-oldTick>8||(s.paused&&s.people.some((a,i)=>a.loc!==oldLoc[i])))positions=TownMotion.create(s.people,LOC);
+  if(persistSandbox())$("devStatus").textContent="Applied: "+type;
+  refresh();
+ }catch(e){$("devStatus").textContent=e.message;}
+}
+function advanceSandbox(forceSync=false){
+ if(!sandboxMode)return;
+ const now=Date.now();
+ // Read the store before a due tick or returning to the tab, not every animation frame.
+ if(!forceSync&&(s.paused||now-s.lastReal<300000/s.speed))return;
+ syncSandbox();
+ const oldTick=s.tick;
+ if(TownSandbox.advanceClock(s,now)){
+  if(s.tick-oldTick>8)positions=TownMotion.create(s.people,LOC);
+  persistSandbox();refresh();
+ }
 }
 function sandboxClock(){
- if(!sandboxMode)return;
- const oldTick=s.tick;if(TownSandbox.advanceClock(s,Date.now())){if(s.tick-oldTick>8)positions=TownMotion.create(s.people,LOC);refresh();}
- setTimeout(sandboxClock,1000);
+ advanceSandbox();setTimeout(sandboxClock,1000);
 }
 function schedulePoll(){if(pollTimer)clearTimeout(pollTimer);if(sandboxMode||!accessKey)return;pollTimer=setTimeout(async()=>{await enqueue();schedulePoll();},backlog?500:document.hidden?90000:s.speed===12?10000:30000);}
 $("accessForm").onsubmit=async e=>{e.preventDefault();if(sandboxMode||loading)return;loading=true;$("connect").disabled=true;$("gateStatus").textContent="Connecting…";accessKey=$("accessKey").value;generation++;revision=-1;if(await enqueue()){try{sessionStorage.setItem(SESSION_KEY,accessKey);}catch{};$("accessKey").value="";schedulePoll();}$("connect").disabled=false;loading=false;};
@@ -181,7 +221,7 @@ function newspaper(){
 $("play").onclick=()=>action("pause",{paused:!s.paused});document.querySelectorAll(".speed").forEach(b=>b.onclick=()=>action("speed",{speed:+b.dataset.speed}));$("step").onclick=()=>action("step");
 $("export").onclick=()=>{if(!connected)return;let url=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download=(sandboxMode?"Evermere-sandbox-day-":"Evermere-day-")+day(s)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);};
 $("import").onclick=()=>{if(!sandboxMode)$("file").click();};$("file").onchange=async()=>{try{if(sandboxMode)return;let f=$("file").files[0];if(!f)return;let data=JSON.parse(await f.text());if(!Town.valid(data))throw Error("not a town");if(confirm("Replace your current town with the imported history?")){selected=0;openResident=null;edition=null;expandedEdition=null;action("import",{town:data,confirm:true});}}catch{alert("This file is not a valid Evermere town save.");}$("file").value="";};
-$("reset").onclick=()=>{if(confirm(sandboxMode?"Reset this disposable sandbox town?":"Start a new Evermere? Your current history will be erased unless you export it first.")){selected=0;openResident=null;edition=null;expandedEdition=null;action("reset",{confirm:true});}};
+$("reset").onclick=()=>{if(confirm(sandboxMode?"Reset this saved sandbox town?":"Start a new Evermere? Your current history will be erased unless you export it first.")){selected=0;openResident=null;edition=null;expandedEdition=null;action("reset",{confirm:true});}};
 const canvas=$("map"), ctx=canvas.getContext("2d"), W=1000,H=660, scenery=document.createElement("canvas");scenery.width=W;scenery.height=H;let g=scenery.getContext("2d");
 function path(c,pts,fill,stroke,width=1){c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));if(fill){c.closePath();c.fillStyle=fill;c.fill();}if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.lineJoin="round";c.lineCap="round";c.stroke();}}
 function ellipse(c,x,y,rx,ry,fill,stroke=null,w=1){c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=w;c.stroke();}}
@@ -285,9 +325,15 @@ function draw(t,dt){
 function hit(e){let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;return displayPos.slice().reverse().find(p=>Math.hypot(p.x-x,p.y-17-y)<28)?.i??-1;}
 canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0)selectResident(i);});
 function frame(t){const dt=Math.max(0,t-last);last=t;draw(t,Math.min(dt,80));requestAnimationFrame(frame);}
-document.addEventListener("visibilitychange",()=>{if(document.hidden)stopEventPulse();if(!sandboxMode&&!document.hidden&&accessKey){enqueue().then(schedulePoll);}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopEventPulse();if(!document.hidden){if(sandboxMode)advanceSandbox(true);else if(accessKey)enqueue().then(schedulePoll);}});
 function initSandbox(){
- s=Town.fresh();s.lastReal=Date.now();positions=TownMotion.create(s.people,LOC);hideGate();
+ let storage=null;try{storage=window.localStorage;}catch{}
+ const scope=globalThis.EVERMERE_SANDBOX_SCOPE===undefined?(liveDeployment?"production-sandbox":"local:development"):globalThis.EVERMERE_SANDBOX_SCOPE;
+ sandboxStore=TownSandbox.openLocalStore(storage,scope);
+ const loaded=sandboxStore.sync();
+ s=loaded.town||Town.fresh();
+ TownSandbox.advanceClock(s,Date.now());positions=TownMotion.create(s.people,LOC);hideGate();
+ window.addEventListener?.("storage",event=>{if(event.key===sandboxStore.key||event.key===null)advanceSandbox(true);});
  $("sandboxPanel").hidden=false;$("sandboxLink").hidden=true;$("sandboxExit").hidden=!liveDeployment;
  $("townTitle").textContent="Evermere Sandbox";$("clockCaption").textContent="Sandbox clock · no cloud connection";$("reset").textContent="Reset sandbox";$("import").hidden=true;$("signOut").hidden=true;
  $("devLocation").innerHTML=Object.entries(LOC).map(([id,l])=>'<option value="'+id+'">'+escape(l.name)+'</option>').join("");
@@ -299,7 +345,7 @@ function initSandbox(){
  $("devGather").onclick=()=>action("gather");
  $("devForceEvent").onclick=()=>action("forceEvent",{event:$("devEvent").value});
  $("devReset").onclick=()=>$("reset").onclick();
- cloudStatus("Sandbox · local only");sandboxClock();
+ persistSandbox();if(loaded.status==="invalid")$("devStatus").textContent="Local save was unreadable. Started a fresh sandbox.";sandboxClock();
 }
 initEventPulse();
 initMobileNavigation();
