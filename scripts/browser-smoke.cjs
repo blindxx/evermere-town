@@ -74,7 +74,9 @@ async function checkView(browser,base,width,height,scope){
    await page.locator("#residentButton1").click();
    assert.equal(await page.locator("#residentButton1").getAttribute("aria-expanded"),"true");
    assert.equal(await page.locator("#residentButton0").getAttribute("aria-expanded"),"false");
-   assert.match(await page.locator("#profile").innerText(),/Finn/);
+   assert.equal(await page.locator("#profile .profile-heading h4").textContent(),"Finn");
+   assert.match(await page.locator("#residentButton1").innerText(),/Finn/);
+   assert.match(await page.locator("#profile").innerText(),/Fisher/);
    assert(await page.locator("#map").isVisible());
    await page.screenshot({path:path.join(screenshots,width+"-residents.png")});
    await page.locator('[data-mobile-tab="town"]').click();
