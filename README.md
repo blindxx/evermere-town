@@ -4,7 +4,7 @@ A single shared Evermere, persisted in cloud Redis. The browser is a view and au
 
 ## Deployment
 
-1. Create the private GitHub repository `blindxx/little-town-keeps-going`, and upload this project at its root (including api, lib, public, tests, package.json, and vercel.json).
+1. Use the existing GitHub repository `blindxx/evermere-town`, with the project at its root (including api, lib, public, tests, package.json, and vercel.json).
 2. In Vercel, import the new repository into a **separate project** with the Other framework preset.
 3. In Vercel Storage/Marketplace, create and link a dedicated **Upstash Redis** database on the free tier. Do not reuse Disney Wait Planner's database or project.
 4. The integration should supply UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN. The compatible KV_REST_API_URL and KV_REST_API_TOKEN names are also accepted.
@@ -14,6 +14,7 @@ A single shared Evermere, persisted in cloud Redis. The browser is a view and au
 ## Behavior
 
 - Every authorized browser sees the same town. Its clock, weather, residents, memories, relationships, traditions and newspaper are global.
+- Residents visibly travel along the village roads, linger at their destinations, and show role-specific activities. River glints, chimney smoke, butterflies, fountain droplets and evening lights are presentation-only; no additional requests or saved state are needed. Pausing freezes motion; reduced-motion users see stable positions.
 - The server simulates missed time on the next request, in batches of up to 30 game days without discarding remaining time.
 - 1× = five real minutes per town half-hour; 3× and 12× speed up the whole town. Pause persists globally.
 - Writes are atomic and immediate retries are idempotent. The saved state is compressed to reduce database transfer.
@@ -26,3 +27,11 @@ A single shared Evermere, persisted in cloud Redis. The browser is a view and au
 Run `node --test` from the root. The tests cover server time and catch-up, concurrent requests, repeated actions, event limits, pause/speed, import validation, authentication, Redis REST commands, and a simulated browser client.
 
 Live Redis, HTTPS deployment and real browser verification must be completed after provisioning the database. Tests do not consume real Redis quota.
+
+## Developer sandbox
+
+Open `/?sandbox=1` or choose **Sandbox** from the map. This creates a disposable, browser-only world using the same map and simulation, without loading the live key or calling the cloud API. It starts fresh on reload. Developer controls advance time, choose a time of day, change weather, move a selected resident, gather residents, force events, inspect moving residents and road routes, and reset the isolated town. Export saves a sandbox-labeled JSON snapshot. Live import and cloud actions are not available in sandbox mode.
+
+### Preview-first workflow
+
+Vercel preview deployments open sandbox mode at the root automatically. The build generates a public boolean from Vercel's system `VERCEL_ENV` variable; no secrets are exposed. Only production builds open the authenticated live town, and only production runtime permits the live town API. Missing or unrecognized environment values default to sandbox and deny the cloud API. In production, `/?sandbox=1` remains available; preview cannot switch into live mode. Local static development defaults to sandbox.

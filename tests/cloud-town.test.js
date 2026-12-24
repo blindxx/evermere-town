@@ -46,10 +46,10 @@ test('valid existing standalone save imports, invalid input rejected',async()=>{
 test('API refuses unauthenticated access and unconfigured deployment',async()=>{
  const db=DB();let called=0;
  const mkres=()=>({statusCode:0,headers:{},setHeader(k,v){this.headers[k]=v;},status(s){this.statusCode=s;return this;},json(b){this.body=b;return this;}});
- const handler=createHandler({env:{TOWN_ACCESS_KEY:'long-test-key-only'},dbFactory:()=>{called++;return db}});
+ const handler=createHandler({env:{VERCEL_ENV:'production',TOWN_ACCESS_KEY:'long-test-key-only'},dbFactory:()=>{called++;return db}});
  let res=mkres();await handler({method:'GET',headers:{}},res);assert.equal(res.statusCode,401);assert.equal(called,0);
  res=mkres();await handler({method:'GET',headers:{authorization:'Bearer long-test-key-only'}},res);assert.equal(res.statusCode,200);assert.equal(called,1);
- res=mkres();await createHandler({env:{}})({method:'GET',headers:{}},res);assert.equal(res.statusCode,503);
+ res=mkres();await createHandler({env:{VERCEL_ENV:'production'}})({method:'GET',headers:{}},res);assert.equal(res.statusCode,503);
 });
 test('Redis REST adapter sends credentials privately and compares in a single atomic command',async()=>{
  const requests=[];const redis=makeRedis({UPSTASH_REDIS_REST_URL:'https://example.invalid',UPSTASH_REDIS_REST_TOKEN:'secret-test'},async(url,init)=>{requests.push({url,init});return{ok:true,json:async()=>({result:requests.length===1?null:1})}});
