@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#253b35"><title>The Little Town That Keeps Going</title><link rel="stylesheet" href="style.css"></head>
+<body class="locked"><section class="cloud-gate" id="cloudGate"><form id="accessForm" class="cloud-card"><span class="seal" aria-hidden="true">✿</span><h2>Welcome to Evermere</h2><p>One little town, shared across your devices.</p><label for="accessKey">Town access key</label><input id="accessKey" type="password" autocomplete="current-password" required minlength="12" placeholder="Enter your town key"><button type="submit" id="connect">Enter Evermere</button><p id="gateStatus" role="status"></p></form></section>
+<header><div class="brand"><span class="seal">✿</span><div><div class="eyebrow">THE VALLEY OF EVERMERE</div><h1>The Little Town That Keeps Going</h1></div></div><div class="clock"><span id="weatherIcon">☀</span><div><b id="date">Day 1</b><small id="time">8:00 AM</small></div><div class="controls"><button id="play" aria-label="Pause time" title="Pause time">Ⅱ</button><button class="speed active" data-speed="1">1×</button><button class="speed" data-speed="3">3×</button><button class="speed" data-speed="12">12×</button><button id="step" title="Advance half an hour" aria-label="Advance half an hour">▸|</button></div></div></header>
+<main>
+<section class="world"><div class="maphead"><div><span class="eyebrow">A TOWN IN MOTION</span><h2>Evermere</h2></div><div class="mapmeta"><span id="season">Spring · Clear</span><span class="live" id="live">● Living</span></div></div>
+<div class="mapwrap"><canvas id="map" width="1000" height="660" aria-label="Illustrated map of Evermere with moving residents"></canvas><div class="maphint" id="mapHint">Select a resident to follow their little life.</div></div>
+<div class="mapfoot"><div><span class="green-dot"></span><strong>6 residents</strong> <span class="muted">·</span> <span id="tradcount">0 traditions</span> <span class="muted">·</span> <span id="historyCount">1 story</span></div><span id="saveStatus">Connecting to cloud</span></div>
+<div class="below"><section class="panel"><div class="sectionhead"><h3>Small interventions</h3><span class="muted">Let chance do the rest.</span></div><div id="eventOptions" class="events"></div><div id="eventStatus" class="note">You may introduce one event per town day.</div></section><section class="panel traditions"><div class="sectionhead"><h3>Town traditions</h3><span>❋</span></div><div id="traditions"></div></section></div>
+</section>
+<aside><section class="residents panel"><div class="sectionhead"><h3>Meet the neighbors</h3><span class="muted">6 souls</span></div><div id="people"></div><div id="profile"></div></section>
+<section class="newspaper"><div class="paper-date"><span id="edition">VOL. I · DAY 1</span><span>EST. THIS MORNING</span></div><h2>The Evermere<br>Evening Post</h2><div class="paper-rule"></div><div id="headline"></div><div id="articles"></div><div class="paperfooter"><button id="older">‹ Earlier</button><span id="pageCount">Latest edition</span><button id="newer">Later ›</button></div></section></aside>
+</main>
+<footer><span>Cloud clock: 1× = 5 real minutes per town half-hour.</span><div><button id="export">Export town</button><button id="import">Import town</button><button id="reset">Start anew</button><button id="signOut">Sign out</button><input type="file" id="file" accept=".json" hidden></div></footer>
+<script src="engine.js"></script><script src="app.js"></script>
+</body></html>
+

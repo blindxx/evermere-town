@@ -1,0 +1,8 @@
+{
+  "name": "the-little-town-that-keeps-going",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {"test": "node --test"},
+  "engines": {"node": "22.x"}
+}
+

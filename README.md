@@ -1,0 +1,28 @@
+# The Little Town That Keeps Going — Cloud Edition
+
+A single shared Evermere, persisted in cloud Redis. The browser is a view and authorized controller, not the simulation authority.
+
+## Deployment
+
+1. Create the private GitHub repository `blindxx/little-town-keeps-going`, and upload this project at its root (including api, lib, public, tests, package.json, and vercel.json).
+2. In Vercel, import the new repository into a **separate project** with the Other framework preset.
+3. In Vercel Storage/Marketplace, create and link a dedicated **Upstash Redis** database on the free tier. Do not reuse Disney Wait Planner's database or project.
+4. The integration should supply UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN. The compatible KV_REST_API_URL and KV_REST_API_TOKEN names are also accepted.
+5. Add a secret production environment variable TOWN_ACCESS_KEY with a unique long password or random key (minimum 12 characters). Never commit this or the Redis token to GitHub.
+6. Redeploy, open the HTTPS website, and enter your town key. The first authorized request initializes the town. No continuously running server or scheduled task is required.
+
+## Behavior
+
+- Every authorized browser sees the same town. Its clock, weather, residents, memories, relationships, traditions and newspaper are global.
+- The server simulates missed time on the next request, in batches of up to 30 game days without discarding remaining time.
+- 1× = five real minutes per town half-hour; 3× and 12× speed up the whole town. Pause persists globally.
+- Writes are atomic and immediate retries are idempotent. The saved state is compressed to reduce database transfer.
+- The newspaper retains the latest 600 stories and each resident the latest 35 memories. Export to retain an external snapshot.
+- Existing standalone JSON saves can be imported with confirmation.
+- The page is access-key gated. Do not share the owner key with outside agents; they can be offered a separate scoped API later. No external agent integration is enabled now.
+
+## Verification
+
+Run `node --test` from the root. The tests cover server time and catch-up, concurrent requests, repeated actions, event limits, pause/speed, import validation, authentication, Redis REST commands, and a simulated browser client.
+
+Live Redis, HTTPS deployment and real browser verification must be completed after provisioning the database. Tests do not consume real Redis quota.

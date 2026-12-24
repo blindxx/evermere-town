@@ -1,0 +1,104 @@
+const {LOC,PEOPLE,EVENTS,day,hour,mood,relation,pair}=Town, $=id=>document.getElementById(id);
+const SESSION_KEY="evermere.cloud.key";let accessKey="",s=Town.fresh(),selected=0,edition=null,last=performance.now(),hover=-1;
+let connected=false,loading=false,revision=-1,generation=0,pollTimer=null,queue=Promise.resolve(),backlog=0;
+try{accessKey=sessionStorage.getItem(SESSION_KEY)||"";}catch{}
+function cloudStatus(t){$("saveStatus").textContent=t;}
+function showGate(message=""){connected=false;document.body.classList.add("locked");$("cloudGate").hidden=false;$("gateStatus").textContent=message;}
+function hideGate(){connected=true;document.body.classList.remove("locked");$("cloudGate").hidden=true;$("gateStatus").textContent="";}
+function clearKey(){generation++;accessKey="";revision=-1;try{sessionStorage.removeItem(SESSION_KEY);}catch{};if(pollTimer)clearTimeout(pollTimer);showGate("");}
+async function request(action=null){
+ const currentGeneration=generation,key=accessKey;
+ if(!key)return false;
+ try{
+  const response=await fetch("/api/town",{method:action?"POST":"GET",headers:{Authorization:"Bearer "+key,...(action?{"Content-Type":"application/json"}:{"X-Town-Revision":String(revision)})},...(action?{body:JSON.stringify(action)}:{}),cache:"no-store"});
+  const data=await response.json();
+  if(currentGeneration!==generation)return false;
+  if(response.status===401){clearKey();showGate("That access key was not accepted.");return false;}
+  if(data.town&&typeof data.revision==="number"&&data.revision>=revision){s=data.town;revision=data.revision;backlog=data.backlog||0;hideGate();refresh();cloudStatus(backlog?"Cloud catching up…":"Cloud synced");}
+  if(data.unchanged&&connected){backlog=data.backlog||0;cloudStatus(backlog?"Cloud catching up…":"Cloud synced");}
+  if(!response.ok){if(!connected)showGate(data.error||"Could not connect.");else{cloudStatus(data.error||"Cloud unavailable");if(action)alert(data.error||"Action failed.");}return false;}
+  return true;
+ }catch(e){if(currentGeneration!==generation)return false;if(connected){cloudStatus("Offline · last synced state");if(action)alert("Cloud connection lost. Your action may not have reached the town. Reload before retrying.");}else showGate("Unable to reach the cloud town. Try again.");return false;}
+}
+function enqueue(action=null){const task=queue.then(()=>request(action));queue=task.catch(()=>{});return task;}
+function action(type,fields={}){if(!connected)return;enqueue({id:crypto.randomUUID(),type,...fields});}
+function schedulePoll(){if(pollTimer)clearTimeout(pollTimer);if(!accessKey)return;pollTimer=setTimeout(async()=>{await enqueue();schedulePoll();},backlog?500:document.hidden?90000:s.speed===12?10000:30000);}
+$("accessForm").onsubmit=async e=>{e.preventDefault();if(loading)return;loading=true;$("connect").disabled=true;$("gateStatus").textContent="Connecting…";accessKey=$("accessKey").value;generation++;revision=-1;if(await enqueue()){try{sessionStorage.setItem(SESSION_KEY,accessKey);}catch{};$("accessKey").value="";schedulePoll();}$("connect").disabled=false;loading=false;};
+$("signOut").onclick=()=>{clearKey();};
+const escape=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const time=h=>{let n=Math.floor(h);return (n%12||12)+":"+(h%1?"30":"00")+(n<12?" AM":" PM");};
+function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=s.traditions.length+" tradition"+(s.traditions.length===1?"":"s");$("historyCount").textContent=s.news.length+" stories";
+ $("people").innerHTML=PEOPLE.map((p,i)=>{let a=s.people[i];return '<button class="person '+(i===selected?"selected":"")+'" data-person="'+i+'"><span class="portrait" style="background:'+p.color+'">'+p.icon+'</span><span><b>'+p.name+' · '+p.role+'</b><small>'+escape(a.activity)+'</small></span><span class="mood">'+mood(a)+'</span></button>'}).join("");
+ document.querySelectorAll("[data-person]").forEach(b=>b.onclick=()=>{selected=+b.dataset.person;refresh();});
+ let p=PEOPLE[selected], a=s.people[selected], oldOpen=[...$("profile").querySelectorAll("details")].map(x=>x.open);
+ $("profile").innerHTML='<div class="profile"><h4>'+p.name+' <span class="tag">'+p.trait+'</span></h4><div>'+p.bio+'</div><div class="tag" style="margin-top:10px">LOCATION · '+escape(LOC[a.loc].name)+'</div><div style="margin-top:8px"><b>Personal ambition</b> · '+a.progress+'%</div><div>'+p.goal+'</div><div class="bar"><i style="width:'+a.progress+'%"></i></div><div class="tag">'+a.accomplished+' achievements · Energy '+Math.round(a.energy)+'%</div><details '+(oldOpen[0]?"open":"")+'><summary>Relationships</summary>'+PEOPLE.map((x,j)=>j===selected?"":'<div class="rel"><span>'+x.name+'</span><span>'+relation(s.rel[pair(j,selected)])+' · '+s.rel[pair(j,selected)]+'</span></div>').join("")+'</details><details '+(oldOpen[1]?"open":"")+'><summary>Personal memories ('+a.mem.length+')</summary>'+(a.mem.length?'<ul>'+a.mem.slice(0,10).map(m=>'<li>Day '+m.day+' · '+escape(m.text)+'</li>').join("")+'</ul>':'<div class="tag">A new chapter. Memories will accumulate.</div>')+'</details></div>';
+ $("eventOptions").innerHTML=EVENTS.map(e=>'<button class="event" data-event="'+e.id+'" '+(s.lastEvent===d?"disabled":"")+'><span>'+e.icon+'</span>'+e.name+'</button>').join("");document.querySelectorAll("[data-event]").forEach(b=>b.onclick=()=>{edition=null;action("event",{event:b.dataset.event});});
+ $("eventStatus").textContent=s.event?"Happening now: "+EVENTS.find(x=>x.id===s.event.id)?.name:s.lastEvent===d?"The town has had enough excitement today. Come back tomorrow.":"You may introduce one event per town day.";
+ $("traditions").innerHTML=s.traditions.length?s.traditions.map(t=>'<div class="trad-item"><b>'+escape(t.name)+'</b><small>Every '+t.every+' days at '+escape(LOC[t.loc].name)+' · '+time(t.hour)+'</small><small>Started by '+t.founders.map(i=>PEOPLE[i].name).join(" & ")+' · '+t.gatherings+' gatherings</small></div>').join(""):'<p style="font-size:15px;line-height:1.5;color:#65786b">Nothing is tradition yet. When good friends share a memorable moment, something might take root.</p>';
+ newspaper();$("mapHint").textContent=PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
+}
+function newspaper(){let days=[...new Set(s.news.map(n=>n.day))].sort((a,b)=>b-a);let current=edition===null?days[0]:edition;if(!days.includes(current))current=days[0];let index=days.indexOf(current),stories=s.news.filter(n=>n.day===current);$("edition").textContent="VOL. I · DAY "+(current||1);$("pageCount").textContent=index===0?"Latest edition":"Day "+current;$("older").disabled=index>=days.length-1;$("newer").disabled=index<=0;$("older").onclick=()=>{edition=days[index+1];newspaper();};$("newer").onclick=()=>{edition=index===1?null:days[index-1];newspaper();};let n=stories[0];$("headline").innerHTML=n?'<div class="headline"><div class="kicker">'+escape(n.kind).toUpperCase()+' · '+time(n.hour)+'</div><h3>'+escape(n.title)+'</h3><p>'+escape(n.body)+'</p></div>':"No news yet.";$("articles").innerHTML=stories.slice(1,8).map(n=>'<div class="article"><div class="kicker">'+escape(n.kind).toUpperCase()+' · '+time(n.hour)+'</div><h4>'+escape(n.title)+'</h4><p>'+escape(n.body)+'</p></div>').join("");if(stories.length>8){let b=document.createElement("button");b.textContent="Read "+(stories.length-8)+" more stories";b.className="event";b.style.marginTop="12px";b.onclick=()=>{b.replaceWith(...stories.slice(8).map(n=>{let div=document.createElement("div");div.className="article";div.innerHTML='<div class="kicker">'+escape(n.kind).toUpperCase()+' · '+time(n.hour)+'</div><h4>'+escape(n.title)+'</h4><p>'+escape(n.body)+'</p>';return div;}));};$("articles").append(b);}}
+$("play").onclick=()=>action("pause",{paused:!s.paused});document.querySelectorAll(".speed").forEach(b=>b.onclick=()=>action("speed",{speed:+b.dataset.speed}));$("step").onclick=()=>action("step");
+$("export").onclick=()=>{if(!connected)return;let url=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="Evermere-day-"+day(s)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);};
+$("import").onclick=()=>$("file").click();$("file").onchange=async()=>{try{let f=$("file").files[0];if(!f)return;let data=JSON.parse(await f.text());if(!Town.valid(data))throw Error("not a town");if(confirm("Replace your current town with the imported history?")){selected=0;edition=null;action("import",{town:data,confirm:true});}}catch{alert("This file is not a valid Evermere town save.");}$("file").value="";};
+$("reset").onclick=()=>{if(confirm("Start a new Evermere? Your current history will be erased unless you export it first.")){selected=0;edition=null;action("reset",{confirm:true});}};
+const canvas=$("map"), ctx=canvas.getContext("2d"), W=1000,H=660, scenery=document.createElement("canvas");scenery.width=W;scenery.height=H;let g=scenery.getContext("2d");
+function path(c,pts,fill,stroke,width=1){c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));if(fill){c.closePath();c.fillStyle=fill;c.fill();}if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.lineJoin="round";c.lineCap="round";c.stroke();}}
+function ellipse(c,x,y,rx,ry,fill,stroke=null,w=1){c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=w;c.stroke();}}
+function round(c,x,y,w,h,r,fill,stroke=null,lw=1){c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=lw;c.stroke();}}
+function line(c,pts,color,width=1){path(c,pts,null,color,width);}
+function text(c,t,x,y,font,fill,align="center"){c.font=font;c.fillStyle=fill;c.textAlign=align;c.textBaseline="middle";c.fillText(t,x,y);}
+let seed=8913;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
+function trail(pts,w=25){line(g,pts,"#89aa72",w+9);line(g,pts,"#d3c39b",w+4);line(g,pts,"#e9d9b2",w);for(let i=0;i<pts.length-1;i++){let [x,y]=pts[i],[u,v]=pts[i+1],len=Math.hypot(x-u,y-v);for(let d=8;d<len;d+=18){let a=d/len;ellipse(g,x+(u-x)*a+(rand()-.5)*w*.6,y+(v-y)*a+(rand()-.5)*w*.6,2.5,1.2,"#b9a88766");}}}
+function tree(x,y,k=1,type=0){g.save();g.translate(x,y);g.scale(k,k);ellipse(g,5,9,23,12,"#486b493b");round(g,-4,-8,8,24,2,"#7e6146");if(type===1){path(g,[[-25,2],[0,-43],[25,2]],"#3f755d","#365c49",1.5);path(g,[[-19,-10],[0,-55],[19,-10]],"#5c9270");path(g,[[-12,-31],[0,-64],[12,-31]],"#89aa75");}else{ellipse(g,-14,-16,15,18,"#527c50");ellipse(g,10,-17,20,19,"#659153");ellipse(g,0,-29,21,22,"#79a45f");ellipse(g,-9,-33,10,13,"#9cbb70");ellipse(g,13,-7,13,11,"#628f59");if(type===2)for(let j=0;j<6;j++)ellipse(g,(rand()-.5)*32,-10-rand()*28,3,3,"#dfb5a5");}g.restore();}
+function bush(x,y,k=1){for(let i=0;i<3;i++)ellipse(g,x+(i-1)*9*k,y-(i===1?6:0)*k,9*k,7*k,["#6e9858","#93b46a","#7da15a"][i]);}
+function flowers(x,y,n=6){for(let i=0;i<n;i++){let xx=x+(rand()-.5)*30,yy=y+(rand()-.5)*16;line(g,[[xx,yy],[xx,yy-5]],"#698d4b",1.3);ellipse(g,xx,yy-5,2.8,2.8,pickColor());}}function pickColor(){return ["#f4e3a6","#f1bbb6","#f5f0cb","#cea4c9"][Math.floor(rand()*4)];}
+function sign(label,x,y){let w=g.measureText(label).width;g.font="bold 13px Georgia";w=g.measureText(label).width+18;round(g,x-w/2,y-10,w,21,6,"#f6edcf","#867f62",1);text(g,label,x,y+1,"bold 13px Georgia","#464c37");}
+function cottage(x,y,k,wall,roof,kind){g.save();g.translate(x,y);g.scale(k,k);ellipse(g,7,9,60,26,"#445c3d25");let body="#6b6d4c";path(g,[[-44,-48],[45,-48],[67,-30],[67,9],[44,21],[-44,21]],wall,"#6d7054",1.5);path(g,[[45,-48],[67,-30],[67,9],[45,21]],"#00000016");round(g,-45,-45,90,65,3,wall,body,1.5);path(g,[[-58,-42],[0,-87],[59,-42],[79,-29],[22,-78],[0,-91]],roof,"#6b5e43",2);path(g,[[-58,-42],[0,-89],[57,-42]],roof,"#655d48",2);path(g,[[0,-89],[22,-78],[78,-29],[57,-42]],"#00000024");for(let yy=-45;yy<17;yy+=10)line(g,[[-44,yy],[44,yy]],"#624d3d14",1);round(g,-9,-15,20,35,3,"#8c6d49","#5b5944",1.2);ellipse(g,6,3,2,2,"#e4c17d");for(let wx of [-32,21]){round(g,wx,-23,14,17,2,"#f5d995","#735e49",1.8);line(g,[[wx+7,-22],[wx+7,-7]],"#9d8154",1.5);line(g,[[wx,-15],[wx+14,-15]],"#9d8154",1.5);}
+ round(g,-29,-78,12,24,1,"#977d5d","#6c6751");round(g,-32,-80,18,5,1,"#a28a64");if(kind){round(g,-22,-37,44,11,2,"#f7eed1","#6e7358");text(g,kind,0,-31,"bold 9px Georgia","#555c43");}g.restore();}
+function scene(){g.fillStyle="#a8c48a";g.fillRect(0,0,W,H);let grad=g.createLinearGradient(0,0,1000,660);grad.addColorStop(0,"#bfd29a");grad.addColorStop(1,"#92b279");g.fillStyle=grad;g.fillRect(0,0,W,H);
+ for(let i=0;i<1300;i++){let x=rand()*W,y=rand()*H;ellipse(g,x,y,rand()*3+1,rand()*1.8+.5,rand()>.5?"#e1e6af55":"#759d5d40");}
+ // The river loops around the southern edge.
+ g.beginPath();g.moveTo(-30,575);g.bezierCurveTo(170,515,232,640,395,580);g.bezierCurveTo(515,533,657,625,784,566);g.bezierCurveTo(903,511,955,551,1040,483);g.strokeStyle="#749e78";g.lineWidth=89;g.stroke();g.strokeStyle="#d6d1a8";g.lineWidth=77;g.stroke();g.strokeStyle="#75aab0";g.lineWidth=66;g.stroke();g.strokeStyle="#91c2c3";g.lineWidth=50;g.stroke();
+ for(let i=0;i<115;i++){let x=rand()*1000,y=575+Math.sin(x/100)*18;if(x>770)y-=((x-770)*.32);line(g,[[x,y],[x+5+rand()*12,y]],"#d9ebd66c",1.5);}
+ // patterned paths are a connected little street network.
+ trail([[103,177],[170,235],[292,220],[395,245],[498,326],[708,401],[881,431]],27);trail([[94,472],[160,425],[228,413],[360,391],[498,326],[570,251],[731,202],[862,138]],25);trail([[113,320],[228,320],[292,220],[395,176],[498,137],[590,185],[731,202],[830,255],[863,310],[708,401]],22);trail([[498,137],[498,326],[505,525]],28);trail([[228,413],[333,475],[505,525],[650,480],[708,401]],20);
+ // square and fountain
+ ellipse(g,498,320,80,48,"#bcac81","#9c9d72",2);ellipse(g,498,320,73,43,"#e4d7b2");for(let i=0;i<12;i++){let a=i*Math.PI/6;line(g,[[498+Math.cos(a)*26,320+Math.sin(a)*15],[498+Math.cos(a)*70,320+Math.sin(a)*40]],"#bdad8b99",1.3);}
+ ellipse(g,498,308,28,17,"#8c9b91","#736b57",2);ellipse(g,498,304,23,13,"#80b6c1","#d8e8d7",2);round(g,494,282,8,21,2,"#bbbca7");ellipse(g,498,283,11,5,"#e5dfc7");line(g,[[498,280],[498,266]],"#f1f7e6",2);
+ for(let x of [435,555]){round(g,x-13,338,26,7,2,"#8f7950");line(g,[[x-10,345],[x-10,352]],"#665a42",3);line(g,[[x+10,345],[x+10,352]],"#665a42",3);}
+ // cottage neighborhoods and shop fronts
+ cottage(103,147,.64,"#f1d4af","#ad7656");cottage(94,440,.67,"#e8e1bc","#71938d");cottage(862,111,.65,"#f4e1b2","#a87855");cottage(113,289,.62,"#e3d2af","#77917b");cottage(881,400,.65,"#ecd4c7","#987a94");cottage(863,280,.62,"#efd3a0","#b99052");
+ cottage(292,182,1.02,"#f5d9af","#bc7759","BAKERY");cottage(498,100,.91,"#ede4be","#7d9c73","FIRE FLY");cottage(228,375,.95,"#dfd0b1","#7b8d8a","TINKERY");cottage(708,361,1,"#e9d5b7","#8a799a","BOOKS");
+ // garden plots
+ round(g,671,123,120,71,9,"#d7c19a","#9e966e",2);for(let r=0;r<2;r++)for(let c=0;c<3;c++){let x=683+c*33,y=135+r*26;round(g,x,y,27,18,3,"#906f46");for(let j=0;j<3;j++){let xx=x+5+j*8;ellipse(g,xx,y+8,4,5,"#7da154");ellipse(g,xx,y+5,3,3,["#e2ac56","#e6a4a2","#eae2a4"][c]);}}line(g,[[666,125],[666,194],[797,194],[797,125]],"#c5b17f",3);for(let x=666;x<=800;x+=13)line(g,[[x,191],[x,199]],"#876c50",3);
+ // river pier and boat
+ round(g,485,540,39,47,3,"#a2875e","#746749",2);for(let y=544;y<585;y+=7)line(g,[[485,y],[523,y]],"#d6b88b",1.5);ellipse(g,558,585,24,9,"#916846","#5e6250",2);ellipse(g,558,585,17,5,"#b7a480");line(g,[[548,570],[566,593]],"#d9bd8e",3);
+ // lush landscape clusters and scattered little flowers
+ let woods=[[34,85],[65,92],[28,145],[164,112],[205,137],[345,88],[371,116],[413,62],[590,61],[620,87],[795,55],[927,76],[967,108],[964,181],[916,230],[954,327],[928,478],[780,474],[812,518],[695,532],[642,551],[395,543],[351,555],[270,510],[195,525],[45,509],[49,395],[41,261],[166,294],[363,311],[618,314],[614,424],[385,427],[315,367],[794,365],[749,289]];
+ woods.forEach(([x,y],i)=>tree(x,y,.65+rand()*.45,i%5===0?1:i%4===0?2:0));for(let [x,y] of [[158,190],[57,345],[327,224],[392,203],[553,159],[595,229],[786,239],[822,401],[655,430],[278,441],[458,445],[551,503],[145,463],[333,484],[91,100]]){bush(x,y,.9);flowers(x+12,y+10);}
+ sign("Crumb & Clover",292,236);sign("Firefly Inn",498,151);sign("Sunpatch Garden",731,215);sign("Bellflower Square",498,363);sign("The Tinkery",228,428);sign("The Book Nook",708,416);sign("Whisperbank",505,514);
+ // compass and border
+ g.save();g.translate(943,56);ellipse(g,0,0,30,30,"#f8edd1c9","#88956c",1.5);path(g,[[0,-22],[6,2],[0,0],[-6,2]],"#44654c");path(g,[[0,21],[-5,-1],[0,1],[5,-1]],"#ab956f");text(g,"N",0,-37,"bold 12px Georgia","#426943");g.restore();
+ g.strokeStyle="#f5efd1a0";g.lineWidth=1;g.strokeRect(7,7,986,646);
+}
+scene();
+const positions=PEOPLE.map((p,i)=>({x:LOC[s.people[i].loc].x,y:LOC[s.people[i].loc].y,loc:s.people[i].loc,tx:0,ty:0}));let displayPos=[];
+function drawResident(c,x,y,i,t){let p=PEOPLE[i],a=s.people[i],moving=Math.hypot(positions[i].tx-x,positions[i].ty-y)>4;let bob=moving?Math.sin(t*.016+i)*2:Math.sin(t*.003+i)*.6;let yy=y+bob;ellipse(c,x,y+5,12,5,"#29483150");if(i===selected){ellipse(c,x,y+2,18,10,"#fff4bd60","#fff5bc",2.5);}
+ let leg=moving?Math.sin(t*.024+i)*3:0;line(c,[[x-4,yy-3],[x-5+leg,yy+5]],"#4b4c47",4);line(c,[[x+4,yy-3],[x+5-leg,yy+5]],"#4b4c47",4);
+ round(c,x-8,yy-18,16,16,5,p.color,"#424a3d",1.2);line(c,[[x-7,yy-15],[x-11,yy-7]],p.color,4);line(c,[[x+7,yy-15],[x+11,yy-8]],p.color,4);ellipse(c,x,yy-23,9,10,"#f5cba6","#554a3f",1.1);ellipse(c,x,yy-29,9,5,p.hair);ellipse(c,x-3,yy-23,1.2,1.3,"#493a31");ellipse(c,x+3,yy-23,1.2,1.3,"#493a31");line(c,[[x-2,yy-19],[x+1,yy-18],[x+3,yy-19]],"#a67558",.8);
+ if(i===0){round(c,x-9,yy-35,18,8,3,"#f9eee1","#9d947e");}if(i===1){round(c,x-11,yy-33,22,4,2,"#b7a16e");}if(i===2){ellipse(c,x+7,yy-30,5,5,"#efc65d");}if(i===3){ellipse(c,x-3,yy-23,3.2,3.2,"#f4d4ad66","#55584f",1);ellipse(c,x+3,yy-23,3.2,3.2,"#f4d4ad66","#55584f",1);}if(i===4){round(c,x-9,yy-14,6,9,1,"#766184");}if(i===5){path(c,[[x-10,yy-30],[x+2,yy-40],[x+12,yy-30]],"#eac569","#8f7750");}
+ if(i===selected||i===hover){let w=42;round(c,x-w/2,yy-59,w,17,6,"#2f4839","#f8f0d3");text(c,p.name,x,yy-50,"bold 11px Arial","#fff6df");}
+}
+function draw(t,dt){ctx.drawImage(scenery,0,0);let h=hour(s);if(h<6||h>=19){let darkness=h<5||h>=21?.32:.18;ctx.fillStyle="rgba(31,48,88,"+darkness+")";ctx.fillRect(0,0,W,H);for(let i=0;i<18;i++){let x=(i*151+55)%W,y=350+(i*79)%230;ellipse(ctx,x,y,1.8+Math.sin(t*.004+i),1.6,"#fff0a2aa");}}if(s.weather==="Rain"){for(let i=0;i<75;i++){let x=(i*117+t*.09)%W,y=(i*53+t*.2)%H;line(ctx,[[x,y],[x-4,y+8]],"#f0f6e780",1.5);}}else if(s.weather==="Mist"){ctx.fillStyle="#e8eee42e";ctx.fillRect(0,0,W,H);}
+ let groups={};s.people.forEach((a,i)=>(groups[a.loc]??=[]).push(i));displayPos=[];
+ for(let i=0;i<6;i++){let a=s.people[i],p=positions[i],l=LOC[a.loc],group=groups[a.loc],ix=group.indexOf(i),offset=group.length>1?(ix-(group.length-1)/2)*24:0;p.tx=l.x+offset;p.ty=l.y+9+(ix%2)*10;let factor=Math.min(1,dt*(s.speed===12?.012:.004));p.x+=(p.tx-p.x)*factor;p.y+=(p.ty-p.y)*factor;displayPos.push({x:p.x,y:p.y,i});}
+ displayPos.sort((a,b)=>a.y-b.y).forEach(p=>drawResident(ctx,p.x,p.y,p.i,t));
+}
+function hit(e){let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;return displayPos.slice().reverse().find(p=>Math.hypot(p.x-x,p.y-17-y)<28)?.i??-1;}
+canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0){selected=i;refresh();}});
+function frame(t){const dt=Math.max(0,t-last);last=t;draw(t,Math.min(dt,80));requestAnimationFrame(frame);}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&accessKey){enqueue().then(schedulePoll);}});
+refresh();requestAnimationFrame(frame);if(accessKey){enqueue().then(ok=>{if(ok)schedulePoll();});}
+
+
