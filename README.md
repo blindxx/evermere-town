@@ -31,3 +31,7 @@ Live Redis, HTTPS deployment and real browser verification must be completed aft
 ## Developer sandbox
 
 Open `/?sandbox=1` or choose **Sandbox** from the map. This creates a disposable, browser-only world using the same map and simulation, without loading the live key or calling the cloud API. It starts fresh on reload. Developer controls advance time, choose a time of day, change weather, move a selected resident, gather residents, force events, inspect moving residents and road routes, and reset the isolated town. Export saves a sandbox-labeled JSON snapshot. Live import and cloud actions are not available in sandbox mode.
+
+### Preview-first workflow
+
+Vercel preview deployments open sandbox mode at the root automatically. The build generates a public boolean from Vercel's system `VERCEL_ENV` variable; no secrets are exposed. Only production builds open the authenticated live town, and only production runtime permits the live town API. Missing or unrecognized environment values default to sandbox and deny the cloud API. In production, `/?sandbox=1` remains available; preview cannot switch into live mode. Local static development defaults to sandbox.

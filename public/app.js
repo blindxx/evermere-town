@@ -1,5 +1,6 @@
 const {LOC,PEOPLE,EVENTS,day,hour,mood,relation,pair}=Town, $=id=>document.getElementById(id);
-const sandboxMode=/(?:^|[?&])sandbox=1(?:&|$)/.test(window.location?.search||"");
+const liveDeployment=globalThis.EVERMERE_LIVE===true;
+const sandboxMode=!liveDeployment||/(?:^|[?&])sandbox=1(?:&|$)/.test(window.location?.search||"");
 const SESSION_KEY="evermere.cloud.key";let accessKey="",s=Town.fresh(),selected=0,edition=null,last=performance.now(),hover=-1;
 let connected=false,loading=false,revision=-1,generation=0,pollTimer=null,queue=Promise.resolve(),backlog=0;
 if(!sandboxMode)try{accessKey=sessionStorage.getItem(SESSION_KEY)||"";}catch{}
@@ -160,7 +161,7 @@ function frame(t){const dt=Math.max(0,t-last);last=t;draw(t,Math.min(dt,80));req
 document.addEventListener("visibilitychange",()=>{if(!sandboxMode&&!document.hidden&&accessKey){enqueue().then(schedulePoll);}});
 function initSandbox(){
  s=Town.fresh();s.lastReal=Date.now();positions=TownMotion.create(s.people,LOC);hideGate();
- $("sandboxPanel").hidden=false;$("sandboxLink").hidden=true;$("sandboxExit").hidden=false;
+ $("sandboxPanel").hidden=false;$("sandboxLink").hidden=true;$("sandboxExit").hidden=!liveDeployment;
  $("townTitle").textContent="Evermere Sandbox";$("clockCaption").textContent="Sandbox clock · no cloud connection";$("reset").textContent="Reset sandbox";$("import").hidden=true;$("signOut").hidden=true;
  $("devLocation").innerHTML=Object.entries(LOC).map(([id,l])=>'<option value="'+id+'">'+escape(l.name)+'</option>').join("");
  $("devEvent").innerHTML=EVENTS.map(e=>'<option value="'+e.id+'">'+escape(e.name)+'</option>').join("");
