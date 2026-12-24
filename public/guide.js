@@ -55,13 +55,28 @@ function content(topic,T){
 function init(doc,T){
  const dialog=doc.getElementById("townGuide"),nav=doc.getElementById("guideNav"),panel=doc.getElementById("guideContent"),close=doc.getElementById("guideClose");
  if(!dialog||!nav||!panel||!close)return;
- let opener=null;
+ let opener=null,backdropPress=false;
  doc.querySelectorAll?.("[data-guide-topic]").forEach(b=>{if(!b.title)b.title=({ "About events and interventions":"Introduce an event that influences resident activities.", "About town traditions":"Friendships can lead to recurring gatherings." })[b.getAttribute?.("aria-label")]||HELP[b.dataset.guideTopic]||"";});
  nav.innerHTML=TOPICS.map(([id,label])=>'<button type="button" data-guide-nav="'+id+'" aria-pressed="false">'+label+'</button>').join("");
  function select(topic){if(!TOPICS.some(([id])=>id===topic))topic="welcome";panel.innerHTML=content(topic,T);panel.scrollTop=0;nav.querySelectorAll("[data-guide-nav]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.guideNav===topic)));}
- function open(topic,trigger){if(!dialog.open){opener=trigger;select(topic);dialog.showModal();close.focus();}else select(topic);}
+ function open(topic,trigger){if(!dialog.open){backdropPress=false;opener=trigger;select(topic);dialog.showModal();close.focus();}else select(topic);}
  close.onclick=()=>dialog.close();
- dialog.addEventListener("close",()=>{const target=opener?.isConnected?opener:(root.matchMedia?.("(max-width: 780px)").matches?doc.getElementById("mobileGuide"):doc.getElementById("mainHelp"));target?.focus?.();opener=null;});
+ // The native backdrop retargets pointer events to the dialog. Only dismiss
+ // when the press and click occur outside its actual box, not after a drag.
+ function outside(event){
+  if(event.target!==dialog)return false;
+  const box=dialog.getBoundingClientRect();
+  return event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom;
+ }
+ dialog.addEventListener("pointerdown",event=>{backdropPress=event.button===0&&outside(event);});
+ dialog.addEventListener("pointercancel",()=>{backdropPress=false;});
+ dialog.addEventListener("click",event=>{
+  const dismiss=dialog.open&&backdropPress&&outside(event);
+  backdropPress=false;
+  if(dismiss){event.preventDefault();dialog.close();}
+ });
+
+ dialog.addEventListener("close",()=>{const target=opener?.isConnected?opener:(root.matchMedia?.("(max-width: 780px)").matches?doc.getElementById("mobileGuide"):doc.getElementById("mainHelp"));target?.focus?.();opener=null;backdropPress=false;});
  doc.addEventListener("click",event=>{
   const target=event.target?.closest?.("[data-guide-topic],[data-guide-nav]");
   if(!target)return;

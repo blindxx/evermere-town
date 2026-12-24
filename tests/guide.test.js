@@ -16,9 +16,9 @@ test('guide reflects all current residents, ambitions, and events',()=>{
  assert.equal(content('unknown',T),content('welcome',T));
 });
 test('guide opens at the requested topic, navigates, closes, and restores focus',()=>{
- let listener,closed,focused='';
+ let listener,focused='';const handlers={};
  const buttons=TOPICS.map(([id])=>({dataset:{guideNav:id},setAttribute(k,v){this[k]=v;}}));
- const dialog={open:false,showModal(){this.open=true;},close(){this.open=false;closed();},addEventListener(n,f){closed=f;}};
+ const dialog={open:false,showModal(){this.open=true;},close(){this.open=false;handlers.close();},addEventListener(n,f){handlers[n]=f;},getBoundingClientRect(){return {left:20,right:380,top:50,bottom:750};}};
  const nav={querySelectorAll:()=>buttons},panel={scrollTop:99},close={focus(){focused='close';}},trigger={dataset:{guideTopic:'relationships'},isConnected:true,focus(){focused='trigger';}};
  const nodes={townGuide:dialog,guideNav:nav,guideContent:panel,guideClose:close,mainHelp:trigger};
  const doc={getElementById:id=>nodes[id],addEventListener(n,f){listener=f;}};
@@ -27,6 +27,17 @@ test('guide opens at the requested topic, navigates, closes, and restores focus'
  click(trigger);assert.equal(dialog.open,true);assert.equal(focused,'close');assert.match(panel.innerHTML,/How relationships work/);assert.equal(panel.scrollTop,0);
  click(buttons[2]);assert.equal(buttons[2]['aria-pressed'],'true');assert.equal(buttons[3]['aria-pressed'],'false');assert.match(panel.innerHTML,/Understanding a resident/);
  close.onclick();assert.equal(dialog.open,false);assert.equal(focused,'trigger');
+ // Pressing inside the dialog, scrolling/dragging out, or cancelling a touch
+ // does not dismiss it. A complete backdrop tap closes and restores focus.
+ click(trigger);
+ const inside={target:dialog,clientX:30,clientY:60,button:0,preventDefault(){}};
+ const outside={target:dialog,clientX:10,clientY:40,button:0,preventDefault(){}};
+ handlers.pointerdown(inside);handlers.click(inside);assert.equal(dialog.open,true);
+ handlers.pointerdown(inside);handlers.click(outside);assert.equal(dialog.open,true);
+ handlers.pointerdown(outside);handlers.pointercancel();handlers.click(outside);assert.equal(dialog.open,true);
+ handlers.pointerdown(outside);handlers.click(outside);assert.equal(dialog.open,false);assert.equal(focused,'trigger');
+ click(trigger);close.onclick();assert.equal(dialog.open,false);
+
 });
 
 
