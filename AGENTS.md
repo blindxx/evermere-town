@@ -21,7 +21,9 @@ Evermere is an original, persistent, cozy town simulation. The world and residen
 - Existing releases are access-key gated. A later public town may allow read-only or deliberately scoped visitor actions; this must not accidentally grant admin capabilities. Enforce authorization and input validation on the server, not only in the UI.
 - Reset, restore/import, global pause/speed and future moderation controls are owner-only unless the owner explicitly changes requirements. Public/agent writes must be scoped and bounded; do not expose unrestricted mutation endpoints.
 - Never commit or log real Redis credentials, owner keys or other secrets; do not put them in public URLs, example files, or visitor-visible responses. Keep environment variable values in Vercel.
-- Do not reuse DWP's project or database. Treat Vercel previews as potentially connected to production; do not run destructive or state-mutating live tests with production credentials. Keep test fixtures and preview data isolated.
+- Do not reuse DWP's project or database. Develop on a feature branch and test the Vercel preview sandbox before merging to production. Preserve the original live town and its history; reset only with explicit owner approval.
+- Preview, development, missing and unknown deployment environments must default to a disposable, browser-only sandbox. Never read or reuse the live access key in sandbox mode, call the cloud town API, or persist sandbox changes to Redis; only production may access the live API, enforced server-side before authentication or database initialization. The explicit production sandbox link must remain isolated.
+- Developer tools (time jumps, forced weather/events, resident movement, route inspector and sandbox reset) are sandbox-only. Test new tools against local state and verify zero live API calls. A preview pass does not authorize any production mutation.
 - Flag avoidable polling, writes, tight retry loops, or unbounded growth that could materially increase free-tier usage or degrade performance. Do not change the polling cadence without considering the impact.
 
 ### Frontend and animation
