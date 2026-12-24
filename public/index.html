@@ -13,7 +13,7 @@
 </section>
 <section id="sandboxPanel" class="panel sandbox-panel" hidden>
 <details class="dev-disclosure"><summary><span>Sandbox developer tools</span><span class="sandbox-badge">ISOLATED</span></summary>
-<p class="note">Disposable browser-only town. Nothing here touches Redis or the live town; refreshing starts a new sandbox.</p>
+<p class="note">This town stays separate from the live town. When local saving is available, reopen this link in the same browser to continue. Choose Reset sandbox to start over.</p>
 <div class="dev-grid">
 <div><h4>Advance time</h4><div class="dev-actions"><button data-dev-ticks="2">+1 hour</button><button data-dev-ticks="12">+6 hours</button><button data-dev-ticks="48">+1 day</button></div><h4>Time of day</h4><div class="dev-actions"><button data-dev-hour="6">Dawn</button><button data-dev-hour="12">Noon</button><button data-dev-hour="18">Dusk</button><button data-dev-hour="22">Night</button></div></div>
 <div><h4>Resident movement</h4><label for="devLocation">Move selected: <strong id="devResident">Mara</strong></label><div class="dev-actions"><select id="devLocation"></select><button id="devMove">Move</button></div><div class="dev-actions"><button id="devGather">Gather everyone in the square</button></div><label class="dev-check"><input id="devRoutes" type="checkbox"> Show roads and active walking routes</label></div>
