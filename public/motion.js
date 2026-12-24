@@ -1,85 +1,98 @@
-(function(root){
-"use strict";
-// The same centerlines used to paint the village paths. Coordinates are map pixels.
-const ROADS=[
- {points:[[103,177],[170,235],[292,220],[395,245],[498,326],[708,401],[881,431]],width:27},
- {points:[[94,472],[160,425],[228,413],[360,391],[498,326],[570,251],[731,202],[862,138]],width:25},
- {points:[[113,320],[228,320],[292,220],[395,176],[498,137],[590,185],[731,202],[830,255],[863,310],[708,401]],width:22},
- {points:[[498,137],[498,326],[505,525]],width:28},
- {points:[[228,413],[333,475],[505,525],[650,480],[708,401]],width:20}
-];
-const key=p=>p.join(","), distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-const nodes=new Map(),edges=[];
-for(const {points} of ROADS)for(let i=1;i<points.length;i++){
- const a=points[i-1],b=points[i],ak=key(a),bk=key(b),len=distance(a,b);
- if(!nodes.has(ak))nodes.set(ak,{point:a,links:[]});
- if(!nodes.has(bk))nodes.set(bk,{point:b,links:[]});
- nodes.get(ak).links.push([bk,len]);nodes.get(bk).links.push([ak,len]);edges.push([a,b]);
-}
-function shortest(start,end){
- const costs=new Map([[start,0]]),prev=new Map(),pending=new Set(nodes.keys());
- while(pending.size){
-  let current=null,best=Infinity;
-  for(const k of pending){const cost=costs.get(k)??Infinity;if(cost<best){current=k;best=cost;}}
-  if(current===null)break;
-  if(current===end){const points=[];for(let k=end;k!==undefined;k=prev.get(k))points.unshift(nodes.get(k).point);return {points,cost:best};}
-  pending.delete(current);
-  for(const [next,len] of nodes.get(current).links){if(best+len<(costs.get(next)??Infinity)){costs.set(next,best+len);prev.set(next,current);}}
- }
- throw new Error("Disconnected town road");
-}
-function nearestRoad(p){
- let best;
- for(const [a,b] of edges){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy))),q=[a[0]+dx*t,a[1]+dy*t],gap=distance(q,p);
-  if(!best||gap<best.gap)best={a,b,q,gap};
- }
- return best;
-}
-function route(from,to){
- const {a,b,q}=nearestRoad(from),end=key(to);
- const choices=[a,b].map(p=>{const r=shortest(key(p),end);return {points:[q,...r.points],cost:distance(q,p)+r.cost};});
- return choices.sort((x,y)=>x.cost-y.cost)[0].points.filter((p,i,all)=>distance(p,i?all[i-1]:from)>.01);
-}
-function anchor(loc,locations){const l=locations[loc];return [l.x,l.y];}
-function create(residents,locations){
- return residents.map((a,i)=>{const [x,y]=localTarget(a.loc,i,0,locations);return {x,y,loc:a.loc,waypoints:[],moving:false,arrived:true,dwell:0,cycle:0,settled:false};});
-}
-function step(p,queue,amount){
- while(queue.length&&amount>0){
-  const target=queue[0],d=distance([p.x,p.y],target);
-  if(d<=amount+.001){p.x=target[0];p.y=target[1];queue.shift();amount-=d;}
-  else{p.x+=(target[0]-p.x)*amount/d;p.y+=(target[1]-p.y)*amount/d;amount=0;}
- }
-}
-function localTarget(loc,i,cycle,locations){
- const [x,y]=anchor(loc,locations);
- const angle=i*2.399+cycle*2.17;
- const r=loc==="square"?19:loc.startsWith("home")?8:12;
- return [x+Math.cos(angle)*r,y+Math.sin(angle)*r];
-}
-function advance(positions,residents,locations,dt,speed,paused,reduced=false){
- if(paused&&!reduced)return;
- const seconds=Math.min(Math.max(dt,0),100)/1000;
- residents.forEach((a,i)=>{
-  const p=positions[i],dest=anchor(a.loc,locations);
-  if(reduced){const target=localTarget(a.loc,i,0,locations);p.x=target[0];p.y=target[1];p.loc=a.loc;p.waypoints=[];p.moving=false;p.arrived=true;return;}
-  if(p.loc!==a.loc){
-   p.loc=a.loc;p.waypoints=route([p.x,p.y],dest);p.arrived=false;p.settled=false;p.dwell=0;
-  }
-  if(!p.arrived){
-   step(p,p.waypoints,seconds*(speed===12?46:speed===3?32:23));
-   p.moving=p.waypoints.length>0;
-   if(!p.moving){p.arrived=true;p.dwell=0;}
-   return;
-  }
-  // Small local activity loops, rather than making new simulation decisions.
-  if(a.loc.startsWith("home")&&p.settled){p.moving=false;return;}
-  if(p.waypoints.length){step(p,p.waypoints,seconds*12);p.moving=p.waypoints.length>0;if(!p.moving){p.settled=true;p.dwell=2.2+(i%3)*.8;}return;}
-  p.moving=false;p.dwell-=seconds;
-  if(p.dwell<=0){p.waypoints=[localTarget(a.loc,i,p.cycle++,locations)];p.moving=true;}
- });
-}
-const api={ROADS,route,create,advance};
-if(typeof module!=="undefined"&&module.exports)module.exports=api;
-root.TownMotion=api;
-})(globalThis);
+Û^š›bžh¥êß¢¹­…â'ŠØš–,ÞçÚº[C®+Þ²Š^­«b¢z'¶…ŠW’ÊË^ššè¾'^­ö¢•çJ[˜Ý[ÛŠ›ÛÝ
+^Âˆ\ÙHÝšXÝŽÂ‹ËÈHØ[YHÙ[\›[™\È\ÙYÈZ[Hš[YÙH]ËˆÛÛÜ™[˜]\È\™HX\^[Ë‚˜ÛÛœÝ“ÐQÏVÂˆÜÚ[Î–ÖÌLËMÍ×KÌMÌŒÍWKÌŽL‹ŒŒKÌÎMKWKÍNÌ—KÍÌWKÎKÌWWKÚYŒßKˆÜÚ[Î–ÖÎMÌ—KÌMŒWKÌŒŽL×KÌÍŒÎLWKÍNÌ—KÍMÌLWKÍÌÌKŒ—KÎŒ‹LÎWKÚYŒ_KˆÜÚ[Î–ÖÌLLËÌŒKÌŒŽÌŒKÌŽL‹ŒŒKÌÎMKMÍ—KÍNLÍ×KÍNLNWKÍÌÌKŒ—KÎÌMWKÎŒËÌLKÍÌWWKÚYŒŒŸKˆÜÚ[Î–ÖÍNLÍ×KÍNÌ—KÍLKLWWKÚYŒŽKˆÜÚ[Î–ÖÌŒŽL×KÌÌÌËÍWKÍLKLWKÍLKÍÌWWKÚYŒŒB—NÂ˜ÛÛœÝÙ^O\Oœš›Ú[Š‹ŠK\Ý[˜ÙOJKŠOO“X]š\Ý
+VÌKX–ÌKVÌWKX–ÌWJNÂ˜ÛÛœÝ›Ù\Ï[™]ÈX\
+
+KYÙ\ÏV×NÂ™›ÜŠÛÛœÝÜÚ[ßHÙˆ“ÐQÊY›ÜŠ]OLNÚOÚ[Ë›[™ÝÚJÊÊ^ÂˆÛÛœÝO\Ú[ÖÚKLWK\Ú[ÖÚWKZÏZÙ^JJKšÏZÙ^JŠK[Y\Ý[˜ÙJKŠNÂˆYŠ[›Ù\Ëš\ÊZÊJ[›Ù\ËœÙ]
+ZËÜÚ[˜K[šÜÎ–×_JNÂˆYŠ[›Ù\Ëš\ÊšÊJ[›Ù\ËœÙ]
+šËÜÚ[˜‹[šÜÎ–×_JNÂˆ›Ù\Ë™Ù]
+ZÊK›[šÜËœ\Ú
+ØšË[—JNÛ›Ù\Ë™Ù]
+šÊK›[šÜËœ\Ú
+ØZË[—JNÙYÙ\Ëœ\Ú
+ØK—JNÂŸB™[˜Ý[ÛˆÚÜ\Ý
+Ý\[™
+^ÂˆÛÛœÝÛÜÝÏ[™]ÈX\
+ÖÜÝ\WJK™][™]ÈX\
+
+K[™[™Ï[™]ÈÙ]
+›Ù\ËšÙ^\Ê
+JNÂˆÚ[J[™[™ËœÚ^™J^Âˆ]Ý\œ™[[[™\ÝR[™š[š]NÂˆ›ÜŠÛÛœÝÈÙˆ[™[™Ê^ØÛÛœÝÛÜÝXÛÜÝË™Ù]
+ÊOÏÒ[™š[š]NÚYŠÛÜÝ™\Ý
+^ØÝ\œ™[ZÎØ™\ÝXÛÜÝß_BˆYŠÝ\œ™[OO[[
+Xœ™XZÎÂˆYŠÝ\œ™[OOY[™
+^ØÛÛœÝÚ[ÏV×NÙ›ÜŠ]ÏY[™ÚÈOO][™Yš[™YÚÏ\™]‹™Ù]
+ÊJ\Ú[Ë[œÚY
+›Ù\Ë™Ù]
+ÊKœÚ[
+NÜ™]\›ˆÜÚ[ËÛÜÝ˜™\ÝNßBˆ[™[™Ë™[]JÝ\œ™[
+NÂˆ›ÜŠÛÛœÝÛ™^[—HÙˆ›Ù\Ë™Ù]
+Ý\œ™[
+K›[šÜÊ^ÚYŠ™\Ý
+Û[
+ÛÜÝË™Ù]
+™^
+OÏÒ[™š[š]JJ^ØÛÜÝËœÙ]
+™^™\Ý
+Û[ŠNÜ™]‹œÙ]
+™^Ý\œ™[
+Nß_BˆBˆ›ÝÈ™]È\œ›ÜŠ‘\ØÛÛ›™XÝYÝÛˆ›ØYŠNÂŸB™[˜Ý[Ûˆ™X\™\Ý›ØY
+
+^Âˆ]™\ÝÂˆ›ÜŠÛÛœÝØK—HÙˆYÙ\Ê^ØÛÛœÝX–ÌKXVÌKOX–ÌWKXVÌWKSX]›X^
+X]›Z[ŠK
+
+ÌKXVÌJJ™
+ÊÌWKXVÌWJJ™JKÊ
+™
+ÙJ™JJJKOVØVÌJÙ
+VÌWJÙJKØ\Y\Ý[˜ÙJK
+NÂˆYŠX™\ÝØ\™\Ý™Ø\
+X™\Ý^ØK‹KØ\NÂˆBˆ™]\›ˆ™\ÝÂŸB™[˜Ý[Ûˆ›Ý]Jœ›ÛKÊ^ÂˆÛÛœÝØK‹_O[™X\™\Ý›ØY
+œ›ÛJK[™ZÙ^JÊNÂˆÛÛœÝÚÚXÙ\ÏVØK—K›X\
+OžØÛÛœÝ\ÚÜ\Ý
+Ù^J
+K[™
+NÜ™]\›ˆÜÚ[Î–ÜK‹‹œ‹œÚ[×KÛÜÝ™\Ý[˜ÙJK
+JÜ‹˜ÛÜÝNßJNÂˆ™]\›ˆÚÚXÙ\ËœÛÜ
+
+JOOž˜ÛÜÝ^K˜ÛÜÝ
+VÌKœÚ[Ë™š[\Š
+K[
+OO™\Ý[˜ÙJOØ[ÚKLWN™œ›ÛJO‹ŒJNÂŸB™[˜Ý[Ûˆ[˜ÚÜŠØËØØ][ÛœÊ^ØÛÛœÝ[ØØ][ÛœÖÛØ×NÜ™]\›ˆÛžžWNßB™[˜Ý[ÛˆÜ™X]J™\ÚY[ËØØ][ÛœÊ^Âˆ™]\›ˆ™\ÚY[Ë›X\
+
+KJOOžØÛÛœÝÞWO[ØØ[\™Ù]
+K›ØËKØØ][ÛœÊNÜ™]\›ˆÞKØÎ˜K›ØËØ^\Ú[Î–×K[Ýš[™Î™˜[ÙK\œš]™YYKÙ[ŒÞXÛNŒÙ]Y™˜[Ù_NßJNÂŸB™[˜Ý[ÛˆÝ\
+]Y]YK[[Ý[
+^ÂˆÚ[J]Y]YK›[™Ý	‰˜[[Ý[Œ
+^ÂˆÛÛœÝ\™Ù]\]Y]YVÌKY\Ý[˜ÙJÜžžWK\™Ù]
+NÂˆYŠX[[Ý[
+ËŒJ^Üž]\™Ù]ÌNÜžO]\™Ù]ÌWNÜ]Y]YKœÚY
+
+NØ[[Ý[OYßBˆ[Ù^Üž
+ÏJ\™Ù]ÌK\ž
+J˜[[Ý[ÙÜžJÏJ\™Ù]ÌWK\žJJ˜[[Ý[ÙØ[[Ý[LßBˆBŸB™[˜Ý[ÛˆØØ[\™Ù]
+ØËKÞXÛKØØ][ÛœÊ^ÂˆÛÛœÝÞWOX[˜ÚÜŠØËØØ][ÛœÊNÂˆÛÛœÝ[™ÛOZJŒ‹ŒÎNJØÞXÛJŒ‹ŒMÎÂˆÛÛœÝ[ØÏOOHœÜ]X\™HÌNN›ØËœÝ\ÕÚ]
+šÛYHŠOÎŒLŽÂˆ™]\›ˆÞ
+ÓX]˜ÛÜÊ[™ÛJJœ‹JÓX]œÚ[Š[™ÛJJœ—NÂŸB‹ËÈHš\ÝX[Ý][™ÈÝ^\È™X\ˆH]]Üš]]]™HØØ][Ûˆ[™\Ù\È]ÈÛÛ›™XÝY‹ËÈÝ™Y]›ÝHšXÝ[Û˜[\Ý[˜][Û‹ˆ\ÙHÝYÙÙ\™Y\™XÝ[ÛœËÙ\Ý[˜Ù\ÈÛÂ‹ËÈ™ZYÚ›ÜœÈÈ›ÝX\˜Ú[ˆØÚÜÝ\ˆ™]\›š[™ÈÈHÜ˜ÚÚ]™\È[YH›Üˆ›ÜË‚™[˜Ý[ÛˆØØ[Ý][™ÊØËKÞXÛKØØ][ÛœÊ^ÂˆÛÛœÝÙ[\X[˜ÚÜŠØËØØ][ÛœÊKÛÝ[ØØ[\™Ù]
+ØËKØØ][ÛœÊNÂˆYŠØËœÝ\ÕÚ]
+šÛYHŠJ\™]\›ˆÜÛÝNÂˆYŠÞXÛILOOLJ\™]\›ˆØÙ[\‹ÛÝNÂˆÛÛœÝ[šÜÏ[›Ù\Ë™Ù]
+Ù^JÙ[\ŠJK›[šÜÎÂˆÛÛœÝÛ™^[—O[[šÜÖÊJÓX]™›ÛÜŠÞXÛKÌŠJI[[šÜË›[™ÝNÂˆÛÛœÝ[™[›Ù\Ë™Ù]
+™^
+KœÚ[ÂˆÛÛœÝSX]›Z[Š[Š‹Ž
+ÊILÊJŽJÓX]™›ÛÜŠÞXÛKÌŠILÊ
+NÂˆ™]\›ˆØÙ[\‹ØÙ[\–ÌJÊ[™ÌKXÙ[\–ÌJJ™Û[‹Ù[\–ÌWJÊ[™ÌWKXÙ[\–ÌWJJ™Û[—WNÂŸB™[˜Ý[ÛˆY˜[˜ÙJÜÚ][ÛœË™\ÚY[ËØØ][ÛœËÜYY]\ÙY™YXÙYY˜[ÙJ^ÂˆYŠ]\ÙY	‰ˆ\™YXÙY
+\™]\›ŽÂˆÛÛœÝÙXÛÛ™ÏSX]›Z[ŠX]›X^
+
+KL
+KÌLÂˆ™\ÚY[Ë™›Ü‘XXÚ
+
+KJOOžÂˆÛÛœÝ\ÜÚ][ÛœÖÚWK\ÝX[˜ÚÜŠK›ØËØØ][ÛœÊNÂˆYŠ™YXÙY
+^ØÛÛœÝ\™Ù][ØØ[\™Ù]
+K›ØËKØØ][ÛœÊNÜž]\™Ù]ÌNÜžO]\™Ù]ÌWNÜ›ØÏXK›ØÎÜØ^\Ú[ÏV×NÜ›[Ýš[™ÏY˜[ÙNÜ˜\œš]™Y]YNÜ™]\›ŽßBˆYŠ›ØÈOOXK›ØÊ^Âˆ›ØÏXK›ØÎÜØ^\Ú[Ï\›Ý]JÜžžWK\Ý
+NÜ˜\œš]™YY˜[ÙNÜœÙ]YY˜[ÙNÜ™Ù[LÜ˜ÞXÛOLÂˆBˆYŠ\˜\œš]™Y
+^ÂˆÝ\
+Ø^\Ú[ËÙXÛÛ™ÊŠÜYYOOLLÍŽœÜYYOOLÏÌÌŽŒŒÊJNÂˆ›[Ýš[™Ï\Ø^\Ú[Ë›[™ÝŒÂˆYŠ\›[Ýš[™Ê^Ü˜\œš]™Y]YNÜ™Ù[LßBˆ™]\›ŽÂˆBˆËÈÛ™Ù\ˆš\ÝX[Ý›ÛÈ™]ÙY[ˆÝÛˆXÚÜÎÈ›È™]ÈÚ[][][ÛˆXÚ\Ú[ÛœË‚ˆYŠK›ØËœÝ\ÕÚ]
+šÛYHŠI‰œœÙ]Y
+^Ü›[Ýš[™ÏY˜[ÙNÜ™]\›ŽßBˆYŠØ^\Ú[Ë›[™Ý
+^ÜÝ\
+Ø^\Ú[ËÙXÛÛ™ÊŒŠNÜ›[Ýš[™Ï\Ø^\Ú[Ë›[™ÝŒÚYŠ\›[Ýš[™Ê^ÜœÙ]Y]YNÜ™Ù[\˜ÞXÛILOOLÌKJÊILÊJ‹ÍN‹MJÊILÊJ‹ŒÍNß\™]\›ŽßBˆ›[Ýš[™ÏY˜[ÙNÜ™Ù[O\ÙXÛÛ™ÎÂˆYŠ™Ù[L
+^ÜØ^\Ú[Ï[ØØ[Ý][™ÊK›ØËK˜ÞXÛJÊËØØ][ÛœÊNÜ›[Ýš[™Ï]YNßBˆJNÂŸB˜ÛÛœÝ\O^Ô“ÐQË›Ý]KÜ™X]KY˜[˜Ù_NÂšYŠ\[Ùˆ[Ù[HOOH[™Yš[™Y‰‰›[Ù[K™^ÜÊ[[Ù[K™^ÜÏX\NÂœ›ÛÝ•ÝÛ“[Ý[ÛX\NÂŸJJÛØ˜[\ÊNÂ
