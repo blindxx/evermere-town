@@ -21,7 +21,7 @@ function apply(town,action,now){
  case "weather":if(!["Clear","Rain","Mist","Cloudy"].includes(action.weather))throw Error("Invalid weather.");town.weather=action.weather;break;
  case "move":if(!Number.isInteger(action.person)||!town.people[action.person]||!Object.hasOwn(T.LOC,action.loc))throw Error("Invalid resident or location.");town.people[action.person].loc=action.loc;town.people[action.person].activity="exploring "+T.LOC[action.loc].name;break;
  case "gather":for(const person of town.people){person.loc="square";person.activity="gathering in the square";}break;
- case "event":case "forceEvent":if(!T.EVENTS.some(e=>e.id===action.event))throw Error("Unknown event.");if(action.type==="forceEvent")town.lastEvent=0;if(!T.introduce(town,action.event))throw Error("Only one normal event is allowed per town day.");break;
+ case "event":case "forceEvent":if(!T.EVENTS.some(e=>e.id===action.event))throw Error("Unknown event.");town.lastEvent=0;if(!T.introduce(town,action.event))throw Error("Could not introduce event.");break;
  default:throw Error("Unknown sandbox action.");
  }
  return town;

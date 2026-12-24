@@ -30,7 +30,7 @@ Live Redis, HTTPS deployment and real browser verification must be completed aft
 
 ## Developer sandbox
 
-Open `/?sandbox=1` or choose **Sandbox** from the map. This creates a disposable, browser-only world using the same map and simulation, without loading the live key or calling the cloud API. It starts fresh on reload. Developer controls advance time, choose a time of day, change weather, move a selected resident, gather residents, force events, inspect moving residents and road routes, and reset the isolated town. Export saves a sandbox-labeled JSON snapshot. Live import and cloud actions are not available in sandbox mode.
+Open `/?sandbox=1` or choose **Sandbox** from the map. This creates a disposable, browser-only world using the same map and simulation, without loading the live key or calling the cloud API. It starts fresh on reload. The collapsible developer controls advance time, choose a time of day, change weather, move a selected resident, gather residents, trigger unlimited interventions (each replaces the active event), inspect moving residents and road routes, and reset the isolated town. Export saves a sandbox-labeled JSON snapshot. Live import and cloud actions are not available in sandbox mode.
 
 ### Preview-first workflow
 
@@ -38,4 +38,4 @@ Vercel preview deployments open sandbox mode at the root automatically. The buil
 
 ## Town Guide and contextual help
 
-Open **Town Guide** beside the map or use the contextual information buttons beside resident metrics, relationships, events, traditions and the newspaper. The guide explains existing mechanics, roles, status bands and history. Update the relevant guide sections whenever changing a mechanic or interface control. Phase 3 improves understanding and presentation without changing simulation rules or live permissions.
+Open **Town Guide** beside the map or use the contextual information buttons beside resident metrics, relationships, events, traditions and the newspaper. Hover over an information button for a short explanation, or click/tap for the corresponding guide section. Mood and relationship meters share the guide’s labels; hover over a meter for its score. Chapters and achievement counts derive from actual completed ambitions. Tradition stages derive from recorded gathering counts. The map banner confirms the active event; actual resident reactions still follow the simulation clock. Update the relevant guide sections whenever changing a mechanic or interface control. Phase 3 improves understanding and presentation without changing live simulation rules or permissions.

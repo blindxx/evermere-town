@@ -28,11 +28,14 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
  const context=new Proxy({measureText:t=>({width:t.length*7}),createLinearGradient:()=>({addColorStop(){}})},{get(o,k){return k in o?o[k]:(()=>{});},set(o,k,v){o[k]=v;return true;}});
  function elem(id){return elements[id]??={id,innerHTML:'',textContent:'',value:'',style:{},classList:{toggle(){},add(){},remove(){}},querySelectorAll:()=>[],setAttribute(){},append(){},getContext:()=>context,addEventListener(){},getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0})};}
  const box={EVERMERE_LIVE:live,console,Math,Date,performance:{now:()=>0},sessionStorage:{getItem(){storage++;throw Error('must not read');},setItem(){storage++;},removeItem(){storage++;}},document:{body:elem('body'),getElementById:elem,createElement:t=>elem(t+Math.random()),querySelectorAll:()=>[],addEventListener:(n,f)=>events[n]=f},window:{location:{search}},requestAnimationFrame:f=>frames.push(f),setTimeout:f=>{timers.push(f);return 1;},clearTimeout(){},confirm:()=>true,alert:m=>{throw Error(m)},Blob,URL,crypto,fetch:async()=>{network++;throw Error('must not fetch');}};
- vm.createContext(box);vm.runInContext(['engine.js','motion.js','sandbox.js','app.js'].map(f=>fs.readFileSync(path.join(__dirname,'../public',f),'utf8')).join('\n'),box);
+ vm.createContext(box);vm.runInContext(['engine.js','motion.js','sandbox.js','guide.js','app.js'].map(f=>fs.readFileSync(path.join(__dirname,'../public',f),'utf8')).join('\n'),box);
  assert.equal(elem('cloudGate').hidden,true);assert.equal(elem('sandboxPanel').hidden,false);assert.equal(elem('sandboxExit').hidden,!live);assert.equal(elem('townTitle').textContent,'Evermere Sandbox');assert.match(elem('saveStatus').textContent,/local only/);
  elem('step').onclick();assert.equal(elem('time').textContent,'8:30 AM');elem('devLocation').value='river';elem('devMove').onclick();assert.equal(vm.runInContext('s.people[0].loc',box),'river');
  elem('devWeather').value='Rain';elem('devWeather').onchange();assert.equal(vm.runInContext('s.weather',box),'Rain');elem('devGather').onclick();assert.equal(vm.runInContext('s.people.every(p=>p.loc==="square")',box),true);
- elem('devEvent').value='market';elem('devForceEvent').onclick();assert.equal(vm.runInContext('s.event.id',box),'market');
+ assert.match(elem('profile').innerHTML,/Chapter 1/);assert.match(elem('people').innerHTML,/status-chip/);
+ vm.runInContext('action("event",{event:"letter"})',box);assert.match(elem('mapEvent').textContent,/Mysterious letter/);assert.equal(elem('mapEvent').hidden,false);assert.doesNotMatch(elem('eventOptions').innerHTML,/disabled/);
+ vm.runInContext('action("event",{event:"rain"})',box);assert.match(elem('mapEvent').textContent,/Sudden rainstorm/);
+ elem('devEvent').value='market';elem('devForceEvent').onclick();assert.equal(vm.runInContext('s.event.id',box),'market');assert.match(elem('mapEvent').textContent,/Traveling market/);
  frames.shift()(2500);timers.shift()();events.visibilitychange();await elem('accessForm').onsubmit({preventDefault(){}});elem('signOut').onclick();
  elem('devReset').onclick();assert.equal(elem('time').textContent,'8:00 AM');assert.equal(network,0);assert.equal(storage,0);
 });

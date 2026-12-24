@@ -29,3 +29,24 @@ test('guide opens at the requested topic, navigates, closes, and restores focus'
  close.onclick();assert.equal(dialog.open,false);assert.equal(focused,'trigger');
 });
 
+
+test('visual statuses share engine labels, signed scales, and safe chapter counts',()=>{
+ const {chip,track,chapter,help}=require('../public/guide');
+ for(const n of [-100,-36,-10,0,10,65,100]){const html=track(n,T.relation(n),-100,100);assert.match(html,/bipolar/);assert.ok(html.includes('aria-valuenow="'+n+'"'));assert.ok(chip(T.relation(n)).includes(T.relation(n)));}
+ assert.match(track(-100,"Rivals",-100,100),/left:0%;width:50%/);
+ assert.match(track(100,"Dear friends",-100,100),/left:50%;width:50%/);
+ assert.match(track(0,"Acquainted",-100,100),/left:50%;width:0%/);
+ assert.match(chapter({accomplished:2,progress:62},T.PEOPLE[0]),/Chapter 3/);
+ assert.match(chapter({accomplished:2,progress:62},T.PEOPLE[0]),/2 completed ambition chapters/);
+ assert.match(chapter({accomplished:0,progress:0},T.PEOPLE[0]),/First achievement awaits/);
+ assert.match(help("wellbeing","What energy means"),/title="Energy falls during activities and recovers at home."/);
+});
+test('tradition card reflects real gathering count and next scheduled day',()=>{
+ const {traditionStage,traditionCard}=require('../public/guide');
+ assert.deepEqual([0,1,4,5,9,10].map(traditionStage),[0,1,1,2,2,3]);
+ const t={name:"Tea",loc:"inn",every:3,first:2,last:5,hour:12,founders:[0,1],gatherings:1};
+ const card=traditionCard(t,T,()=> "Noon",5,12);
+ assert.match(card,/Growing/);assert.match(card,/Day 8/);assert.match(card,/Mara &amp; Finn/);
+ assert.match(traditionCard({...t,last:2},T,()=> "Noon",5,10),/Next gathering<\/small><b>Day 5/);
+ assert.match(traditionCard({...t,last:2},T,()=> "Noon",5,14),/Next gathering<\/small><b>Day 8/);
+});
