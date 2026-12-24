@@ -40,10 +40,41 @@ $("signOut").onclick=()=>{if(!sandboxMode)clearKey();};
 const escape=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const time=h=>{let n=Math.floor(h);return (n%12||12)+":"+(h%1?"30":"00")+(n<12?" AM":" PM");};
 // The announcement is derived from the authoritative active event, not the button click.
-let lastEventNotice=null;
+let lastEventNotice=null,eventPulseTimer=null,eventPulseGeneration=0;
+const mobileMedia=window.matchMedia?.("(max-width: 780px)"),reducedMotionMedia=window.matchMedia?.("(prefers-reduced-motion: reduce)");
+function stopEventPulse(){
+ eventPulseGeneration++;
+ if(eventPulseTimer!==null){clearTimeout(eventPulseTimer);eventPulseTimer=null;}
+ $("mapEvent").classList.remove("event-arrival");
+}
+function startEventPulse(){
+ stopEventPulse();
+ // Events first observed outside the visible status strip are still recorded, but
+ // must not animate later just because the visitor returns to Town.
+ if(document.hidden||reducedMotionMedia?.matches||(mobileMedia?.matches&&mobileView!=="town"))return;
+ const banner=$("mapEvent"),generation=eventPulseGeneration;
+ void banner.offsetWidth;banner.classList.add("event-arrival");
+ // Fallback when animationend is not delivered (hidden or interrupted animation).
+ eventPulseTimer=setTimeout(()=>{if(generation===eventPulseGeneration)stopEventPulse();},1000);
+}
+function initEventPulse(){
+ const banner=$("mapEvent");
+ const finish=e=>{
+  if(e.target!==banner||e.animationName!=="event-arrival")return;
+  // Ignore a delayed cancellation/completion belonging to an older pulse if
+  // another accepted occurrence already started a new animation.
+  if(banner.getAnimations?.().some(a=>a.animationName==="event-arrival"&&a.playState==="running"))return;
+  stopEventPulse();
+ };
+ banner.addEventListener("animationend",finish);
+ banner.addEventListener("animationcancel",finish);
+ mobileMedia?.addEventListener?.("change",()=>{if(mobileMedia.matches&&mobileView!=="town")stopEventPulse();});
+ reducedMotionMedia?.addEventListener?.("change",()=>{if(reducedMotionMedia.matches)stopEventPulse();});
+}
+
 function updateEventNotice(activeEvent){
  const banner=$("mapEvent");
- if(!activeEvent){if(lastEventNotice!==null){banner.classList.remove("event-arrival");banner.textContent="";}banner.hidden=true;lastEventNotice=null;return;}
+ if(!activeEvent){if(lastEventNotice!==null){stopEventPulse();banner.textContent="";}banner.hidden=true;lastEventNotice=null;return;}
  // A repeated sandbox intervention can have the same ID and expiration in the very same tick.
  // The newest matching recorded event story distinguishes those accepted occurrences.
  const story=s.news.find(n=>n.title===activeEvent.name&&(n.kind==="A little intervention"||n.kind==="Chance encounter"));
@@ -52,7 +83,7 @@ function updateEventNotice(activeEvent){
  banner.hidden=false;
  if(newOccurrence){
   banner.textContent="Happening now: "+activeEvent.icon+" "+activeEvent.name+" - "+activeEvent.desc;
-  banner.classList.remove("event-arrival");void banner.offsetWidth;banner.classList.add("event-arrival");
+  startEventPulse();
  }
  lastEventNotice={key,storyId:story?.id??lastEventNotice?.storyId};
 }
@@ -60,6 +91,7 @@ const mobileViews={town:"townTitle",residents:"residentsHeading",events:"eventsH
 let mobileView="town";
 function setMobileView(view){
  if(!Object.hasOwn(mobileViews,view))return false;
+ if(view!=="town")stopEventPulse();
  mobileView=view;document.body.setAttribute("data-mobile-view",view);
  document.querySelectorAll("[data-mobile-tab]").forEach(button=>{
   if(button.dataset.mobileTab===view)button.setAttribute("aria-current","page");
@@ -221,7 +253,7 @@ function draw(t,dt){
 function hit(e){let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;return displayPos.slice().reverse().find(p=>Math.hypot(p.x-x,p.y-17-y)<28)?.i??-1;}
 canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0){selected=i;refresh();}});
 function frame(t){const dt=Math.max(0,t-last);last=t;draw(t,Math.min(dt,80));requestAnimationFrame(frame);}
-document.addEventListener("visibilitychange",()=>{if(!sandboxMode&&!document.hidden&&accessKey){enqueue().then(schedulePoll);}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopEventPulse();if(!sandboxMode&&!document.hidden&&accessKey){enqueue().then(schedulePoll);}});
 function initSandbox(){
  s=Town.fresh();s.lastReal=Date.now();positions=TownMotion.create(s.people,LOC);hideGate();
  $("sandboxPanel").hidden=false;$("sandboxLink").hidden=true;$("sandboxExit").hidden=!liveDeployment;
@@ -237,6 +269,7 @@ function initSandbox(){
  $("devReset").onclick=()=>$("reset").onclick();
  cloudStatus("Sandbox · local only");sandboxClock();
 }
+initEventPulse();
 initMobileNavigation();
 if(sandboxMode)initSandbox();
 refresh();requestAnimationFrame(frame);if(!sandboxMode&&accessKey){enqueue().then(ok=>{if(ok)schedulePoll();});}
