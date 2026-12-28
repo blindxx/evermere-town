@@ -187,6 +187,18 @@ function showDesktopResident(){
  window.scrollTo(0,0);
  $("residentButton"+selected).focus?.({preventScroll:true});
 }
+function jumpDesktopSection(view){
+ if(view==="town"){window.scrollTo(0,0);$("townTitle").focus?.({preventScroll:true});return;}
+ if(view==="residents"){showDesktopResident();return;}
+ const sections={events:["eventsPanel","eventsHeading"],news:["newsPanel","newsHeading"],sandbox:["sandboxPanel",null]};
+ if(!Object.hasOwn(sections,view)||view==="sandbox"&&!sandboxMode)return;
+ const [id,heading]=sections[view],panel=$(id);
+ if(view==="events"){interventionsOpen=true;desktopPanels.traditionsBody=true;refreshInterventions();refreshDashboardPanels();}
+ if(view==="news"){desktopPanels.newsBody=true;refreshDashboardPanels();}
+ if(view==="sandbox")panel.querySelector(".dev-disclosure").open=true;
+ panel.scrollIntoView({block:"start",behavior:"instant"});
+ (heading?$(heading):panel.querySelector("summary"))?.focus?.({preventScroll:true});
+}
 function initDesktopScroll(){
  if(typeof window.ResizeObserver!=="function")return;
  const wrap=$("map").closest(".mapwrap"),slot=$("mapSlot"),root=document.documentElement;
@@ -246,6 +258,7 @@ function refreshTraditions(d,h){
 }
 function initMobileNavigation(){
  initResidentCards();
+ document.querySelectorAll("[data-desktop-jump]").forEach(button=>button.onclick=()=>jumpDesktopSection(button.dataset.desktopJump));
  document.querySelectorAll("[data-panel-toggle]").forEach(button=>button.onclick=()=>{const id=button.dataset.panelToggle;desktopPanels[id]=!desktopPanels[id];refreshDashboardPanels();});
  refreshDashboardPanels();
  initDesktopScroll();
@@ -408,6 +421,7 @@ function initSandbox(){
  s=loaded.town||Town.fresh();
  TownSandbox.advanceClock(s,Date.now());positions=TownMotion.create(s.people,LOC);hideGate();
  window.addEventListener?.("storage",event=>{if(event.key===sandboxStore.key||event.key===null)advanceSandbox(true);});
+ $("desktopDevTab").hidden=false;
  $("sandboxPanel").hidden=false;$("sandboxLink").hidden=true;$("sandboxExit").hidden=!liveDeployment;
  $("townTitle").textContent="Evermere Sandbox";$("clockCaption").textContent="Sandbox clock · no cloud connection";$("reset").textContent="Reset sandbox";$("import").hidden=true;$("signOut").hidden=true;
  $("devLocation").innerHTML=Object.entries(LOC).map(([id,l])=>'<option value="'+id+'">'+escape(l.name)+'</option>').join("");
