@@ -242,9 +242,9 @@
  .world-slot .map-status .maphint{padding:5px 8px;font-size:12px}
  .map-toolbar .mapfoot{padding:8px 2px;gap:8px}
  /* The left column defines the row height. Residents can grow to its
-    bottom (including traditions) but never push the newspaper down. */
+    bottom or the available viewport height, whichever comes first. */
  .town-overview>aside{min-width:0;min-height:0;position:relative;align-self:stretch}
- #residentsPanel{position:absolute;inset:0 0 auto;max-height:100%;display:flex;flex-direction:column}
+ #residentsPanel{position:absolute;inset:0 0 auto;max-height:min(100%,var(--resident-room,82vh));display:flex;flex-direction:column}
  #residentsPanel>.sectionhead{flex:none}
  #residentsBody{
   min-height:0;flex:0 1 auto;
@@ -252,7 +252,13 @@
   scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#a5b9a0 #e8eddf;
   padding-right:5px;
  }
- #residentsBody.resident-overflow{overscroll-behavior-y:contain}
+ #residentsBody.resident-overflow,#newsStories.news-overflow{overscroll-behavior-y:contain}
+ #newsStories{
+  max-height:max(180px,calc(76vh - 170px));max-height:max(180px,calc(76dvh - 170px));
+  overflow-y:auto;overflow-x:hidden;padding-right:8px;
+  scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#bbad8d #f4ead3;
+ }
+ #newsStories:focus-visible{outline:2px solid #d49b43;outline-offset:2px;border-radius:4px}
  #residentsBody:focus-visible{outline:2px solid #d49b43;outline-offset:2px;border-radius:5px}
  body.desktop-map-docked .world-slot .mapwrap{
   position:fixed;inset:0 0 auto;z-index:20;display:grid;

@@ -214,7 +214,7 @@ function jumpDesktopSection(view){
 }
 function initDesktopScroll(){
  if(typeof window.ResizeObserver!=="function")return;
- const wrap=$("map").closest(".mapwrap"),slot=$("mapSlot"),root=document.documentElement,residents=$("residentsBody");
+ const wrap=$("map").closest(".mapwrap"),slot=$("mapSlot"),root=document.documentElement,residents=$("residentsBody"),stories=$("newsStories"),aside=$("residentsPanel").parentElement;
  let docked=false,pending=false,resizePending=false;
  function undock(){
   if(!docked)return;
@@ -225,7 +225,14 @@ function initDesktopScroll(){
   pending=false;
   if(resizePending){resizePending=false;undock();}
   const desktop=!isResidentMobile()&&!document.body.classList.contains("locked");
+  // Use the full remaining viewport at the top of the dashboard, rather
+  // than an arbitrarily short fixed panel or a panel extending offscreen.
+  if(desktop){
+   const room=Math.max(180,Math.floor(window.innerHeight-aside.getBoundingClientRect().top-window.scrollY-12))+"px";
+   if(root.style.getPropertyValue("--resident-room")!==room)root.style.setProperty("--resident-room",room);
+  }else root.style.removeProperty("--resident-room");
   residents.classList.toggle("resident-overflow",desktop&&residents.scrollHeight>residents.clientHeight+1);
+  stories.classList.toggle("news-overflow",desktop&&stories.scrollHeight>stories.clientHeight+1);
   if(!desktop){undock();return;}
   // The boundary belongs to the original, in-flow map, never the dock.
   // Its entire height must have scrolled past before the compact layout begins.
@@ -240,7 +247,7 @@ function initDesktopScroll(){
  function schedule(){if(!pending){pending=true;requestAnimationFrame(update);}}
  window.addEventListener("scroll",schedule,{passive:true});
  window.addEventListener("resize",()=>{resizePending=true;schedule();},{passive:true});
- const observer=new window.ResizeObserver(schedule);observer.observe(wrap);observer.observe(residents);observer.observe($("people"));
+ const observer=new window.ResizeObserver(schedule);observer.observe(wrap);observer.observe(residents);observer.observe($("people"));observer.observe(stories);observer.observe($("headline"));observer.observe($("articles"));observer.observe(aside);
  new window.MutationObserver(schedule).observe(document.body,{attributes:true,attributeFilter:["class"]});
  schedule();
 }
@@ -312,8 +319,8 @@ function newspaper(){
  if(!days.includes(current))current=days[0];const index=days.indexOf(current),stories=s.news.filter(n=>n.day===current),expanded=expandedEdition===current&&stories.length>8;
  $("edition").textContent="VOL. I · DAY "+(current||1);$("pageCount").textContent=!days.length?"No editions":(index===0?"Latest":"Day "+current)+" · "+(index+1)+"/"+days.length;
  $("older").disabled=index<0||index>=days.length-1;$("newer").disabled=index<=0;
- $("older").onclick=()=>{if(index>=0&&index<days.length-1){edition=days[index+1];newspaper();}};
- $("newer").onclick=()=>{if(index>0){edition=index===1?null:days[index-1];newspaper();}};
+ $("older").onclick=()=>{if(index>=0&&index<days.length-1){edition=days[index+1];newspaper();$("newsStories").scrollTop=0;}};
+ $("newer").onclick=()=>{if(index>0){edition=index===1?null:days[index-1];newspaper();$("newsStories").scrollTop=0;}};
  const article=(n,heading)=>'<div class="'+(heading?"headline":"article")+'"><div class="kicker">'+escape(n.kind).toUpperCase()+' · '+time(n.hour)+'</div><'+(heading?"h3":"h4")+'>'+escape(n.title)+'</'+(heading?"h3":"h4")+'><p>'+escape(n.body)+'</p></div>';
  $("headline").innerHTML=stories[0]?article(stories[0],true):"No news yet.";
  $("articles").innerHTML=stories.slice(1,expanded?undefined:8).map(n=>article(n,false)).join("");
