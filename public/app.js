@@ -143,6 +143,7 @@ function selectResident(i,toggle=false){
  openResident=toggle&&openResident===i?null:i;
  refresh();
  if(isResidentMobile()&&mobileView==="residents"&&openResident===i)revealResident(i);
+ if(!isResidentMobile()&&openResident===i&&typeof window.ResizeObserver==="function"&&document.body.classList.contains("desktop-residents-short")&&$("residentsPanel").getBoundingClientRect().height>window.innerHeight-24)window.scrollTo(0,0);
 }
 function initResidentCards(){
  $("people").innerHTML=PEOPLE.map((p,i)=>'<button type="button" class="person" id="residentButton'+i+'" data-person="'+i+'"><span class="portrait" style="background:'+p.color+'">'+p.icon+'</span><span><b>'+escape(p.name)+' &middot; '+escape(p.role)+'</b><small id="residentActivity'+i+'"></small></span><span class="mood" id="residentMood'+i+'"></span><span class="resident-chevron" aria-hidden="true"></span></button><div class="resident-slot" id="residentSlot'+i+'"></div>').join("");
@@ -190,39 +191,29 @@ function jumpDesktopSection(view){
  if(body){desktopPanels[body]=true;refreshDashboardPanels();}
  if(view==="sandbox")panel.querySelector(".dev-disclosure").open=true;
  if(view==="events"){interventionsOpen=true;refreshInterventions();}
- // Lower panels are beneath the fixed compact strip when reached.
- const offset=view==="residents"?12:140;
+ // The real map stays sticky at its normal size, like the phone view.
+ const offset=view==="residents"?12:Math.ceil($("map").closest(".mapwrap").getBoundingClientRect().height)+12;
  window.scrollTo?.(0,view==="residents"?0:Math.max(0,panel.getBoundingClientRect().top+window.scrollY-offset));
  const target=heading?$(heading):panel.querySelector("summary");
  target?.focus?.({preventScroll:true});
 }
-function initDesktopDock(){
- // ResizeObserver keeps the reserved full-map geometry correct even when the
- // selected resident expands, the active event changes, or the viewport resizes.
+function initDesktopScroll(){
  if(typeof window.ResizeObserver!=="function")return;
- const world=$("worldPanel"),slot=$("worldSlot"),overview=slot.parentElement;
- let fullHeight=0,docked=false,pending=false;
- function undock(){
-  document.body.classList.remove("desktop-docked");slot.style.minHeight="";docked=false;
- }
+ const mapWrap=$("map").closest(".mapwrap"),slot=$("worldSlot"),residents=$("residentsPanel");
+ let pending=false;
  function update(){
   pending=false;
-  if(isResidentMobile()||document.body.classList.contains("locked")){
-   undock();document.body.classList.remove("desktop-scrolled");return;
-  }
-  const scrolled=window.scrollY>80;
-  document.body.classList.toggle("desktop-scrolled",scrolled);
-  if(!docked)fullHeight=world.getBoundingClientRect().height;
-  // Hysteresis avoids flicker at the exact boundary when browser pixels round.
-  const next=scrolled&&overview.getBoundingClientRect().bottom<=fullHeight+(docked?24:12);
-  if(next&&!docked){
-   slot.style.minHeight=Math.ceil(fullHeight)+"px";document.body.classList.add("desktop-docked");docked=true;
-  }else if(!next&&docked)undock();
+  const desktop=!isResidentMobile()&&!document.body.classList.contains("locked");
+  document.body.classList.toggle("desktop-scrolled",desktop&&window.scrollY>80);
+  // Keep the short neighbor list alongside the map. A long expanded profile
+  // must scroll in document flow so all its memories and controls are reachable.
+  document.body.classList.toggle("desktop-residents-short",desktop&&residents.getBoundingClientRect().height<=window.innerHeight-24);
+  if(desktop)slot.style.setProperty("--map-pin-height",Math.ceil(mapWrap.getBoundingClientRect().height)+"px");
  }
  function schedule(){if(!pending){pending=true;requestAnimationFrame(update);}}
- const observer=new window.ResizeObserver(schedule);observer.observe(world);observer.observe(overview);
+ const observer=new window.ResizeObserver(schedule);observer.observe(mapWrap);observer.observe(residents);
  window.addEventListener("scroll",schedule,{passive:true});
- window.addEventListener("resize",()=>{undock();schedule();},{passive:true});
+ window.addEventListener("resize",schedule,{passive:true});
  schedule();
 }
 function refreshInterventions(){
@@ -256,7 +247,7 @@ function initMobileNavigation(){
  document.querySelectorAll("[data-desktop-jump]").forEach(button=>button.onclick=()=>jumpDesktopSection(button.dataset.desktopJump));
  document.querySelectorAll("[data-panel-toggle]").forEach(button=>button.onclick=()=>{const id=button.dataset.panelToggle;desktopPanels[id]=!desktopPanels[id];refreshDashboardPanels();});
  refreshDashboardPanels();
- initDesktopDock();
+ initDesktopScroll();
  $("interventionToggle").onclick=()=>{interventionsOpen=!interventionsOpen;refreshInterventions();};
  document.querySelectorAll("[data-mobile-tab]").forEach(button=>button.onclick=()=>setMobileView(button.dataset.mobileTab));
  $("quickResident").innerHTML=PEOPLE.map((p,i)=>'<option value="'+i+'">'+escape(p.name+' - '+p.role)+'</option>').join("");
