@@ -144,6 +144,19 @@ async function checkView(browser,base,width,height,scope){
    await page.locator("#residentButton0").click();assert(await tradition.locator(".trad-stats").isVisible());
    await tradition.locator("summary").click();assert(!(await tradition.locator(".trad-stats").isVisible()));
    await page.screenshot({path:path.join(screenshots,width+"-compact.png")});
+   // Verify actual scroll geometry, not only a sticky CSS declaration.
+   await page.locator("#residentButton0").click(); // collapse
+   await page.locator("#interventionToggle").click();
+   await page.locator("#residentButton1").click();
+   const pin=page.locator("#worldPanel");
+   assert.equal(await pin.evaluate(el=>getComputedStyle(el).position),"sticky");
+   await page.evaluate(()=>window.scrollTo(0,Math.min(500,document.documentElement.scrollHeight-innerHeight-24)));
+   assert(await page.evaluate(()=>scrollY)>100);
+   const mapRect=await page.locator("#map").boundingBox();
+   assert(mapRect.y>=0&&mapRect.y+mapRect.height<=height,"Desktop map stays completely visible while scrolling");
+   assert(await page.locator(".mobile-map-clock").isVisible());
+   await page.screenshot({path:path.join(screenshots,width+"-pinned.png")});
+   await page.evaluate(()=>window.scrollTo(0,0));
   }else{
    assert(await tradition.locator(".trad-stats").isVisible());
    await page.locator('[data-mobile-tab="town"]').click();

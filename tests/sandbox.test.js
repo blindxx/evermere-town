@@ -143,7 +143,7 @@ test('mobile navigation uses existing unique sections and remains mobile-only',(
  for(const [tab,id] of [["town","worldPanel"],["residents","residentsPanel"],["events","eventsPanel"],["news","newsPanel"]])assert.ok(html.includes('data-mobile-tab="'+tab+'" aria-controls="'+id+'"'));
  assert.match(html,/id="mobileGuide" data-guide-topic="welcome"/);
  assert.match(css,/\.mobile-only,\.mobile-brand,\.mobile-nav\{display:none\}/);
- assert.match(css,/body\[data-mobile-view="town"\] aside,body\[data-mobile-view="town"\] #newsPanel\{display:none\}/);
+ assert.match(css,/body\[data-mobile-view="town"\] aside\{display:none\}/);
  assert.match(css,/\.locked \.mobile-nav\{display:none\}/);
 });
 
