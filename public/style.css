@@ -241,16 +241,18 @@
  .world-slot .map-event{padding:6px 9px}
  .world-slot .map-status .maphint{padding:5px 8px;font-size:12px}
  .map-toolbar .mapfoot{padding:8px 2px;gap:8px}
- .town-overview>aside{min-width:0}
- /* Only the desktop resident body scrolls independently. The panel header
-    and the rest of the dashboard remain in normal document flow. */
+ /* The left column defines the row height. Residents can grow to its
+    bottom (including traditions) but never push the newspaper down. */
+ .town-overview>aside{min-width:0;min-height:0;position:relative;align-self:stretch}
+ #residentsPanel{position:absolute;inset:0 0 auto;max-height:100%;display:flex;flex-direction:column}
+ #residentsPanel>.sectionhead{flex:none}
  #residentsBody{
-  max-height:min(64vh,680px);max-height:min(64dvh,680px);
+  min-height:0;flex:0 1 auto;
   overflow-y:auto;overflow-x:hidden;
   scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#a5b9a0 #e8eddf;
   padding-right:5px;
  }
- #residentsBody:has(.person[aria-expanded="true"]){overscroll-behavior-y:contain}
+ #residentsBody.resident-overflow{overscroll-behavior-y:contain}
  #residentsBody:focus-visible{outline:2px solid #d49b43;outline-offset:2px;border-radius:5px}
  body.desktop-map-docked .world-slot .mapwrap{
   position:fixed;inset:0 0 auto;z-index:20;display:grid;

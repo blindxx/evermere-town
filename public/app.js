@@ -214,7 +214,7 @@ function jumpDesktopSection(view){
 }
 function initDesktopScroll(){
  if(typeof window.ResizeObserver!=="function")return;
- const wrap=$("map").closest(".mapwrap"),slot=$("mapSlot"),root=document.documentElement;
+ const wrap=$("map").closest(".mapwrap"),slot=$("mapSlot"),root=document.documentElement,residents=$("residentsBody");
  let docked=false,pending=false,resizePending=false;
  function undock(){
   if(!docked)return;
@@ -225,6 +225,7 @@ function initDesktopScroll(){
   pending=false;
   if(resizePending){resizePending=false;undock();}
   const desktop=!isResidentMobile()&&!document.body.classList.contains("locked");
+  residents.classList.toggle("resident-overflow",desktop&&residents.scrollHeight>residents.clientHeight+1);
   if(!desktop){undock();return;}
   // The boundary belongs to the original, in-flow map, never the dock.
   // Its entire height must have scrolled past before the compact layout begins.
@@ -239,7 +240,7 @@ function initDesktopScroll(){
  function schedule(){if(!pending){pending=true;requestAnimationFrame(update);}}
  window.addEventListener("scroll",schedule,{passive:true});
  window.addEventListener("resize",()=>{resizePending=true;schedule();},{passive:true});
- const observer=new window.ResizeObserver(schedule);observer.observe(wrap);
+ const observer=new window.ResizeObserver(schedule);observer.observe(wrap);observer.observe(residents);observer.observe($("people"));
  new window.MutationObserver(schedule).observe(document.body,{attributes:true,attributeFilter:["class"]});
  schedule();
 }

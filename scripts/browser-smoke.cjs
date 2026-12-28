@@ -96,6 +96,10 @@ async function checkView(browser,base,width,height,scope){
    assert(await page.locator("#map").isVisible());assert.equal(await page.locator(".mapwrap").evaluate(el=>getComputedStyle(el).position),"sticky");
    await page.locator('[data-mobile-tab="town"]').click();
   }else{
+   // A mature resident may have the maximum retained memories. Seed only
+   // this isolated browser fixture so we can test real overflow.
+   await page.evaluate(key=>{const s=JSON.parse(localStorage.getItem(key));s.people[1].mem=Array.from({length:35},(_,i)=>({day:1,text:"Fixture memory "+i+": Finn and Bea spent time together at the river."}));localStorage.setItem(key,JSON.stringify(s));},key);
+   await page.reload();await ready();
    const beforeLayout=await state();
    assert(!(await page.locator("#profile").isVisible()));
    assert(await page.locator("#newsPanel").isVisible());
@@ -116,12 +120,21 @@ async function checkView(browser,base,width,height,scope){
    assert.equal(await page.locator("#residentSlot1 #profile").count(),1);
    assert(Math.abs(await page.locator("#eventsPanel").evaluate(el=>el.getBoundingClientRect().top+scrollY)-eventsBox.y)<2,"Expanded residents must not push events down");
    const residentBody=page.locator("#residentsBody");
-   assert(await residentBody.evaluate(el=>el.scrollHeight>el.clientHeight),"Expanded profile overflows only the resident body");
+   const initialProfile=await page.locator("#profile").boundingBox();
+   const initialBody=await residentBody.boundingBox();
+   assert(initialProfile.y+initialProfile.height<=initialBody.y+initialBody.height+2,"Most resident information fits before scrolling");
+   await page.locator("#profile details").nth(1).evaluate(el=>el.open=true);
+   await page.waitForFunction(()=>document.querySelector("#residentsBody").classList.contains("resident-overflow"));
+   assert(await residentBody.evaluate(el=>el.scrollHeight>el.clientHeight),"Long memories overflow only the resident body");
+   const expandedPanel=await page.locator("#residentsPanel").boundingBox();
+   const worldBottom=await page.locator("#worldSlot").evaluate(el=>el.getBoundingClientRect().bottom);
+   assert(Math.abs(expandedPanel.y+expandedPanel.height-worldBottom)<3,"Resident panel grows to the bottom of the map and traditions column");
    const pageY=await page.evaluate(()=>scrollY);
    const mapY=(await page.locator("#map").boundingBox()).y;
    const newsTop=await page.locator("#newsPanel").evaluate(el=>el.getBoundingClientRect().top+scrollY);
    const panelHeadingY=(await page.locator("#residentsHeading").boundingBox()).y;
-   await residentBody.hover();
+   const bodyRect=await residentBody.boundingBox();
+   await page.mouse.move(bodyRect.x+bodyRect.width/2,Math.min(bodyRect.y+90,height-50));
    await page.mouse.wheel(0,420);
    await page.waitForFunction(()=>document.querySelector("#residentsBody").scrollTop>100);
    assert.equal(await page.evaluate(()=>scrollY),pageY,"Resident scrolling must not move the document");
