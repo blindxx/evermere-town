@@ -67,8 +67,8 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
  elem('residentButton2').onclick();assert.equal(profileNode.parentElement,elem('residentSlot2'));
  elem('residentButton4').onclick();assert.equal(profileNode.parentElement,elem('residentSlot4'));assert.equal(elem('residentButton2').attrs['aria-expanded'],'false');assert.equal(elem('residentButton4').attrs['aria-expanded'],'true');
  media.matches=false;media.listener();assert.equal(profileNode.hidden,false);assert.equal(profileNode.parentElement,elem('residentSlot4'));assert.equal(elem('residentButton4').attrs['aria-expanded'],'true');
- elem('residentButton4').onclick();assert.equal(profileNode.hidden,true);assert.equal(elem('interventionBody').hidden,true);
- elem('interventionToggle').onclick();assert.equal(elem('interventionBody').hidden,false);
+ elem('residentButton4').onclick();assert.equal(profileNode.hidden,true);assert.equal(elem('interventionBody').hidden,false);
+ elem('interventionToggle').onclick();assert.equal(elem('interventionBody').hidden,true);
  elem('residentButton4').onclick();assert.equal(profileNode.parentElement,elem('residentSlot4'));
  media.matches=true;media.listener();assert.equal(profileNode.parentElement,elem('residentSlot4'));assert.equal(elem('residentButton4').attrs['aria-expanded'],'true');
  assert.equal(vm.runInContext('JSON.stringify(s)',box),beforeViews);

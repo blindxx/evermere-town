@@ -127,7 +127,7 @@ function updateEventNotice(activeEvent){
  lastEventNotice={key,storyId:story?.id??lastEventNotice?.storyId};
 }
 const mobileViews={town:"townTitle",residents:"residentsHeading",events:"eventsHeading",news:"newsHeading"};
-let mobileView="town",openResident=null,renderedResident=null,interventionsOpen=false;
+let mobileView="town",openResident=null,renderedResident=null,interventionsOpen=true;
 const traditionOpen=[new Map(),new Map()];
 let renderedTraditionLayout=null,renderedTraditionMarkup=null;
 const residentMobileMedia=window.matchMedia?.("(max-width: 780px)");
@@ -147,7 +147,7 @@ function selectResident(i,toggle=false){
 function initResidentCards(){
  $("people").innerHTML=PEOPLE.map((p,i)=>'<button type="button" class="person" id="residentButton'+i+'" data-person="'+i+'"><span class="portrait" style="background:'+p.color+'">'+p.icon+'</span><span><b>'+escape(p.name)+' &middot; '+escape(p.role)+'</b><small id="residentActivity'+i+'"></small></span><span class="mood" id="residentMood'+i+'"></span><span class="resident-chevron" aria-hidden="true"></span></button><div class="resident-slot" id="residentSlot'+i+'"></div>').join("");
  PEOPLE.forEach((p,i)=>{$("residentButton"+i).onclick=()=>selectResident(i,true);});
- residentMobileMedia?.addEventListener?.("change",()=>refresh());
+ residentMobileMedia?.addEventListener?.("change",()=>{refresh();refreshDashboardPanels();});
 }
 function refreshResidentCards(){
  const expanded=openResident===selected,profile=$("profile");
@@ -158,7 +158,7 @@ function refreshResidentCards(){
   $("residentMood"+i).innerHTML=TownGuide.chip(mood(a));
   button.setAttribute("aria-controls","residentSlot"+i);button.setAttribute("aria-expanded",String(expanded&&i===selected));
  });
- const target=expanded?$("residentSlot"+selected):$("residentsPanel");
+ const target=expanded?$("residentSlot"+selected):$("residentsBody");
  if(profile.parentElement!==target)target.append(profile);
  profile.hidden=!expanded;
 }
@@ -175,14 +175,55 @@ function setMobileView(view){
  if(view!=="town")$(mobileViews[view]).focus?.({preventScroll:true});
  return true;
 }
+const desktopPanels={residentsBody:true,traditionsBody:true,newsBody:true};
+function refreshDashboardPanels(){
+ document.querySelectorAll("[data-panel-toggle]").forEach(button=>{
+  const id=button.dataset.panelToggle,open=isResidentMobile()||desktopPanels[id];
+  $(id).hidden=!open;button.textContent=open?"Hide":"Show";button.setAttribute("aria-expanded",String(open));
+ });
+}
 function jumpDesktopSection(view){
- const sections={residents:["residentsPanel","residentsHeading"],events:["eventsPanel","eventsHeading"],news:["newsPanel","newsHeading"],sandbox:["sandboxPanel",null]};
+ if(view==="town"){window.scrollTo?.(0,0);return;}
+ const sections={residents:["residentsPanel","residentsHeading","residentsBody"],events:["eventsPanel","eventsHeading","traditionsBody"],news:["newsPanel","newsHeading","newsBody"],sandbox:["sandboxPanel",null,null]};
  if(!Object.hasOwn(sections,view)||view==="sandbox"&&!sandboxMode)return;
- const [id,heading]=sections[view],panel=$(id);
+ const [id,heading,body]=sections[view],panel=$(id);
+ if(body){desktopPanels[body]=true;refreshDashboardPanels();}
  if(view==="sandbox")panel.querySelector(".dev-disclosure").open=true;
- panel.scrollIntoView?.({block:"start"});
+ if(view==="events"){interventionsOpen=true;refreshInterventions();}
+ // Lower panels are beneath the fixed compact strip when reached.
+ const offset=view==="residents"?12:140;
+ window.scrollTo?.(0,view==="residents"?0:Math.max(0,panel.getBoundingClientRect().top+window.scrollY-offset));
  const target=heading?$(heading):panel.querySelector("summary");
  target?.focus?.({preventScroll:true});
+}
+function initDesktopDock(){
+ // ResizeObserver keeps the reserved full-map geometry correct even when the
+ // selected resident expands, the active event changes, or the viewport resizes.
+ if(typeof window.ResizeObserver!=="function")return;
+ const world=$("worldPanel"),slot=$("worldSlot"),overview=slot.parentElement;
+ let fullHeight=0,docked=false,pending=false;
+ function undock(){
+  document.body.classList.remove("desktop-docked");slot.style.minHeight="";docked=false;
+ }
+ function update(){
+  pending=false;
+  if(isResidentMobile()||document.body.classList.contains("locked")){
+   undock();document.body.classList.remove("desktop-scrolled");return;
+  }
+  const scrolled=window.scrollY>80;
+  document.body.classList.toggle("desktop-scrolled",scrolled);
+  if(!docked)fullHeight=world.getBoundingClientRect().height;
+  // Hysteresis avoids flicker at the exact boundary when browser pixels round.
+  const next=scrolled&&overview.getBoundingClientRect().bottom<=fullHeight+(docked?24:12);
+  if(next&&!docked){
+   slot.style.minHeight=Math.ceil(fullHeight)+"px";document.body.classList.add("desktop-docked");docked=true;
+  }else if(!next&&docked)undock();
+ }
+ function schedule(){if(!pending){pending=true;requestAnimationFrame(update);}}
+ const observer=new window.ResizeObserver(schedule);observer.observe(world);observer.observe(overview);
+ window.addEventListener("scroll",schedule,{passive:true});
+ window.addEventListener("resize",()=>{undock();schedule();},{passive:true});
+ schedule();
 }
 function refreshInterventions(){
  const expanded=isResidentMobile()||interventionsOpen;
@@ -213,7 +254,9 @@ function refreshTraditions(d,h){
 function initMobileNavigation(){
  initResidentCards();
  document.querySelectorAll("[data-desktop-jump]").forEach(button=>button.onclick=()=>jumpDesktopSection(button.dataset.desktopJump));
- $("latestStory").onclick=()=>{edition=null;expandedEdition=null;newspaper();jumpDesktopSection("news");};
+ document.querySelectorAll("[data-panel-toggle]").forEach(button=>button.onclick=()=>{const id=button.dataset.panelToggle;desktopPanels[id]=!desktopPanels[id];refreshDashboardPanels();});
+ refreshDashboardPanels();
+ initDesktopDock();
  $("interventionToggle").onclick=()=>{interventionsOpen=!interventionsOpen;refreshInterventions();};
  document.querySelectorAll("[data-mobile-tab]").forEach(button=>button.onclick=()=>setMobileView(button.dataset.mobileTab));
  $("quickResident").innerHTML=PEOPLE.map((p,i)=>'<option value="'+i+'">'+escape(p.name+' - '+p.role)+'</option>').join("");
@@ -246,9 +289,6 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
  newspaper();$("mapHint").textContent="Following "+PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
 }
 function newspaper(){
- const latest=s.news[0];
- $("latestStoryTitle").textContent=latest?.title||"No stories yet";
- $("latestStoryDay").textContent=latest?"Day "+latest.day:"";
  const days=[...new Set(s.news.map(n=>n.day))].sort((a,b)=>b-a);let current=edition===null?days[0]:edition;
  if(!days.includes(current))current=days[0];const index=days.indexOf(current),stories=s.news.filter(n=>n.day===current),expanded=expandedEdition===current&&stories.length>8;
  $("edition").textContent="VOL. I · DAY "+(current||1);$("pageCount").textContent=!days.length?"No editions":(index===0?"Latest":"Day "+current)+" · "+(index+1)+"/"+days.length;
