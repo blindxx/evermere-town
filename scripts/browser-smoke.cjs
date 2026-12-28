@@ -90,8 +90,8 @@ async function checkView(browser,base,width,height,scope){
   }else{
    const beforeLayout=await state();
    assert(!(await page.locator("#profile").isVisible()));
-   assert(await page.locator("#newsPanel").isVisible());
-   assert(await page.locator("#eventsPanel").isVisible());
+   assert(!(await page.locator("#newsPanel").isVisible()));
+   assert(!(await page.locator("#eventsPanel").isVisible()));
    assert(!(await page.locator("#interventionBody").isVisible()));
    await page.locator("#residentButton1").click();
    assert.match(await page.locator("#profile").innerText(),/Fisher/);
@@ -109,6 +109,7 @@ async function checkView(browser,base,width,height,scope){
    await page.locator("#residentButton4").click();
    assert(!(await page.locator("#profile").isVisible()));
    assert.match(await page.locator("#mapHint").innerText(),/Following Bea/);
+   await page.locator('[data-desktop-tab="events"]').click();
    await page.locator("#interventionToggle").click();
    assert(await page.locator("#interventionBody").isVisible());
    await page.locator("#interventionToggle").click();
@@ -119,7 +120,8 @@ async function checkView(browser,base,width,height,scope){
   await guide.click();assert(await page.locator("#townGuide").isVisible());
   await page.locator("#guideClose").click();assert(!(await page.locator("#townGuide").isVisible()));
   const tools=page.locator(".dev-disclosure");
-  await tools.locator("summary").click();
+  if(width>=781)await page.locator('[data-desktop-tab="sandbox"]').click();
+  else await tools.locator("summary").click();
   await page.locator('[data-dev-ticks="2"]').click();assert.equal((await state()).tick,18);
   await page.locator("#devEvent").selectOption("letter");await page.locator("#devForceEvent").click();
   assert.equal((await state()).event.id,"letter");
@@ -132,55 +134,64 @@ async function checkView(browser,base,width,height,scope){
   await page.reload();await ready();assert.equal((await state()).tick,19);
   // Seed a legitimate tradition in this disposable sandbox only; verify compact
   // presentation, expanded details and refresh/resize behavior without live writes.
-  await page.evaluate(key=>{const s=JSON.parse(localStorage.getItem(key));s.traditions=[{name:"Teatime tales",loc:"inn",every:2,first:1,hour:12,founders:[0,1],gatherings:2,last:1}];localStorage.setItem(key,JSON.stringify(s));},key);
+  await page.evaluate(key=>{const s=JSON.parse(localStorage.getItem(key));s.traditions=[{name:"Teatime tales",loc:"inn",every:2,first:1,hour:12,founders:[0,1],gatherings:2,last:1}];for(let i=0;i<8;i++)s.news.unshift({...s.news[0],id:++s.seq,title:"Fixture story "+i,body:"A long day in the garden. ".repeat(15)});localStorage.setItem(key,JSON.stringify(s));},key);
   await page.reload();await ready();
   if(width<781)await page.locator('[data-mobile-tab="events"]').click();
+  else await page.locator('[data-desktop-tab="events"]').click();
   const tradition=page.locator(".trad-card");
   assert.equal(await tradition.evaluate(el=>el.open),width<781);
   assert.match(await tradition.innerText(),/Teatime tales/);
   if(width>=781){
    assert(await tradition.locator(".trad-next").isVisible());
    await tradition.locator("summary").click();assert(await tradition.locator(".trad-stats").isVisible());
-   await page.locator("#residentButton0").click();assert(await tradition.locator(".trad-stats").isVisible());
+   await page.locator('[data-desktop-tab="residents"]').click();
+   await page.locator("#residentButton0").click();
+   await page.locator('[data-desktop-tab="events"]').click();
+   assert(await tradition.locator(".trad-stats").isVisible());
    await tradition.locator("summary").click();assert(!(await tradition.locator(".trad-stats").isVisible()));
    await page.screenshot({path:path.join(screenshots,width+"-compact.png")});
-   // Verify actual scroll geometry, not only a sticky CSS declaration.
-   await page.locator("#residentButton0").click(); // collapse
-   await page.locator("#interventionToggle").click();
-   await page.locator("#residentButton1").click();
    const pin=page.locator("#worldPanel");
    assert.equal(await pin.evaluate(el=>getComputedStyle(el).position),"sticky");
-   const target=await page.evaluate(()=>{
-    const overview=document.querySelector(".town-overview").getBoundingClientRect();
-    const world=document.querySelector("#worldPanel").getBoundingClientRect();
-    return Math.min(500,Math.floor(overview.bottom+scrollY-world.height-16));
-   });
-   await page.evaluate(y=>window.scrollTo(0,y),target);
-   assert(await page.evaluate(()=>scrollY)>100);
-   assert(Math.abs((await pin.boundingBox()).y-12)<2,"Map actually sticks at its desktop top offset");
-   const mapRect=await page.locator("#map").boundingBox();
-   assert(mapRect.y>=0&&mapRect.y+mapRect.height<=height,"Desktop map stays completely visible while scrolling");
-   assert(await page.locator(".mobile-map-clock").isVisible());
-   await page.screenshot({path:path.join(screenshots,width+"-pinned.png")});
-   // Expanded developer tools are in document flow, not the sticky column.
-   assert.equal(await pin.evaluate(el=>getComputedStyle(el).overflowY),"visible");
-   await page.locator(".dev-disclosure summary").click();
-   await page.locator("#devReset").scrollIntoViewIfNeeded();
+   const checkPin=async()=>{
+    assert(await page.evaluate(()=>scrollY)>100,"Document actually scrolls");
+    assert(Math.abs((await pin.boundingBox()).y-12)<2,"Map remains pinned");
+    const mapRect=await page.locator("#map").boundingBox();
+    assert(mapRect.y>=0&&mapRect.y+mapRect.height<=await page.evaluate(()=>innerHeight),"Map stays completely visible");
+    assert(await page.locator(".mobile-map-clock").isVisible());
+    assert.equal(await pin.evaluate(el=>el.scrollTop),0);
+    assert.equal(await pin.evaluate(el=>getComputedStyle(el).overflowY),"visible");
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   };
+   const beforeTabs=await state();
+   await page.locator('[data-desktop-tab="news"]').click();
+   assert(await page.locator("#newsPanel").isVisible());
+   assert(!(await page.locator("#residentsPanel").isVisible()));
+   // Wheel directly over the canvas -- the same gesture reported by the owner.
+   await page.locator("#map").hover();
+   await page.mouse.wheel(0,520);
+   await page.waitForFunction(()=>scrollY>100);
+   await checkPin();
+   await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+   await checkPin();
+   await page.screenshot({path:path.join(screenshots,width+"-pinned-news.png")});
+   await page.locator('[data-desktop-tab="sandbox"]').click();
    assert(await page.locator("#devReset").isVisible());
-   assert.equal(await pin.evaluate(el=>el.scrollTop),0);
-   const toolsRect=await page.locator("#sandboxPanel").boundingBox();
-   const paperRect=await page.locator("#newsPanel").boundingBox();
-   assert(paperRect.y>=toolsRect.y+toolsRect.height,"Newspaper follows tools without overlap");
-   const overviewRect=await page.locator(".town-overview").boundingBox();
-   assert(toolsRect.y>=overviewRect.y+overviewRect.height,"Tools follow the overview in normal page flow");
-   await page.screenshot({path:path.join(screenshots,width+"-tools.png")});
-   await page.locator(".dev-disclosure summary").click();
-   await page.evaluate(()=>window.scrollTo(0,0));
+   // An explicit compact desktop viewport makes the tools taller than the screen.
+   await page.setViewportSize({width,height:600});
+   await page.locator("#map").hover();
+   await page.mouse.wheel(0,500);
+   await page.waitForFunction(()=>scrollY>100);
+   await checkPin();
+   await page.locator("#devReset").scrollIntoViewIfNeeded();
+   await checkPin();
+   await page.screenshot({path:path.join(screenshots,width+"-pinned-tools.png")});
+   await page.setViewportSize({width,height});
+   assert.deepEqual(await state(),beforeTabs);
   }else{
    assert(await tradition.locator(".trad-stats").isVisible());
    await page.locator('[data-mobile-tab="town"]').click();
   }
-  await tools.locator("summary").click();
+  if(width<781)await tools.locator("summary").click();
   page.once("dialog",d=>d.accept());await page.locator("#devReset").click();
   assert.equal((await state()).tick,16);assert.equal((await state()).paused,false);
   assert.equal(await page.evaluate(prior=>localStorage.getItem(prior),prior),"previous-preview");

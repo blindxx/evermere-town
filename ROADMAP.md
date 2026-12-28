@@ -54,7 +54,7 @@ The testing foundation is merged and deployed. All 40 unit tests passed, preview
 
 #### Phase 3B.0A — Desktop layout polish (current slice)
 
-- Branch from merged 3B.0. Retain previous preview branches and saves. Keep the map, clock and active-event notice pinned in the left column while the wider right column scrolls through residents, Small interventions and traditions. Put sandbox developer tools and the wide newspaper below the overview in normal document flow. Fit the map to shorter screens, release it at the end of the overview, and avoid nested page scrollbars.
+- Branch from merged 3B.0. Retain previous preview branches and saves. Keep the map, clock and active-event notice pinned in the left column while the right column displays Residents, Events (interventions and traditions), News or sandbox-only Dev tools, selected via navigation below the map. Fit the map to shorter screens and keep it pinned even while reading news or expanding developer tools. Use one document scrollbar; preserve branch saves across pushes.
 - Reuse the mobile single inline resident disclosure on desktop, with all cards initially collapsed and a persistent followed resident. Maintain keyboard controls, show the selected resident on the map, and retain selection across resizing. Compact desktop interventions and traditions with expandable details; keep mobile navigation, pinned map and expanded tradition details by default. No changes to simulation, data, authentication, or production configuration.
 - Verify both desktop sizes, mobile navigation, resizing, disclosure states, isolation and history continuity before merge.
 

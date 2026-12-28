@@ -132,10 +132,10 @@
  .sectionhead{gap:6px;margin-bottom:9px}
  .sectionhead h3{font-size:21px}
  .town-overview{display:contents}
- body[data-mobile-view="town"] aside,body[data-mobile-view="town"] #newsPanel{display:none}
+ body[data-mobile-view="town"] #residentsPanel,body[data-mobile-view="town"] #eventsPanel,body[data-mobile-view="town"] #newsPanel{display:none}
  body[data-mobile-view="residents"] #newsPanel,
  body[data-mobile-view="events"] #newsPanel,
- body[data-mobile-view="news"] aside,
+ body[data-mobile-view="news"] #residentsPanel,
  body[data-mobile-view="events"] #residentsPanel,
  body[data-mobile-view="residents"] .below,body[data-mobile-view="news"] .below,
  body:not([data-mobile-view="town"]) .maphead,
@@ -208,21 +208,32 @@
 .trad-next{margin-top:5px;font-weight:600!important}
 .trad-card[open] .trad-next{display:none}
 .trad-card:last-child{margin-bottom:0}
-.desktop-disclosure{display:none}
+.desktop-disclosure,.desktop-nav{display:none}
 #interventionBody[hidden]{display:none}
 @media(min-width:781px){
- /* One document scrollbar. Only the map/clock is sticky within the overview;
-    the tools and paper are normal flow below it, never covered by the map. */
+ /* One document scrollbar. The map and section switches stay pinned while
+    the active right-hand section scrolls in normal document flow. */
  main{display:block}
- .town-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,40%);gap:22px;align-items:start}
+ .town-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,40%);gap:22px;align-items:start;min-height:calc(100dvh - 16px)}
  .world{position:sticky;top:12px;padding:0 2px}
- main>#sandboxPanel{margin:17px 0 0}
- main>#newsPanel{width:100%;max-width:1150px;margin:17px auto 0}
+ .desktop-nav{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 0;font:600 14px Arial,sans-serif}
+ .desktop-nav button{flex:1 1 auto;background:#f9f8ef;border:1px solid #c6d1be;border-radius:8px;padding:10px 8px}
+ .desktop-nav button[hidden]{display:none}
+ .desktop-nav button[aria-current="page"]{background:#d5e6ca;border-color:#8fae83;color:#365840}
+ .desktop-nav button:focus-visible{outline:3px solid #d49b43;outline-offset:2px}
+ body:not([data-desktop-view="residents"]) #residentsPanel,
+ body:not([data-desktop-view="events"]) #eventsPanel,
+ body:not([data-desktop-view="news"]) #newsPanel,
+ body:not([data-desktop-view="sandbox"]) #sandboxPanel{display:none}
+ #sandboxPanel .dev-grid{grid-template-columns:minmax(0,1fr)}
+ #sandboxPanel .dev-actions{flex-wrap:wrap}
 
- .world .mapwrap{max-width:min(100%,max(260px,calc(151.5vh - 335px)));max-width:min(100%,max(260px,calc(151.5dvh - 335px)));margin-inline:auto}
+ .world .mapwrap{max-width:min(100%,max(260px,calc(151.5vh - 490px)));max-width:min(100%,max(260px,calc(151.5dvh - 490px)));margin-inline:auto}
  .world .mobile-map-clock{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#edf1e4;color:#365840;font:13px/1.35 Arial,sans-serif}
  .world .maphead{flex-wrap:wrap}
  aside{min-width:0}
+ aside footer{margin:4px 0 0;flex-wrap:wrap;gap:10px}
+ aside footer div{flex-wrap:wrap}
  aside .below{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
  aside .events{grid-template-columns:repeat(2,minmax(0,1fr))}
  aside .event{padding:9px 7px;font-size:12px}
@@ -231,10 +242,10 @@
  .desktop-disclosure{display:inline-flex;background:#edf1e5;border:1px solid #c6d1be;border-radius:6px;padding:5px 9px;font:600 12px Arial,sans-serif}
  .desktop-disclosure:hover{background:#dce8d2}
  .newspaper{padding:22px 25px}
- .newspaper #newsHeading br{display:none}
- .newspaper h2{font-size:clamp(28px,3vw,42px);line-height:1.03}
+ .newspaper #newsHeading br{display:initial}
+ .newspaper h2{font-size:clamp(28px,2.5vw,38px);line-height:1.03}
  .headline p,.article p{max-width:75ch}
- #articles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;align-items:start}
+ #articles{display:block}
  #articles>.event{grid-column:1/-1;justify-self:start}
 }
 @media(min-width:781px) and (max-width:1000px){

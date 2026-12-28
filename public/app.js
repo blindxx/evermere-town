@@ -175,6 +175,19 @@ function setMobileView(view){
  if(view!=="town")$(mobileViews[view]).focus?.({preventScroll:true});
  return true;
 }
+function setDesktopView(view){
+ if(!["residents","events","news","sandbox"].includes(view)||view==="sandbox"&&!sandboxMode)return;
+ document.body.dataset.desktopView=view;
+ document.querySelectorAll("[data-desktop-tab]").forEach(button=>{
+  if(button.dataset.desktopTab===view)button.setAttribute("aria-current","page");
+  else button.removeAttribute("aria-current");
+ });
+ if(view==="sandbox")$("sandboxPanel").querySelector(".dev-disclosure").open=true;
+ // Keep the pinned map in place while bringing the new pane into view.
+ const overview=document.querySelector(".town-overview");
+ const start=overview.getBoundingClientRect().top+window.scrollY-12;
+ if(window.scrollY>start)window.scrollTo(0,Math.max(0,start));
+}
 function refreshInterventions(){
  const expanded=isResidentMobile()||interventionsOpen;
  $("interventionBody").hidden=!expanded;
@@ -203,6 +216,7 @@ function refreshTraditions(d,h){
 }
 function initMobileNavigation(){
  initResidentCards();
+ document.querySelectorAll("[data-desktop-tab]").forEach(button=>button.onclick=()=>setDesktopView(button.dataset.desktopTab));
  $("interventionToggle").onclick=()=>{interventionsOpen=!interventionsOpen;refreshInterventions();};
  document.querySelectorAll("[data-mobile-tab]").forEach(button=>button.onclick=()=>setMobileView(button.dataset.mobileTab));
  $("quickResident").innerHTML=PEOPLE.map((p,i)=>'<option value="'+i+'">'+escape(p.name+' - '+p.role)+'</option>').join("");
@@ -351,7 +365,7 @@ function draw(t,dt){
  displayPos.sort((a,b)=>a.y-b.y).forEach(p=>drawResident(ctx,p.x,p.y,p.i,vt));
 }
 function hit(e){let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;return displayPos.slice().reverse().find(p=>Math.hypot(p.x-x,p.y-17-y)<28)?.i??-1;}
-canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0)selectResident(i);});
+canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0){selectResident(i);if(!isResidentMobile()&&document.body.dataset.desktopView!=="residents")setDesktopView("residents");}});
 function frame(t){const dt=Math.max(0,t-last);last=t;draw(t,Math.min(dt,80));requestAnimationFrame(frame);}
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stopEventPulse();if(!document.hidden){if(sandboxMode)advanceSandbox(true);else if(accessKey)enqueue().then(schedulePoll);}});
 function initSandbox(){
@@ -362,6 +376,7 @@ function initSandbox(){
  s=loaded.town||Town.fresh();
  TownSandbox.advanceClock(s,Date.now());positions=TownMotion.create(s.people,LOC);hideGate();
  window.addEventListener?.("storage",event=>{if(event.key===sandboxStore.key||event.key===null)advanceSandbox(true);});
+ $("desktopDevTab").hidden=false;
  $("sandboxPanel").hidden=false;$("sandboxLink").hidden=true;$("sandboxExit").hidden=!liveDeployment;
  $("townTitle").textContent="Evermere Sandbox";$("clockCaption").textContent="Sandbox clock · no cloud connection";$("reset").textContent="Reset sandbox";$("import").hidden=true;$("signOut").hidden=true;
  $("devLocation").innerHTML=Object.entries(LOC).map(([id,l])=>'<option value="'+id+'">'+escape(l.name)+'</option>').join("");
