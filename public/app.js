@@ -127,7 +127,9 @@ function updateEventNotice(activeEvent){
  lastEventNotice={key,storyId:story?.id??lastEventNotice?.storyId};
 }
 const mobileViews={town:"townTitle",residents:"residentsHeading",events:"eventsHeading",news:"newsHeading"};
-let mobileView="town",openResident=null,renderedResident=null;
+let mobileView="town",openResident=null,renderedResident=null,interventionsOpen=false;
+const traditionOpen=[new Map(),new Map()];
+let renderedTraditionLayout=null,renderedTraditionMarkup=null;
 const residentMobileMedia=window.matchMedia?.("(max-width: 780px)");
 function isResidentMobile(){return !!residentMobileMedia?.matches;}
 function revealResident(i){
@@ -138,7 +140,7 @@ function revealResident(i){
 function selectResident(i,toggle=false){
  if(!Number.isInteger(i)||!PEOPLE[i])return;
  selected=i;
- openResident=toggle&&isResidentMobile()&&openResident===i?null:i;
+ openResident=toggle&&openResident===i?null:i;
  refresh();
  if(isResidentMobile()&&mobileView==="residents"&&openResident===i)revealResident(i);
 }
@@ -148,18 +150,17 @@ function initResidentCards(){
  residentMobileMedia?.addEventListener?.("change",()=>refresh());
 }
 function refreshResidentCards(){
- const mobile=isResidentMobile(),expanded=mobile&&openResident===selected,profile=$("profile");
+ const expanded=openResident===selected,profile=$("profile");
  PEOPLE.forEach((p,i)=>{
   const button=$("residentButton"+i),a=s.people[i];
   button.classList.toggle("selected",i===selected);
   $("residentActivity"+i).textContent=a.activity;
   $("residentMood"+i).innerHTML=TownGuide.chip(mood(a));
-  if(mobile){button.setAttribute("aria-controls","profile");button.setAttribute("aria-expanded",String(expanded&&i===selected));button.removeAttribute?.("aria-pressed");}
-  else{button.removeAttribute?.("aria-expanded");button.removeAttribute?.("aria-controls");button.setAttribute("aria-pressed",String(i===selected));}
+  button.setAttribute("aria-controls","residentSlot"+i);button.setAttribute("aria-expanded",String(expanded&&i===selected));
  });
  const target=expanded?$("residentSlot"+selected):$("residentsPanel");
  if(profile.parentElement!==target)target.append(profile);
- profile.hidden=mobile&&!expanded;
+ profile.hidden=!expanded;
 }
 function setMobileView(view){
  if(!Object.hasOwn(mobileViews,view))return false;
@@ -174,8 +175,35 @@ function setMobileView(view){
  if(view!=="town")$(mobileViews[view]).focus?.({preventScroll:true});
  return true;
 }
+function refreshInterventions(){
+ const expanded=isResidentMobile()||interventionsOpen;
+ $("interventionBody").hidden=!expanded;
+ $("interventionToggle").setAttribute("aria-expanded",String(expanded));
+ $("interventionToggle").textContent=expanded?"Hide":"Show";
+}
+function refreshTraditions(d,h){
+ const container=$("traditions"),layout=isResidentMobile()?1:0;
+ if(renderedTraditionLayout!==null){
+  const remembered=traditionOpen[renderedTraditionLayout];
+  container.querySelectorAll("details[data-trad-key]").forEach(el=>remembered.set(el.dataset.tradKey,el.open));
+ }
+ const markup=s.traditions.length?s.traditions.map(t=>{
+  const key=JSON.stringify([t.loc,t.first,t.name]);
+  return TownGuide.traditionCard(t,Town,time,d,h,traditionOpen[layout].get(key)??Boolean(layout),key);
+ }).join(""):'<div class="trad-empty"><span aria-hidden="true">&#10047;</span><strong>A tradition is waiting to begin</strong><p>When friends share a memorable moment, a recurring gathering may take root.</p></div>';
+ // Preserve focused summaries when an ordinary refresh does not change their content.
+ const signature=markup.replace(/(<details[^>]+) open>/g,"$1>");
+ if(renderedTraditionLayout!==layout||renderedTraditionMarkup!==signature){
+  container.innerHTML=markup;renderedTraditionMarkup=signature;
+ }
+ renderedTraditionLayout=layout;
+ // Remove stale UI-only keys after a reset/import, not town history.
+ const active=new Set(Array.from(container.querySelectorAll("details[data-trad-key]"),el=>el.dataset.tradKey));
+ traditionOpen.forEach(map=>{for(const key of map.keys())if(!active.has(key))map.delete(key);});
+}
 function initMobileNavigation(){
  initResidentCards();
+ $("interventionToggle").onclick=()=>{interventionsOpen=!interventionsOpen;refreshInterventions();};
  document.querySelectorAll("[data-mobile-tab]").forEach(button=>button.onclick=()=>setMobileView(button.dataset.mobileTab));
  $("quickResident").innerHTML=PEOPLE.map((p,i)=>'<option value="'+i+'">'+escape(p.name+' - '+p.role)+'</option>').join("");
  $("quickResident").onchange=()=>{const i=Number($("quickResident").value);if(Number.isInteger(i)&&PEOPLE[i])selectResident(i);};
@@ -202,7 +230,7 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
  const activeEvent=EVENTS.find(e=>e.id===s.event?.id);
  updateEventNotice(activeEvent);
  $("eventStatus").textContent=sandboxMode?"Sandbox: introduce another event anytime. It replaces the current one.":s.lastEvent===d?"Today’s intervention has been used. Come back tomorrow.":"You may introduce one event per town day.";
- $("traditions").innerHTML=s.traditions.length?s.traditions.map(t=>TownGuide.traditionCard(t,Town,time,d,h)).join(""):'<div class="trad-empty"><span aria-hidden="true">&#10047;</span><strong>A tradition is waiting to begin</strong><p>When friends share a memorable moment, a recurring gathering may take root.</p></div>';
+ refreshInterventions();refreshTraditions(d,h);
  if(sandboxMode){$("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
  newspaper();$("mapHint").textContent="Following "+PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
 }

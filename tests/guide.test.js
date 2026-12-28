@@ -57,6 +57,9 @@ test('tradition card reflects real gathering count and next scheduled day',()=>{
  assert.deepEqual([0,1,4,5,9,10].map(traditionStage),[0,1,1,2,2,3]);
  const t={name:"Tea",loc:"inn",every:3,first:2,last:5,hour:12,founders:[0,1],gatherings:1};
  const card=traditionCard(t,T,()=> "Noon",5,12);
+ assert.match(card,/<details class="trad-card"[^>]+ open>/);
+ assert.match(traditionCard(t,T,()=> "Noon",5,12,false),/<details class="trad-card"[^>]+><summary/);
+ assert.match(card,/Next gathering: Day 8/);
  assert.match(card,/Growing/);assert.match(card,/Day 8/);assert.match(card,/Mara &amp; Finn/);
  assert.match(traditionCard({...t,last:2},T,()=> "Noon",5,10),/Next gathering<\/small><b>Day 5/);
  assert.match(traditionCard({...t,last:2},T,()=> "Noon",5,14),/Next gathering<\/small><b>Day 8/);

@@ -30,7 +30,7 @@ Live Redis, HTTPS deployment and real browser verification must be completed aft
 
 ### Phase 3B.0 testing
 
-**Browser QA.** GitHub Actions runs the Node tests and Playwright desktop (1360×900) and phone (390×844) checks on PRs and main. The browser suite starts a local preview fixture using the actual preview mode and API handlers. It checks navigation, profile selection, guide, saved state, reload, catch-up, pause, reset, and both direct API denials; the page must make zero API requests. Its screenshots contain only disposable sandbox history and can be downloaded from the workflow artifacts.
+**Browser QA.** GitHub Actions runs the Node tests and Playwright desktop (1360×900 and 1024×768) and phone (390×844) checks on PRs and main. The browser suite starts a local preview fixture using the actual preview mode and API handlers. It checks navigation, profile selection, guide, saved state, reload, catch-up, pause, reset, and both direct API denials; the page must make zero API requests. Its screenshots contain only disposable sandbox history and can be downloaded from the workflow artifacts.
 
 Run locally with Node 22:
 
@@ -60,9 +60,9 @@ Open `/?sandbox=1` or choose **Sandbox** from the map. This creates an isolated,
 
 Vercel preview deployments open sandbox mode at the root automatically. The build generates public mode and sandbox scope from Vercel system environment variables; no secrets are exposed. Use the stable Git branch preview URL for the entire PR, not individual deployment URLs: browser storage is per origin, and the save key is scoped to the Git branch. A new phase branch starts fresh. Missing branch metadata falls back to a deployment-specific scope (or memory-only if neither identifier is available). The production sandbox has a separate save scope. Only production builds open the authenticated live town, and only production runtime permits the live town API. Missing or unrecognized environment values default to sandbox and deny the cloud API. In production, `/?sandbox=1` remains available; preview cannot switch into live mode. Local static development defaults to sandbox.
 
-## Mobile navigation
+## Desktop and mobile navigation
 
-On phones, use the fixed bottom navigation to switch between Town, Residents, Events (including traditions), News, and Guide. Town includes a full map, compact resident selector and View profile shortcut. On Residents, tap a neighbor to expand their profile inline; tap again to collapse or choose another. Energy uses a labeled meter and keeps its exact value available in the tooltip. Residents, Events and News keep the same interactive canvas pinned with a compact day/time strip and active-event notice while content scrolls; no duplicate simulation or canvas. Desktop retains the continuous layout. Switching views does not change town state, cloud behavior or permissions. Sandbox controls remain accessible under the map.
+On phones, use the fixed bottom navigation to switch between Town, Residents, Events (including traditions), News, and Guide. Town includes a full map, compact resident selector and View profile shortcut. On Residents, tap a neighbor to expand their profile inline; tap again to collapse or choose another. Energy uses a labeled meter and keeps its exact value available in the tooltip. Residents, Events and News keep the same interactive canvas pinned with a compact day/time strip and active-event notice while content scrolls; no duplicate simulation or canvas. On desktop, the map and wider two-column newspaper occupy the main column, with the residents, collapsible Small interventions and compact tradition disclosures in the sidebar. Resident cards expand inline on both layouts and can all be collapsed without losing the followed resident. Traditions start expanded on phones (as before) and collapsed on desktop; open a card for its gathering history and founders. Changing the browser width preserves the resident selection and expanded profile. Switching views does not change town state, cloud behavior or permissions. Sandbox controls remain accessible under the map.
 
 ## Town Guide and contextual help
 

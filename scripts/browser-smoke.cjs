@@ -78,11 +78,42 @@ async function checkView(browser,base,width,height,scope){
    assert.match(await page.locator("#residentButton1").innerText(),/Finn/);
    assert.match(await page.locator("#profile").innerText(),/Fisher/);
    assert(await page.locator("#map").isVisible());
+   assert(!(await page.locator("#newsPanel").isVisible()));
    await page.screenshot({path:path.join(screenshots,width+"-residents.png")});
+   await page.locator('[data-mobile-tab="events"]').click();
+   assert(await page.locator("#eventsPanel").isVisible());assert(await page.locator("#interventionBody").isVisible());
+   assert(!(await page.locator("#residentsPanel").isVisible()));assert(!(await page.locator("#newsPanel").isVisible()));
+   await page.locator('[data-mobile-tab="news"]').click();
+   assert(await page.locator("#newsPanel").isVisible());assert(!(await page.locator("#eventsPanel").isVisible()));
+   assert(await page.locator("#map").isVisible());assert.equal(await page.locator(".mapwrap").evaluate(el=>getComputedStyle(el).position),"sticky");
    await page.locator('[data-mobile-tab="town"]').click();
   }else{
+   const beforeLayout=await state();
+   assert(!(await page.locator("#profile").isVisible()));
+   assert(await page.locator("#newsPanel").isVisible());
+   assert(await page.locator("#eventsPanel").isVisible());
+   assert(!(await page.locator("#interventionBody").isVisible()));
    await page.locator("#residentButton1").click();
-   assert.match(await page.locator("#profile").innerText(),/Finn/);
+   assert.match(await page.locator("#profile").innerText(),/Fisher/);
+   assert.equal(await page.locator("#residentSlot1 #profile").count(),1);
+   await page.locator("#residentButton4").click();
+   assert.equal(await page.locator("#residentButton1").getAttribute("aria-expanded"),"false");
+   assert.equal(await page.locator("#residentSlot4 #profile").count(),1);
+   await page.screenshot({path:path.join(screenshots,width+"-residents.png")});
+   await page.setViewportSize({width:390,height:844});
+   await page.locator('[data-mobile-tab="residents"]').click();
+   assert.equal(await page.locator("#residentSlot4 #profile").count(),1);
+   assert(await page.locator("#profile").isVisible());
+   await page.setViewportSize({width,height});
+   assert.equal(await page.locator("#residentSlot4 #profile").count(),1);
+   await page.locator("#residentButton4").click();
+   assert(!(await page.locator("#profile").isVisible()));
+   assert.match(await page.locator("#mapHint").innerText(),/Following Bea/);
+   await page.locator("#interventionToggle").click();
+   assert(await page.locator("#interventionBody").isVisible());
+   await page.locator("#interventionToggle").click();
+   assert(!(await page.locator("#interventionBody").isVisible()));
+   assert.deepEqual(await state(),beforeLayout);
   }
   const guide=width<781?page.getByRole("button",{name:"Guide",exact:true}):page.locator("#mainHelp");
   await guide.click();assert(await page.locator("#townGuide").isVisible());
@@ -99,6 +130,24 @@ async function checkView(browser,base,width,height,scope){
   await page.locator("#play").click();assert.equal((await state()).paused,true);
   await page.evaluate(key=>{const s=JSON.parse(localStorage.getItem(key));s.lastReal-=3600000;localStorage.setItem(key,JSON.stringify(s));},key);
   await page.reload();await ready();assert.equal((await state()).tick,19);
+  // Seed a legitimate tradition in this disposable sandbox only; verify compact
+  // presentation, expanded details and refresh/resize behavior without live writes.
+  await page.evaluate(key=>{const s=JSON.parse(localStorage.getItem(key));s.traditions=[{name:"Teatime tales",loc:"inn",every:2,first:1,hour:12,founders:[0,1],gatherings:2,last:1}];localStorage.setItem(key,JSON.stringify(s));},key);
+  await page.reload();await ready();
+  if(width<781)await page.locator('[data-mobile-tab="events"]').click();
+  const tradition=page.locator(".trad-card");
+  assert.equal(await tradition.evaluate(el=>el.open),width<781);
+  assert.match(await tradition.innerText(),/Teatime tales/);
+  if(width>=781){
+   assert(await tradition.locator(".trad-next").isVisible());
+   await tradition.locator("summary").click();assert(await tradition.locator(".trad-stats").isVisible());
+   await page.locator("#residentButton0").click();assert(await tradition.locator(".trad-stats").isVisible());
+   await tradition.locator("summary").click();assert(!(await tradition.locator(".trad-stats").isVisible()));
+   await page.screenshot({path:path.join(screenshots,width+"-compact.png")});
+  }else{
+   assert(await tradition.locator(".trad-stats").isVisible());
+   await page.locator('[data-mobile-tab="town"]').click();
+  }
   await tools.locator("summary").click();
   page.once("dialog",d=>d.accept());await page.locator("#devReset").click();
   assert.equal((await state()).tick,16);assert.equal((await state()).paused,false);
@@ -125,6 +174,7 @@ async function checkView(browser,base,width,height,scope){
   await denied(base);
   browser=await chromium.launch();
   await checkView(browser,base,1360,900,scope);
+  await checkView(browser,base,1024,768,scope);
   await checkView(browser,base,390,844,scope);
   console.log("Preview browser checks passed; both APIs denied GET and POST.");
  }finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}

@@ -131,10 +131,11 @@
  .event-copy small{font-size:11px;line-height:1.3}
  .sectionhead{gap:6px;margin-bottom:9px}
  .sectionhead h3{font-size:21px}
- body[data-mobile-view="town"] .below,body[data-mobile-view="town"] aside{display:none}
+ body[data-mobile-view="town"] aside,body[data-mobile-view="town"] #newsPanel{display:none}
  body[data-mobile-view="residents"] #newsPanel,
- body[data-mobile-view="news"] #residentsPanel,
- body[data-mobile-view="events"] aside,
+ body[data-mobile-view="events"] #newsPanel,
+ body[data-mobile-view="news"] aside,
+ body[data-mobile-view="events"] #residentsPanel,
  body[data-mobile-view="residents"] .below,body[data-mobile-view="news"] .below,
  body:not([data-mobile-view="town"]) .maphead,
  body:not([data-mobile-view="town"]) .mapfoot,
@@ -190,4 +191,43 @@
  .controls button{min-width:30px;padding:5px}
  .events{grid-template-columns:1fr}
  .mobile-nav button{font-size:10px}
+}
+
+/* Phase 3B.0A: one resident disclosure across screen sizes, two independent
+   desktop columns, compact event controls and a readable newspaper. */
+.residents .resident-chevron{display:block;flex:0 0 8px;height:8px;border-right:2px solid #647e66;border-bottom:2px solid #647e66;transform:rotate(45deg);margin:0 4px 4px 2px}
+.residents .person[aria-expanded="true"] .resident-chevron{transform:rotate(225deg);margin-bottom:0}
+.resident-slot #profile .profile{margin:4px 0 10px;padding:12px}
+.resident-slot .profile-heading .profile-portrait,.resident-slot .profile-heading h4{display:none}
+.trad-summary{cursor:pointer;list-style:none;position:relative;padding-right:15px}
+.trad-summary::-webkit-details-marker{display:none}
+.trad-summary::after{content:"";position:absolute;right:1px;top:7px;width:7px;height:7px;border-right:2px solid #647e66;border-bottom:2px solid #647e66;transform:rotate(45deg)}
+.trad-card[open] .trad-summary::after{transform:rotate(225deg);top:10px}
+.trad-summary:focus-visible{outline:3px solid #d49b43;outline-offset:3px;border-radius:4px}
+.trad-next{margin-top:5px;font-weight:600!important}
+.trad-card[open] .trad-next{display:none}
+.trad-card:last-child{margin-bottom:0}
+.desktop-disclosure{display:none}
+#interventionBody[hidden]{display:none}
+@media(min-width:781px){
+ main{grid-template-columns:minmax(0,1fr) minmax(310px,355px)}
+ .world #newsPanel{margin-top:17px}
+ aside .below{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+ aside .events{grid-template-columns:repeat(2,minmax(0,1fr))}
+ aside .event{padding:9px 7px;font-size:12px}
+ aside .event-copy small{font-size:11px}
+ .mobile-intervention-note{display:none}
+ .desktop-disclosure{display:inline-flex;background:#edf1e5;border:1px solid #c6d1be;border-radius:6px;padding:5px 9px;font:600 12px Arial,sans-serif}
+ .desktop-disclosure:hover{background:#dce8d2}
+ .newspaper{padding:22px 25px}
+ .newspaper #newsHeading br{display:none}
+ .newspaper h2{font-size:clamp(28px,3vw,42px);line-height:1.03}
+ .headline p,.article p{max-width:75ch}
+ #articles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:25px;align-items:start}
+ #articles>.event{grid-column:1/-1;justify-self:start}
+}
+@media(min-width:781px) and (max-width:1000px){
+ main{grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+ #articles{grid-template-columns:minmax(0,1fr)}
+ .maphead{flex-wrap:wrap}
 }
