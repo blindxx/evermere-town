@@ -214,7 +214,7 @@ function jumpDesktopSection(view){
 }
 function initDesktopScroll(){
  if(typeof window.ResizeObserver!=="function")return;
- const wrap=$("map").closest(".mapwrap"),slot=$("mapSlot"),root=document.documentElement,residents=$("residentsBody"),stories=$("newsStories"),aside=$("residentsPanel").parentElement;
+ const canvas=$("map"),wrap=canvas.closest(".mapwrap"),slot=$("mapSlot"),root=document.documentElement,residents=$("residentsBody"),stories=$("newsStories"),aside=$("residentsPanel").parentElement;
  let docked=false,pending=false,resizePending=false;
  function undock(){
   if(!docked)return;
@@ -230,7 +230,18 @@ function initDesktopScroll(){
   if(desktop){
    const room=Math.max(180,Math.floor(window.innerHeight-aside.getBoundingClientRect().top-window.scrollY-12))+"px";
    if(root.style.getPropertyValue("--resident-room")!==room)root.style.setProperty("--resident-room",room);
-  }else root.style.removeProperty("--resident-room");
+   // Preserve the map's native aspect ratio; use the full column unless
+   // its bottom would be below the initial desktop viewport. Use document
+   // coordinates so scrolling never changes the size of the undocked map.
+   if(!docked){
+    const available=Math.max(160,window.innerHeight-canvas.getBoundingClientRect().top-window.scrollY-12);
+    const width=Math.floor(available*1000/660)+"px";
+    if(root.style.getPropertyValue("--overview-map-width")!==width)root.style.setProperty("--overview-map-width",width);
+   }
+  }else{
+   root.style.removeProperty("--resident-room");
+   root.style.removeProperty("--overview-map-width");
+  }
   residents.classList.toggle("resident-overflow",desktop&&residents.scrollHeight>residents.clientHeight+1);
   stories.classList.toggle("news-overflow",desktop&&stories.scrollHeight>stories.clientHeight+1);
   if(!desktop){undock();return;}
@@ -247,7 +258,7 @@ function initDesktopScroll(){
  function schedule(){if(!pending){pending=true;requestAnimationFrame(update);}}
  window.addEventListener("scroll",schedule,{passive:true});
  window.addEventListener("resize",()=>{resizePending=true;schedule();},{passive:true});
- const observer=new window.ResizeObserver(schedule);observer.observe(wrap);observer.observe(residents);observer.observe($("people"));observer.observe(stories);observer.observe($("headline"));observer.observe($("articles"));observer.observe(aside);
+ const observer=new window.ResizeObserver(schedule);observer.observe(wrap);observer.observe(residents);observer.observe($("people"));observer.observe(stories);observer.observe($("headline"));observer.observe($("articles"));observer.observe(aside);observer.observe(document.querySelector("body>header"));observer.observe(document.querySelector(".maphead"));
  new window.MutationObserver(schedule).observe(document.body,{attributes:true,attributeFilter:["class"]});
  schedule();
 }

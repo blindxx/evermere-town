@@ -216,7 +216,20 @@
  /* The overview scrolls away normally. A compact dock appears only once
     its original map slot has left the viewport; the slot stays above the
     viewport, keeping scroll position stable without a visible blank area. */
- main{display:block}
+ /* Keep the original branding and time controls, but give the town the
+    first screen instead of spending it on two oversized heading rows. */
+ header{padding:9px 3%;gap:16px;border-bottom-width:3px}
+ .brand{gap:10px}
+ .brand .seal{width:40px;height:40px;font-size:27px;flex-shrink:0}
+ .brand .eyebrow{font-size:10px;letter-spacing:1.5px}
+ .brand h1{font-size:clamp(21px,2vw,29px)}
+ .clock{gap:10px}
+ .clock>span{font-size:26px}
+ .clock small{margin-top:2px}
+ main{display:block;margin:14px auto}
+ .world .maphead{padding:0 2px 5px;gap:8px}
+ .world .maphead h2{font-size:28px;line-height:1.12;letter-spacing:-.8px}
+ .world .maphead .eyebrow{font-size:10px;letter-spacing:1.5px}
  .town-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,30%);gap:22px;align-items:start}
  .world-slot{min-width:0}
  .world{display:contents}
@@ -225,18 +238,18 @@
  main>#sandboxPanel{margin:16px 0 0}
  main>footer{margin:20px 0 0;flex-wrap:wrap;gap:10px}
  .world-slot .mapwrap{
-  position:relative;padding:8px 0 4px;margin:0;
+  position:relative;padding:3px 0 4px;margin:0;
   background:#e7ecdf;border:0;border-radius:0;overflow:visible;
   box-shadow:0 5px 10px #243d3114;
  }
  .world-slot .mapwrap canvas{
-  width:100%;height:auto;aspect-ratio:1000/660;
+  width:100%;max-width:var(--overview-map-width,100%);height:auto;aspect-ratio:1000/660;
   margin:0 auto;border-radius:10px;box-shadow:0 0 0 2px #bfcca9;
  }
  .world-slot .mobile-map-clock,.world-slot .map-status{
-  width:100%;margin-inline:auto;
+  width:100%;max-width:var(--overview-map-width,100%);margin-inline:auto;
  }
- .world-slot .mobile-map-clock{display:flex;justify-content:space-between;align-items:center;padding:4px 0 8px;background:transparent;color:#365840;font:600 14px/1.35 system-ui,sans-serif}
+ .world-slot .mobile-map-clock{display:flex;justify-content:space-between;align-items:center;padding:2px 0 5px;background:transparent;color:#365840;font:600 14px/1.35 system-ui,sans-serif}
  .world-slot .map-status{padding:7px 0 0;border:0;background:transparent;gap:3px}
  .world-slot .map-event{padding:6px 9px}
  .world-slot .map-status .maphint{padding:5px 8px;font-size:12px}
@@ -267,9 +280,9 @@
   gap:4px 14px;padding:10px 3%;box-shadow:0 4px 12px #243d3126;
   border-bottom:1px solid #c4d0bd;
  }
- body.desktop-map-docked .world-slot .mapwrap canvas{grid-area:1/2/3/3;width:100%;margin:0}
- body.desktop-map-docked .world-slot .mobile-map-clock{grid-area:1/3;width:100%;padding:0}
- body.desktop-map-docked .world-slot .map-status{grid-area:2/3;width:100%;padding:0}
+ body.desktop-map-docked .world-slot .mapwrap canvas{grid-area:1/2/3/3;width:100%;max-width:none;margin:0}
+ body.desktop-map-docked .world-slot .mobile-map-clock{grid-area:1/3;width:100%;max-width:none;padding:0}
+ body.desktop-map-docked .world-slot .map-status{grid-area:2/3;width:100%;max-width:none;padding:0}
  body.desktop-map-docked .desktop-nav{display:grid;grid-area:1/1/3/2;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-self:center}
  .desktop-nav button{min-height:30px;border:1px solid #c6d1be;border-radius:6px;background:#f9f8ef;padding:5px 4px;font:600 11px/1.2 system-ui,sans-serif}
  .desktop-nav button[hidden]{display:none}

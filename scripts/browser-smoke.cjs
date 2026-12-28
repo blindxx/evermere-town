@@ -74,6 +74,22 @@ async function checkView(browser,base,width,height,scope){
   assert.equal((await state()).tick,16);assert.equal((await state()).people.length,6);assert.equal((await state()).news.length,1);
   assert(await page.locator("#map").isVisible());assert.equal(await page.locator("#map").count(),1);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+  if(width>=781){
+   const fit=async()=>page.waitForFunction(()=>{
+    const map=document.querySelector("#map").getBoundingClientRect();
+    const column=document.querySelector(".mapwrap").getBoundingClientRect();
+    const expected=Math.min(column.width,Math.floor(Math.max(160,innerHeight-map.top-12)*1000/660));
+    return scrollY===0&&map.top>=0&&map.bottom<=innerHeight-8&&Math.abs(map.width/map.height-1000/660)<.01&&Math.abs(map.width-expected)<2;
+   });
+   await fit();
+   // A wide, short window is the worst case for the initial map height.
+   await page.setViewportSize({width:1600,height:720});
+   await fit();
+   const shortMap=await page.locator("#map").boundingBox(),shortWrap=await page.locator(".mapwrap").boundingBox();
+   assert(shortMap.width<shortWrap.width-10,"Wide, short displays constrain the map proportionally");
+   await page.screenshot({path:path.join(screenshots,width+"-wide-short.png")});
+   await page.setViewportSize({width,height});await fit();
+  }
   await page.screenshot({path:path.join(screenshots,width+"-town.png")});
   if(width<781){
    assert(!(await page.locator(".desktop-nav").isVisible()));
@@ -115,7 +131,10 @@ async function checkView(browser,base,width,height,scope){
    assert(Math.abs(newsBox.x-mapBox.x)<2);
    assert(newsBox.x+newsBox.width>=resBox.x+resBox.width-2,"Lower dashboard uses the right column too");
    assert(eventsBox.y-mapBox.y-mapBox.height<65,"Events immediately follow the map");
-   assert(Math.abs((await page.locator("#map").boundingBox()).width-mapBox.width)<2,"Full-size map fills its column");
+   const overviewMap=await page.locator("#map").boundingBox();
+   assert(overviewMap.y+overviewMap.height<=height-8,"Whole map fits on first screen");
+   assert(Math.abs(overviewMap.width/overviewMap.height-1000/660)<.01,"Map preserves native proportions");
+   assert(Math.abs(overviewMap.width-mapBox.width)<2||overviewMap.y+overviewMap.height>=height-15,"Map takes the greatest size that fits");
    await page.locator("#residentButton1").click();
    assert.match(await page.locator("#profile").innerText(),/Fisher/);
    assert.equal(await page.locator("#residentSlot1 #profile").count(),1);
