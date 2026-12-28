@@ -131,10 +131,11 @@
  .event-copy small{font-size:11px;line-height:1.3}
  .sectionhead{gap:6px;margin-bottom:9px}
  .sectionhead h3{font-size:21px}
- body[data-mobile-view="town"] aside{display:none}
+ .town-overview{display:contents}
+ body[data-mobile-view="town"] aside,body[data-mobile-view="town"] #newsPanel{display:none}
  body[data-mobile-view="residents"] #newsPanel,
  body[data-mobile-view="events"] #newsPanel,
- body[data-mobile-view="news"] #residentsPanel,
+ body[data-mobile-view="news"] aside,
  body[data-mobile-view="events"] #residentsPanel,
  body[data-mobile-view="residents"] .below,body[data-mobile-view="news"] .below,
  body:not([data-mobile-view="town"]) .maphead,
@@ -142,8 +143,8 @@
  body:not([data-mobile-view="town"]) .map-status .maphint,
  body:not([data-mobile-view="town"]) #sandboxPanel,
  body:not([data-mobile-view="town"]) .quick-resident{display:none}
- /* Flatten only the world layout box on secondary views. This lets the existing
-    canvas stick within main while either the Events section or aside scrolls. */
+ /* Flatten the overview and world layout boxes on secondary views, so the
+    same map can stick within main even when News is outside the overview. */
  body:not([data-mobile-view="town"]) .world{display:contents}
  body:not([data-mobile-view="town"]) .mapwrap{
   position:sticky;top:0;z-index:20;overflow:visible;
@@ -210,15 +211,18 @@
 .desktop-disclosure{display:none}
 #interventionBody[hidden]{display:none}
 @media(min-width:781px){
- /* A sticky left column stays in view while the right column scrolls.
-    Fit the map to short windows; expanded developer tools can scroll locally. */
- main{grid-template-columns:minmax(0,1fr) minmax(320px,40%)}
- .world{position:sticky;top:12px;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;scrollbar-width:thin;padding:0 2px}
+ /* One document scrollbar. Only the map/clock is sticky within the overview;
+    the tools and paper are normal flow below it, never covered by the map. */
+ main{display:block}
+ .town-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,40%);gap:22px;align-items:start}
+ .world{position:sticky;top:12px;padding:0 2px}
+ main>#sandboxPanel{margin:17px 0 0}
+ main>#newsPanel{width:100%;max-width:1150px;margin:17px auto 0}
+
  .world .mapwrap{max-width:min(100%,max(260px,calc(151.5vh - 335px)));max-width:min(100%,max(260px,calc(151.5dvh - 335px)));margin-inline:auto}
  .world .mobile-map-clock{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#edf1e4;color:#365840;font:13px/1.35 Arial,sans-serif}
  .world .maphead{flex-wrap:wrap}
  aside{min-width:0}
- aside #newsPanel{margin-top:0}
  aside .below{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
  aside .events{grid-template-columns:repeat(2,minmax(0,1fr))}
  aside .event{padding:9px 7px;font-size:12px}
@@ -230,13 +234,12 @@
  .newspaper #newsHeading br{display:none}
  .newspaper h2{font-size:clamp(28px,3vw,42px);line-height:1.03}
  .headline p,.article p{max-width:75ch}
- #articles{display:grid;grid-template-columns:minmax(0,1fr);column-gap:25px;align-items:start}
+ #articles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;align-items:start}
  #articles>.event{grid-column:1/-1;justify-self:start}
 }
 @media(min-width:781px) and (max-width:1000px){
- main{grid-template-columns:minmax(0,1fr) minmax(300px,42%);gap:14px}
+ .town-overview{grid-template-columns:minmax(0,1fr) minmax(300px,42%);gap:14px}
  #articles{grid-template-columns:minmax(0,1fr)}
  .maphead{flex-wrap:wrap}
 }
 
-@media(min-width:1450px){#articles{grid-template-columns:repeat(2,minmax(0,1fr))}}

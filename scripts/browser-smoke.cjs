@@ -150,12 +150,31 @@ async function checkView(browser,base,width,height,scope){
    await page.locator("#residentButton1").click();
    const pin=page.locator("#worldPanel");
    assert.equal(await pin.evaluate(el=>getComputedStyle(el).position),"sticky");
-   await page.evaluate(()=>window.scrollTo(0,Math.min(500,document.documentElement.scrollHeight-innerHeight-24)));
+   const target=await page.evaluate(()=>{
+    const overview=document.querySelector(".town-overview").getBoundingClientRect();
+    const world=document.querySelector("#worldPanel").getBoundingClientRect();
+    return Math.min(500,Math.floor(overview.bottom+scrollY-world.height-16));
+   });
+   await page.evaluate(y=>window.scrollTo(0,y),target);
    assert(await page.evaluate(()=>scrollY)>100);
+   assert(Math.abs((await pin.boundingBox()).y-12)<2,"Map actually sticks at its desktop top offset");
    const mapRect=await page.locator("#map").boundingBox();
    assert(mapRect.y>=0&&mapRect.y+mapRect.height<=height,"Desktop map stays completely visible while scrolling");
    assert(await page.locator(".mobile-map-clock").isVisible());
    await page.screenshot({path:path.join(screenshots,width+"-pinned.png")});
+   // Expanded developer tools are in document flow, not the sticky column.
+   assert.equal(await pin.evaluate(el=>getComputedStyle(el).overflowY),"visible");
+   await page.locator(".dev-disclosure summary").click();
+   await page.locator("#devReset").scrollIntoViewIfNeeded();
+   assert(await page.locator("#devReset").isVisible());
+   assert.equal(await pin.evaluate(el=>el.scrollTop),0);
+   const toolsRect=await page.locator("#sandboxPanel").boundingBox();
+   const paperRect=await page.locator("#newsPanel").boundingBox();
+   assert(paperRect.y>=toolsRect.y+toolsRect.height,"Newspaper follows tools without overlap");
+   const overviewRect=await page.locator(".town-overview").boundingBox();
+   assert(toolsRect.y>=overviewRect.y+overviewRect.height,"Tools follow the overview in normal page flow");
+   await page.screenshot({path:path.join(screenshots,width+"-tools.png")});
+   await page.locator(".dev-disclosure summary").click();
    await page.evaluate(()=>window.scrollTo(0,0));
   }else{
    assert(await tradition.locator(".trad-stats").isVisible());
