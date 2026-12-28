@@ -1,21 +1,38 @@
 (function(root){
 "use strict";
-const BASE_MS=300000;
+const BASE_MS=300000, MAX_BATCH=1440;
+function pendingTicks(town,now){
+ return town.paused?0:Math.max(0,Math.floor((now-town.lastReal)/(BASE_MS/town.speed)));
+}
 function advanceClock(town,now){
  if(town.paused)return false;
- const interval=BASE_MS/town.speed,n=Math.min(1440,Math.max(0,Math.floor((now-town.lastReal)/interval)));
+ const interval=BASE_MS/town.speed,n=Math.min(MAX_BATCH,pendingTicks(town,now));
  for(let i=0;i<n;i++)root.Town.tick(town);
  town.lastReal+=n*interval;
  return n>0;
 }
 function apply(town,action,now){
  const T=root.Town;
+ // Reject before advancing if a single batch cannot clear elapsed time.
+ // Otherwise the jump would reset lastReal and erase the remaining debt.
+ if(action.type==="nextEncounter"&&pendingTicks(town,now)>MAX_BATCH)throw Error("Town catching up. Try again when caught up.");
  advanceClock(town,now);
  switch(action.type){
  case "reset":if(action.confirm!==true)throw Error("Confirmation required.");town=T.fresh();town.lastReal=now;break;
  case "speed":if(![1,3,12].includes(action.speed))throw Error("Invalid speed.");if(!town.paused){const fraction=Math.max(0,Math.min(.999,(now-town.lastReal)/(BASE_MS/town.speed)));town.lastReal=now-fraction*(BASE_MS/action.speed);}town.speed=action.speed;break;
  case "pause":if(typeof action.paused!=="boolean")throw Error("Invalid pause state.");if(town.paused!==action.paused){town.paused=action.paused;town.lastReal=now;}break;
  case "step":T.tick(town);break;
+ case "nextEncounter":{
+  if(town.paused)throw Error("Resume the sandbox to watch an encounter.");
+  // Stop on the first matching tick, without changing anyone's destination,
+  // encounter odds or cooldown. Allow the full interval to watch the result.
+  for(let i=0;i<48;i++){
+   T.tick(town);
+   if(town.social?.some(e=>e.tick===town.tick&&T.isEncounter(e)))break;
+  }
+  town.lastReal=now;
+  break;
+ }
  case "advance":if(![2,12,48].includes(action.ticks))throw Error("Invalid time jump.");for(let i=0;i<action.ticks;i++)T.tick(town);break;
  case "time":if(![6,12,18,22].includes(action.hour))throw Error("Invalid hour.");{const n=(action.hour*2-town.tick%48+48)%48;for(let i=0;i<n;i++)T.tick(town);}break;
  case "weather":if(!["Clear","Rain","Mist","Cloudy"].includes(action.weather))throw Error("Invalid weather.");town.weather=action.weather;break;
@@ -57,7 +74,7 @@ function openLocalStore(storage,scope){
  }
  return {key,sync,save};
 }
-const api={advanceClock,apply,openLocalStore};
+const api={pendingTicks,advanceClock,apply,openLocalStore};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 root.TownSandbox=api;
 })(globalThis);

@@ -70,14 +70,14 @@ function localOuting(loc,i,cycle,locations){
  const d=Math.min(len*.68,48+(i%3)*9+Math.floor(cycle/2)%3*4);
  return [center,[center[0]+(end[0]-center[0])*d/len,center[1]+(end[1]-center[1])*d/len]];
 }
-function advance(positions,residents,locations,dt,speed,paused,reduced=false){
+function advance(positions,residents,locations,dt,speed,paused,reduced=false,meetingResidents=null){
  if(paused&&!reduced)return;
  const seconds=Math.min(Math.max(dt,0),100)/1000;
  residents.forEach((a,i)=>{
   const p=positions[i],dest=anchor(a.loc,locations);
   if(reduced){const target=localTarget(a.loc,i,0,locations);p.x=target[0];p.y=target[1];p.loc=a.loc;p.waypoints=[];p.moving=false;p.arrived=true;return;}
   if(p.loc!==a.loc){
-   p.loc=a.loc;p.waypoints=route([p.x,p.y],dest);p.arrived=false;p.settled=false;p.dwell=0;p.cycle=0;
+   p.loc=a.loc;p.waypoints=route([p.x,p.y],dest);p.arrived=false;p.settled=false;p.dwell=0;p.cycle=0;p.meeting=false;
   }
   if(!p.arrived){
    step(p,p.waypoints,seconds*(speed===12?46:speed===3?32:23));
@@ -85,6 +85,19 @@ function advance(positions,residents,locations,dt,speed,paused,reduced=false){
    if(!p.moving){p.arrived=true;p.dwell=0;}
    return;
   }
+  // During an actual recorded meeting, return from any decorative outing
+  // and stay nearby until the cue finishes. Authoritative route changes win.
+  if(meetingResidents?.has(i)){
+   if(!p.meeting){
+    p.meeting=true;
+    const slot=localTarget(a.loc,i,0,locations);
+    p.waypoints=distance([p.x,p.y],slot)<2?[]:[dest,slot];
+   }
+   step(p,p.waypoints,seconds*26);
+   p.moving=p.waypoints.length>0;
+   return;
+  }
+  if(p.meeting){p.meeting=false;p.waypoints=[];p.dwell=1+(i%3)*.5;}
   // Longer visual strolls between town ticks; no new simulation decisions.
   if(a.loc.startsWith("home")&&p.settled){p.moving=false;return;}
   if(p.waypoints.length){step(p,p.waypoints,seconds*26);p.moving=p.waypoints.length>0;if(!p.moving){p.settled=true;p.dwell=p.cycle%2===0?1.5+(i%3)*.75:.55+(i%3)*.35;}return;}
@@ -92,7 +105,65 @@ function advance(positions,residents,locations,dt,speed,paused,reduced=false){
   if(p.dwell<=0){p.waypoints=localOuting(a.loc,i,p.cycle++,locations);p.moving=true;}
  });
 }
-const api={ROADS,route,create,advance};
+// Only a newly accepted, single live tick can enqueue cues. Refreshing the
+// UI, selecting a different resident and drawing frames never enqueue them.
+function encounterCues(){
+ let pending=[],observed=[];
+ function clear(){pending=[];observed=[];}
+ function observe(town,previousTick,previousId,skip=false){
+  if(skip||town.paused||town.tick!==previousTick+1){clear();return;}
+  observed=[];
+  const priority={dispute:3,repair:2,apology:2,moment:1};
+  const used=new Set();
+  pending=(town.social||[]).filter(e=>e.id>previousId&&e.tick===town.tick&&priority[e.kind])
+   .sort((a,b)=>priority[b.kind]-priority[a.kind]).filter(e=>{
+    if(e.ids.some(id=>used.has(id)))return false;
+    e.ids.forEach(id=>used.add(id));return true;
+   }).map(e=>({e,started:null}));
+ }
+ function current(cue,town){
+  return cue.e.tick===town.tick&&cue.e.ids.every(i=>town.people[i].loc===cue.e.loc);
+ }
+ function participants(town){
+  if(town.paused||!pending.length)return null;
+  return new Set(pending.filter(cue=>current(cue,town)).flatMap(cue=>cue.e.ids));
+ }
+ function visible(town,positions,locations,now){
+  const result=[];
+  if(!pending.length||town.paused)return result;
+  pending=pending.filter(cue=>{
+   const {e}=cue;
+   if(!current(cue,town))return false;
+   const site=locations[e.loc];
+   if(!e.ids.every(i=>{
+    const p=positions[i];
+    return p.arrived&&p.loc===e.loc&&Math.hypot(p.x-site.x,p.y-site.y)<=40;
+   }))return cue.started===null;
+   if(cue.started===null){cue.started=now;observed.push(e);}
+   if(now-cue.started>=8000)return false;
+   result.push(e);return true;
+  });
+  return result;
+ }
+ // Only retain a marker for a cue that actually appeared on this map.
+ function recent(town){
+  return observed.filter(e=>current({e},town));
+ }
+ return {observe,visible,participants,recent,clear};
+}
+// A headcount indicates shared space only. Never infer a conversation
+// from proximity, passing on the road or a resident who has not arrived.
+function neighborsAt(town,positions){
+ const groups=new Map();
+ positions.forEach((p,i)=>{
+  if(!p.arrived||p.loc!==town.people[i].loc||p.loc.startsWith("home"))return;
+  if(!groups.has(p.loc))groups.set(p.loc,[]);
+  groups.get(p.loc).push(i);
+ });
+ for(const [loc,ids] of groups)if(ids.length<2)groups.delete(loc);
+ return groups;
+}
+const api={neighborsAt,encounterCues,ROADS,route,create,advance};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 root.TownMotion=api;
 })(globalThis);

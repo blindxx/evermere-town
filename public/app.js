@@ -4,8 +4,9 @@ const sandboxMode=!liveDeployment||/(?:^|[?&])sandbox=1(?:&|$)/.test(window.loca
 const SESSION_KEY="evermere.cloud.key";let accessKey="",s=Town.fresh(),selected=0,edition=null,expandedEdition=null,last=performance.now(),hover=-1;
 let connected=false,loading=false,revision=-1,generation=0,pollTimer=null,queue=Promise.resolve(),backlog=0,sandboxStore=null;
 if(!sandboxMode)try{accessKey=sessionStorage.getItem(SESSION_KEY)||"";}catch{}
+const cues=TownMotion.encounterCues();
 function cloudStatus(t){$("saveStatus").textContent=t;}
-function showGate(message=""){connected=false;document.body.classList.add("locked");$("cloudGate").hidden=false;$("gateStatus").textContent=message;}
+function showGate(message=""){cues.clear();connected=false;document.body.classList.add("locked");$("cloudGate").hidden=false;$("gateStatus").textContent=message;}
 function hideGate(){connected=true;document.body.classList.remove("locked");$("cloudGate").hidden=true;$("gateStatus").textContent="";}
 function clearKey(){generation++;accessKey="";revision=-1;try{sessionStorage.removeItem(SESSION_KEY);}catch{};if(pollTimer)clearTimeout(pollTimer);showGate("");}
 async function request(action=null){
@@ -16,7 +17,10 @@ async function request(action=null){
   const data=await response.json();
   if(currentGeneration!==generation)return false;
   if(response.status===401){clearKey();showGate("That access key was not accepted.");return false;}
-  if(data.town&&typeof data.revision==="number"&&data.revision>=revision){const jump=data.town.tick-s.tick;if(!connected||jump<0||jump>8||action?.type==="reset"||action?.type==="import"||(data.town.paused&&data.town.people.some((a,i)=>a.loc!==s.people[i].loc)))positions=TownMotion.create(data.town.people,LOC);s=data.town;revision=data.revision;backlog=data.backlog||0;hideGate();refresh();cloudStatus(backlog?"Cloud catching up…":"Cloud synced");}
+  if(data.town&&typeof data.revision==="number"&&data.revision>=revision){const jump=data.town.tick-s.tick;
+   if(!connected||data.backlog||backlog||document.hidden||["reset","import"].includes(action?.type))cues.clear();
+   else if(jump!==0||data.town.paused)cues.observe(data.town,s.tick,s.socialSeq??0);
+   if(!connected||jump<0||jump>8||action?.type==="reset"||action?.type==="import"||(data.town.paused&&data.town.people.some((a,i)=>a.loc!==s.people[i].loc)))positions=TownMotion.create(data.town.people,LOC);s=data.town;revision=data.revision;backlog=data.backlog||0;hideGate();refresh();cloudStatus(backlog?"Cloud catching up…":"Cloud synced");}
   if(data.unchanged&&connected){backlog=data.backlog||0;cloudStatus(backlog?"Cloud catching up…":"Cloud synced");}
   if(!response.ok){if(!connected)showGate(data.error||"Could not connect.");else{cloudStatus(data.error||"Cloud unavailable");if(action)alert(data.error||"Action failed.");}return false;}
   return true;
@@ -29,7 +33,7 @@ function sandboxSaveStatus(status){
 }
 function adoptSandboxSnapshot(result){
  if(!result.changed)return;
- s=result.town||Town.fresh();
+ cues.clear();s=result.town||Town.fresh();
  positions=TownMotion.create(s.people,LOC);refresh();
  if(result.status==="invalid")$("devStatus").textContent="Local save was unreadable. Started a fresh sandbox.";
 }
@@ -48,16 +52,36 @@ function persistSandbox(){
  sandboxSaveStatus(result.status);
  return !result.changed;
 }
+function refreshEncounterControl(){
+ const catchingUp=TownSandbox.pendingTicks(s,Date.now())>0;
+ $("devNextEncounter").disabled=s.paused||catchingUp;
+ $("encounterHelp").textContent=catchingUp?"Town catching up… Jump will be available when caught up.":"Advances and saves up to one town day. Resume the clock first if paused.";
+ if(!catchingUp&&$("devStatus").textContent==="Town catching up. Try again when caught up.")$("devStatus").textContent="Catch-up complete. Ready for testing.";
+}
 function sandboxAction(type,fields={}){
  if(!sandboxMode)return;
  try{
   syncSandbox();
-  const previous=s,oldTick=s.tick,oldLoc=s.people.map(a=>a.loc);
+  const previous=s,oldTick=s.tick,oldId=s.socialSeq??0,oldLoc=s.people.map(a=>a.loc);
   s=TownSandbox.apply(s,{type,...fields},Date.now());
+  const seeking=type==="nextEncounter";
+  const found=seeking&&s.social?.find(e=>e.tick===s.tick&&Town.isEncounter(e));
+  if(seeking){
+   // Align to the destination after the explicit jump. Show only its final
+   // tick, never the intervening history or a closed-tab catch-up.
+   positions=TownMotion.create(s.people,LOC);
+   cues.observe(s,s.tick-1,oldId,!found||document.hidden);
+  }else if(type==="step"||s.tick!==oldTick)cues.observe(s,oldTick,oldId,type!=="step"||document.hidden);
+  if(type==="reset"||s.paused||type==="move"||type==="gather")cues.clear();
   if(type==="reset"||s!==previous||s.tick-oldTick>8||(s.paused&&s.people.some((a,i)=>a.loc!==oldLoc[i])))positions=TownMotion.create(s.people,LOC);
-  if(persistSandbox())$("devStatus").textContent="Applied: "+type;
+  if(persistSandbox()){
+   $("devStatus").textContent=seeking?(found?TownGuide.account(found,Town)+" · "+LOC[found.loc].name:"One town day passed without a pair encounter."):"Applied: "+type;
+   if(found){
+    if(isResidentMobile())setMobileView("town");else jumpDesktopSection("town");
+   }
+  }
   refresh();
- }catch(e){$("devStatus").textContent=e.message;}
+ }catch(e){$("devStatus").textContent=e.message;if(type==="nextEncounter")refreshEncounterControl();}
 }
 function advanceSandbox(forceSync=false){
  if(!sandboxMode)return;
@@ -65,8 +89,9 @@ function advanceSandbox(forceSync=false){
  // Read the store before a due tick or returning to the tab, not every animation frame.
  if(!forceSync&&(s.paused||now-s.lastReal<300000/s.speed))return;
  syncSandbox();
- const oldTick=s.tick;
+ const oldTick=s.tick,oldId=s.socialSeq??0;
  if(TownSandbox.advanceClock(s,now)){
+  cues.observe(s,oldTick,oldId,forceSync||document.hidden);
   if(s.tick-oldTick>8)positions=TownMotion.create(s.people,LOC);
   persistSandbox();refresh();
  }
@@ -112,7 +137,7 @@ function initEventPulse(){
 
 function updateEventNotice(activeEvent){
  const banner=$("mapEvent");
- if(!activeEvent){if(lastEventNotice!==null){stopEventPulse();banner.textContent="";banner.title="";}banner.hidden=true;lastEventNotice=null;return;}
+ if(!activeEvent){if(lastEventNotice!==null){stopEventPulse();banner.textContent="";banner.title="";}banner.hidden=true;banner.closest?.(".mapwrap")?.removeAttribute("data-notice");lastEventNotice=null;return;}
  // A repeated sandbox intervention can have the same ID and expiration in the very same tick.
  // The newest matching recorded event story distinguishes those accepted occurrences.
  const story=s.news.find(n=>n.title===activeEvent.name&&(n.kind==="A little intervention"||n.kind==="Chance encounter"));
@@ -121,6 +146,7 @@ function updateEventNotice(activeEvent){
  banner.hidden=false;
  if(newOccurrence){
   banner.textContent="Happening now: "+activeEvent.icon+" "+activeEvent.name;
+  banner.closest?.(".mapwrap")?.setAttribute("data-notice",banner.textContent);
   banner.title=activeEvent.desc;
   startEventPulse();
  }
@@ -316,16 +342,19 @@ function refreshQuickResident(p,a){
 function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("mapClockDay").textContent=$("date").textContent;$("mapClockTime").textContent=$("time").textContent;$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=s.traditions.length+" tradition"+(s.traditions.length===1?"":"s");$("historyCount").textContent=s.news.length+" stories";
  refreshResidentCards();
 
- let p=PEOPLE[selected], a=s.people[selected];refreshQuickResident(p,a);let oldOpen=renderedResident===selected?[...$("profile").querySelectorAll("details")].map(x=>x.open):[];renderedResident=selected;
+ let p=PEOPLE[selected], a=s.people[selected];refreshQuickResident(p,a);const sameProfile=renderedResident===selected;
+ const oldOpen=sameProfile?[...$("profile").querySelectorAll(".profile>details")].map(x=>x.open):[];
+ const opened=sameProfile?new Set([...$("profile").querySelectorAll(".evidence[open]")].map(x=>x.dataset.evidence)):new Set();
+ renderedResident=selected;
  const info=TownGuide.help;
- $("profile").innerHTML='<div class="profile"><div class="profile-heading"><span class="profile-portrait" style="background:'+p.color+'">'+p.icon+'</span><div><h4>'+p.name+'</h4><div class="tag">'+p.role+' · '+p.trait+'</div></div></div><p class="profile-bio">'+p.bio+'</p><div class="profile-current"><div class="tag">CURRENT ACTIVITY</div><strong>'+escape(a.activity)+'</strong><div class="tag">'+escape(LOC[a.loc].name)+'</div></div><div class="profile-metrics"><div class="metric-row"><b>Mood '+info("wellbeing","What mood means")+'</b>'+TownGuide.chip(mood(a))+'</div>'+TownGuide.track(a.mood,mood(a))+'<div class="metric-row"><b>Energy '+info("wellbeing","What energy means")+'</b>'+TownGuide.energyChip(a.energy)+'</div>'+TownGuide.energyTrack(a.energy)+'<div class="metric-row"><b>Personal journey '+info("wellbeing","How ambition chapters and achievements work")+'</b></div>'+TownGuide.chapter(a,p)+'</div><div class="profile-detail-head"><b>Connections</b>'+info("relationships","What relationship scores mean")+'</div><details '+(oldOpen[0]?"open":"")+'><summary>Relationships</summary>'+PEOPLE.map((x,j)=>{if(j===selected)return "";const score=s.rel[pair(j,selected)],label=relation(score);return '<div class="rel-card"><div class="rel"><span><span aria-hidden="true">'+x.icon+'</span> '+x.name+'</span>'+TownGuide.chip(label)+'</div>'+TownGuide.track(score,label,-100,100)+'</div>';}).join("")+'</details><details '+(oldOpen[1]?"open":"")+'><summary>Personal memories ('+a.mem.length+')</summary>'+(a.mem.length?'<ul class="memory-list">'+a.mem.map(m=>'<li><span class="memory-day">Day '+m.day+'</span>'+escape(m.text)+'</li>').join("")+'</ul>':'<div class="tag">A new chapter. Memories will accumulate.</div>')+'</details></div>';
+ $("profile").innerHTML='<div class="profile"><div class="profile-heading"><span class="profile-portrait" style="background:'+p.color+'">'+p.icon+'</span><div><h4>'+p.name+'</h4><div class="tag">'+p.role+' · '+p.trait+'</div></div></div><p class="profile-bio">'+p.bio+'</p><div class="profile-current"><div class="tag">CURRENT ACTIVITY</div><strong>'+escape(a.activity)+'</strong><div class="tag">'+escape(LOC[a.loc].name)+'</div></div><div class="profile-metrics"><div class="metric-row"><b>Mood '+info("wellbeing","What mood means")+'</b>'+TownGuide.chip(mood(a))+'</div>'+TownGuide.track(a.mood,mood(a))+'<div class="metric-row"><b>Energy '+info("wellbeing","What energy means")+'</b>'+TownGuide.energyChip(a.energy)+'</div>'+TownGuide.energyTrack(a.energy)+'<div class="metric-row"><b>Personal journey '+info("wellbeing","How ambition chapters and achievements work")+'</b></div>'+TownGuide.chapter(a,p)+'</div><div class="profile-detail-head"><b>Connections</b>'+info("relationships","What relationship scores mean")+'</div><details '+(oldOpen[0]?"open":"")+'><summary>Relationships</summary>'+PEOPLE.map((x,j)=>{if(j===selected)return "";const score=s.rel[pair(j,selected)],label=relation(score);return '<div class="rel-card"><div class="rel"><span><span aria-hidden="true">'+x.icon+'</span> '+x.name+'</span>'+TownGuide.chip(label)+'</div>'+TownGuide.track(score,label,-100,100)+TownGuide.pairHistory(s,Town,time,selected,j,opened.has(pair(selected,j)))+'</div>';}).join("")+'</details><details '+(oldOpen[1]?"open":"")+'><summary>Personal memories ('+a.mem.length+')</summary>'+(a.mem.length?'<ul class="memory-list">'+a.mem.map(m=>'<li><span class="memory-day">Day '+m.day+'</span>'+escape(m.text)+TownGuide.linkedHistory(s,Town,time,m,opened.has(String(m.socialId)))+'</li>').join("")+'</ul>':'<div class="tag">A new chapter. Memories will accumulate.</div>')+'</details></div>';
 
  $("eventOptions").innerHTML=EVENTS.map(e=>'<button class="event" data-event="'+e.id+'" '+(!sandboxMode&&s.lastEvent===d?"disabled":"")+'><span>'+e.icon+'</span><span class="event-copy"><b>'+escape(e.name)+'</b><small>'+escape(e.desc)+'</small></span></button>').join("");document.querySelectorAll("[data-event]").forEach(b=>b.onclick=()=>{edition=null;action("event",{event:b.dataset.event});});
  const activeEvent=EVENTS.find(e=>e.id===s.event?.id);
  updateEventNotice(activeEvent);
  $("eventStatus").textContent=sandboxMode?"Sandbox: introduce another event anytime. It replaces the current one.":s.lastEvent===d?"Today’s intervention has been used. Come back tomorrow.":"You may introduce one event per town day.";
  refreshInterventions();refreshTraditions(d,h);
- if(sandboxMode){$("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
+ if(sandboxMode){refreshEncounterControl();$("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
  newspaper();$("mapHint").textContent="Following "+PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
 }
 function newspaper(){
@@ -335,7 +364,8 @@ function newspaper(){
  $("older").disabled=index<0||index>=days.length-1;$("newer").disabled=index<=0;
  $("older").onclick=()=>{if(index>=0&&index<days.length-1){edition=days[index+1];newspaper();$("newsStories").scrollTop=0;}};
  $("newer").onclick=()=>{if(index>0){edition=index===1?null:days[index-1];newspaper();$("newsStories").scrollTop=0;}};
- const article=(n,heading)=>'<div class="'+(heading?"headline":"article")+'"><div class="kicker">'+escape(n.kind).toUpperCase()+' · '+time(n.hour)+'</div><'+(heading?"h3":"h4")+'>'+escape(n.title)+'</'+(heading?"h3":"h4")+'><p>'+escape(n.body)+'</p></div>';
+ const openNews=new Set([...$("newsStories").querySelectorAll(".evidence[open]")].map(x=>x.dataset.evidence));
+ const article=(n,heading)=>'<div class="'+(heading?"headline":"article")+'"><div class="kicker">'+escape(n.kind).toUpperCase()+' · '+time(n.hour)+'</div><'+(heading?"h3":"h4")+'>'+escape(n.title)+'</'+(heading?"h3":"h4")+'><p>'+escape(n.body)+'</p>'+TownGuide.linkedHistory(s,Town,time,n,openNews.has(String(n.socialId)))+'</div>';
  $("headline").innerHTML=stories[0]?article(stories[0],true):"No news yet.";
  $("articles").innerHTML=stories.slice(1,expanded?undefined:8).map(n=>article(n,false)).join("");
  if(stories.length>8){const b=document.createElement("button");b.textContent=expanded?"Show fewer stories":"Read "+(stories.length-8)+" more stories";b.className="event";b.style.marginTop="12px";b.onclick=()=>{expandedEdition=expanded?null:current;newspaper();};$("articles").append(b);}
@@ -417,7 +447,7 @@ function activityProp(c,x,y,i,t){
  if(i===0&&a.loc==="bakery"){ellipse(c,x+11,y-8+swing,6,3,"#e5ba70","#96724b");line(c,[[x+9,y-10+swing],[x+13,y-7+swing]],"#f6e0a8");}
  if(i===4&&a.loc==="library"){round(c,x+8,y-12,8,7,1,"#f4deb7","#7d6956");line(c,[[x+12,y-11],[x+12,y-6]],"#7d6956");}
  if(i===3&&a.loc==="workshop"){line(c,[[x+10,y-11],[x+14+swing,y-19]],"#735c46",2.5);line(c,[[x+11+swing,y-20],[x+17+swing,y-18]],"#819291",3);}
- if(s.people.some((other,j)=>j!==i&&other.loc===a.loc&&positions[j].arrived&&Math.hypot(positions[j].x-x,positions[j].y-y)<33)&&Math.floor(t/2200+i)%4===0){round(c,x+10,y-42,16,10,4,"#fff5d9","#9a9b7a");for(let k=0;k<3;k++)ellipse(c,x+14+k*4,y-37,1,1,"#6c806a");}
+
 }
 function drawResident(c,x,y,i,t){let p=PEOPLE[i],a=s.people[i],moving=positions[i].moving;let bob=moving?Math.sin(t*.016+i)*2:Math.sin(t*.003+i)*.6;let yy=y+bob;ellipse(c,x,y+5,12,5,"#29483150");if(i===selected){ellipse(c,x,y+2,18,10,"#fff4bd60","#fff5bc",2.5);}
  let leg=moving?Math.sin(t*.024+i)*3:0;line(c,[[x-4,yy-3],[x-5+leg,yy+5]],"#4b4c47",4);line(c,[[x+4,yy-3],[x+5-leg,yy+5]],"#4b4c47",4);
@@ -425,6 +455,50 @@ function drawResident(c,x,y,i,t){let p=PEOPLE[i],a=s.people[i],moving=positions[
  if(i===0){round(c,x-9,yy-35,18,8,3,"#f9eee1","#9d947e");}if(i===1){round(c,x-11,yy-33,22,4,2,"#b7a16e");}if(i===2){ellipse(c,x+7,yy-30,5,5,"#efc65d");}if(i===3){ellipse(c,x-3,yy-23,3.2,3.2,"#f4d4ad66","#55584f",1);ellipse(c,x+3,yy-23,3.2,3.2,"#f4d4ad66","#55584f",1);}if(i===4){round(c,x-9,yy-14,6,9,1,"#766184");}if(i===5){path(c,[[x-10,yy-30],[x+2,yy-40],[x+12,yy-30]],"#eac569","#8f7750");}
  activityProp(c,x,y,i,t);
  if(i===selected||i===hover){let w=42;round(c,x-w/2,yy-59,w,17,6,"#2f4839","#f8f0d3");text(c,p.name,x,yy-50,"bold 11px Arial","#fff6df");}
+}
+// Keep headcounts separate from live bubbles and from the event banner.
+function drawGroupMarkers(c,active){
+ const recent=cues.recent(s);
+ for(const [loc,ids] of TownMotion.neighborsAt(s,positions)){
+  if(active.some(e=>e.loc===loc))continue;
+  const {x,y}=LOC[loc],top=y-103;
+  const seen=recent.find(e=>e.loc===loc&&e.ids.every(i=>ids.includes(i)));
+  if(seen){
+   const [mark,fill,ink]=cueStyle(seen);
+   round(c,x-44,top,88,24,12,fill,ink,1.5);
+   text(c,mark,x-31,top+11,"bold 17px Arial",ink);
+   text(c,time(hour(seen)),x+9,top+12,"bold 13px Arial",ink);
+  }else{
+   round(c,x-22,top,44,23,11,"#345044","#fff6db",1.4);
+   for(const dx of [-13,-6]){
+    ellipse(c,x+dx,top+9,2.6,2.6,"#fff6db");
+    ellipse(c,x+dx,top+15,3.7,2.8,"#fff6db");
+   }
+   text(c,String(ids.length),x+9,top+12,"bold 15px Arial","#fff6db");
+  }
+ }
+}
+function cueStyle(e){
+ return e.kind==="moment"?["…","#fff8df","#385740"]:e.kind==="dispute"?["!","#ffe1ce","#983e2c"]:["♥","#e1f1d9","#38734b"];
+}
+let spokenCues="";
+function drawEncounters(c){
+ const active=cues.visible(s,positions,LOC,performance.now());
+ const ids=active.map(e=>e.id).join(",");
+ if(ids!==spokenCues){
+  spokenCues=ids;$("encounterStatus").textContent=active.map(e=>TownGuide.account(e,Town)).join(" ");
+ }
+ drawGroupMarkers(c,active);
+ const lanes=new Map();
+ for(const e of active){
+  const [a,b]=e.ids.map(i=>positions[i]);
+  const lane=lanes.get(e.loc)||0;lanes.set(e.loc,lane+1);
+  const x=(a.x+b.x)/2+(lane===1?54:lane===2?-54:0),y=Math.max(20,Math.min(a.y,b.y)-84);
+  const [mark,fill,ink]=cueStyle(e);
+  path(c,[[x-7,y+12],[x,y+22],[x+7,y+12]],fill,ink,2);
+  round(c,x-22,y-16,44,32,12,fill,ink,2);
+  text(c,mark,x,y+(mark==="…"?-4:0),"bold 25px Arial",ink);
+ }
 }
 function draw(t,dt){
  const reduced=reducedMotion.matches;
@@ -435,7 +509,7 @@ function draw(t,dt){
  atmosphere(ctx,vt,h,darkness);
  if(darkness>.005){ctx.fillStyle="rgba(31,48,88,"+darkness+")";ctx.fillRect(0,0,W,H);nightLights(ctx,vt,darkness);}
  if(s.weather==="Rain"){for(let i=0;i<75;i++){let x=(i*117+vt*.09)%W,y=(i*53+vt*.2)%H;line(ctx,[[x,y],[x-4,y+8]],"#f0f6e780",1.5);}}else if(s.weather==="Mist"){ctx.fillStyle="#e8eee42e";ctx.fillRect(0,0,W,H);}
- TownMotion.advance(positions,s.people,LOC,dt,s.speed,s.paused,reduced);
+ TownMotion.advance(positions,s.people,LOC,dt,s.speed,s.paused,reduced,cues.participants(s));
  displayPos=positions.map((p,i)=>({x:p.x,y:p.y,i}));
  if(sandboxMode&&$("devRoutes").checked){
   for(const {points:road} of TownMotion.ROADS)line(ctx,road,"#745a9c75",2);
@@ -443,11 +517,12 @@ function draw(t,dt){
  }
  if(sandboxMode){const moving=positions.filter(p=>p.moving).length;const status="Tick "+s.tick+" · "+moving+" of "+positions.length+" moving";if($("devInspector").textContent!==status)$("devInspector").textContent=status;}
  displayPos.sort((a,b)=>a.y-b.y).forEach(p=>drawResident(ctx,p.x,p.y,p.i,vt));
+ drawEncounters(ctx);
 }
 function hit(e){let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;return displayPos.slice().reverse().find(p=>Math.hypot(p.x-x,p.y-17-y)<28)?.i??-1;}
 canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0){selectResident(i);if(!isResidentMobile())showDesktopResident();}});
 function frame(t){const dt=Math.max(0,t-last);last=t;draw(t,Math.min(dt,80));requestAnimationFrame(frame);}
-document.addEventListener("visibilitychange",()=>{if(document.hidden)stopEventPulse();if(!document.hidden){if(sandboxMode)advanceSandbox(true);else if(accessKey)enqueue().then(schedulePoll);}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){stopEventPulse();cues.clear();}if(!document.hidden){if(sandboxMode)advanceSandbox(true);else if(accessKey)enqueue().then(schedulePoll);}});
 function initSandbox(){
  let storage=null;try{storage=window.localStorage;}catch{}
  const scope=globalThis.EVERMERE_SANDBOX_SCOPE===undefined?(liveDeployment?"production-sandbox":"local:development"):globalThis.EVERMERE_SANDBOX_SCOPE;
@@ -466,6 +541,7 @@ function initSandbox(){
  $("devWeather").onchange=()=>action("weather",{weather:$("devWeather").value});
  $("devMove").onclick=()=>action("move",{person:selected,loc:$("devLocation").value});
  $("devGather").onclick=()=>action("gather");
+ $("devNextEncounter").onclick=()=>action("nextEncounter");
  $("devForceEvent").onclick=()=>action("forceEvent",{event:$("devEvent").value});
  $("devReset").onclick=()=>$("reset").onclick();
  persistSandbox();if(loaded.status==="invalid")$("devStatus").textContent="Local save was unreadable. Started a fresh sandbox.";sandboxClock();
