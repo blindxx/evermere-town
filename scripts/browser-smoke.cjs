@@ -396,8 +396,9 @@ async function checkView(browser,base,width,height,scope){
    const news=page.locator('#newsPanel [data-evidence="43"]');
    await news.evaluate(el=>el.open=true);assert.match(await news.innerText(),/Otto apologized to Pip/);
    // All fifteen pair outcomes survive, with just three simultaneous cues.
+   if(width>=1150)await page.emulateMedia({reducedMotion:"no-preference"});
    await page.evaluate(key=>{
-    const town=Town.fresh();town.people.forEach(p=>p.loc="square");
+    const town=Town.fresh();town.speed=3;town.people.forEach(p=>p.loc="square");
     localStorage.setItem(key,JSON.stringify(town));scrollTo(0,0);
    },key);
    await page.reload();await ready();
@@ -409,6 +410,10 @@ async function checkView(browser,base,width,height,scope){
    await page.waitForFunction(()=>document.querySelector("#encounterStatus").textContent.includes("argued"),null,{timeout:3000});
    assert.equal((await state()).social.length,15);
    assert.equal((await page.locator("#encounterStatus").textContent()).split("argued").length,4);
+   if(width>=1150){
+    await page.waitForTimeout(4500);
+    assert.equal((await page.locator("#encounterStatus").textContent()).split("argued").length,4,"Walking residents hold the cues for reading");
+   }
    await page.screenshot({path:path.join(screenshots,width+"-bubbles.png")});
    await page.reload();await ready();await page.waitForTimeout(120);
    assert.equal(await page.locator("#encounterStatus").textContent(),"");

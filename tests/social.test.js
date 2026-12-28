@@ -2,7 +2,7 @@ const test=require("node:test"),assert=require("node:assert/strict");
 const {validImport,processTown,BASE_MS}=require("../lib/cloud-town");
 const {openLocalStore}=require("../public/sandbox");
 const {pairHistory,linkedHistory}=require("../public/guide");
-const {encounterCues,create}=require("../public/motion");
+const {encounterCues,create,advance}=require("../public/motion");
 const T=globalThis.Town;
 function run(tick=162){
  let n=14;
@@ -106,16 +106,37 @@ test("cues wait for arrival, respect route changes, pause, catch-up and one cue 
  assert.equal(show(0).length,0);
  q.observe(s,24,0);pos[3].arrived=false;
  assert(!show(1).some(e=>e.id===2));pos[3].arrived=true;
- assert(show(2).some(e=>e.id===2));assert.equal(show(3802).length,0);
+ assert(show(2).some(e=>e.id===2));assert.equal(show(8002).length,0);
  assert.equal(JSON.stringify(s),before);
  for(const args of [[24,2],[21,0],[24,0,true]]){
-  q.observe(s,...args);assert.equal(show(4000).length,0);
+  q.observe(s,...args);assert.equal(show(8100).length,0);
  }
- s.paused=true;q.observe(s,24,0);s.paused=false;assert.equal(show(4200).length,0);
- q.observe(s,24,0);s.people[3].loc="home3";assert(!show(4300).some(e=>e.id===2));
+ s.paused=true;q.observe(s,24,0);s.paused=false;assert.equal(show(8200).length,0);
+ q.observe(s,24,0);s.people[3].loc="home3";assert(!show(8300).some(e=>e.id===2));
  s.people.forEach(p=>p.loc="square");
  s.social=[{id:3,ids:[0,1],kind:"moment"},{id:4,ids:[1,2],kind:"dispute"},{id:5,ids:[3,4],kind:"repair"}].map(e=>({...e,tick:25,loc:"square"}));
  q.observe(s,24,2);
- assert.deepEqual(q.visible(s,create(s.people,T.LOC),T.LOC,5000).map(e=>e.id),[4,5]);
+ assert.deepEqual(q.visible(s,create(s.people,T.LOC),T.LOC,9000).map(e=>e.id),[4,5]);
  assert.equal(s.social.length,3);
+});
+
+test("actual walking residents return from local strolls and hold a readable cue at each speed",()=>{
+ for(const speed of [1,3,12]){
+  const {s}=run(25),q=encounterCues();
+  const e=s.social.find(e=>e.kind==="dispute"&&e.tick===25);
+  s.people[e.ids[0]].loc=e.loc;s.people[e.ids[1]].loc=e.loc;
+  const pos=create(s.people,T.LOC),before=JSON.stringify(s);
+  // Start in a decorative outing and a real trip from another building.
+  pos[e.ids[0]].x+=55;pos[e.ids[0]].waypoints=[[pos[e.ids[0]].x+10,pos[e.ids[0]].y]];
+  const traveler=pos[e.ids[1]];
+  Object.assign(traveler,{...create(s.people.map((p,i)=>i===e.ids[1]?{loc:"home5"}:p),T.LOC)[e.ids[1]]});
+  q.observe(s,24,0);
+  let start=null,shown=0;
+  for(let ms=0;ms<90000;ms+=100){
+   advance(pos,s.people,T.LOC,100,speed,false,false,q.participants(s));
+   if(q.visible(s,pos,T.LOC,ms).some(x=>x.id===e.id)){start??=ms;shown+=100;}
+  }
+  assert(start>0,"Waited for both arrivals");assert.equal(shown,8000,"Cue stays visible for its full duration");
+  assert.equal(q.participants(s),null);assert.equal(JSON.stringify(s),before);
+ }
 });

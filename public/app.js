@@ -449,11 +449,11 @@ function drawEncounters(c){
  for(const e of active){
   const [a,b]=e.ids.map(i=>positions[i]);
   const lane=lanes.get(e.loc)||0;lanes.set(e.loc,lane+1);
-  const x=(a.x+b.x)/2+(lane===1?42:lane===2?-42:0),y=Math.max(14,Math.min(a.y,b.y)-76);
+  const x=(a.x+b.x)/2+(lane===1?54:lane===2?-54:0),y=Math.max(20,Math.min(a.y,b.y)-84);
   const [mark,fill,ink]=e.kind==="moment"?["…","#fff8df","#385740"]:e.kind==="dispute"?["!","#ffe1ce","#983e2c"]:["♥","#e1f1d9","#38734b"];
-  path(c,[[x-5,y+9],[x,y+17],[x+5,y+9]],fill,ink);
-  round(c,x-16,y-12,32,24,10,fill,ink,1.5);
-  text(c,mark,x,y+(mark==="…"?-4:0),"bold 19px Arial",ink);
+  path(c,[[x-7,y+12],[x,y+22],[x+7,y+12]],fill,ink,2);
+  round(c,x-22,y-16,44,32,12,fill,ink,2);
+  text(c,mark,x,y+(mark==="…"?-4:0),"bold 25px Arial",ink);
  }
 }
 function draw(t,dt){
@@ -465,7 +465,7 @@ function draw(t,dt){
  atmosphere(ctx,vt,h,darkness);
  if(darkness>.005){ctx.fillStyle="rgba(31,48,88,"+darkness+")";ctx.fillRect(0,0,W,H);nightLights(ctx,vt,darkness);}
  if(s.weather==="Rain"){for(let i=0;i<75;i++){let x=(i*117+vt*.09)%W,y=(i*53+vt*.2)%H;line(ctx,[[x,y],[x-4,y+8]],"#f0f6e780",1.5);}}else if(s.weather==="Mist"){ctx.fillStyle="#e8eee42e";ctx.fillRect(0,0,W,H);}
- TownMotion.advance(positions,s.people,LOC,dt,s.speed,s.paused,reduced);
+ TownMotion.advance(positions,s.people,LOC,dt,s.speed,s.paused,reduced,cues.participants(s));
  displayPos=positions.map((p,i)=>({x:p.x,y:p.y,i}));
  if(sandboxMode&&$("devRoutes").checked){
   for(const {points:road} of TownMotion.ROADS)line(ctx,road,"#745a9c75",2);
