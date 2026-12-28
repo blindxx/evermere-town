@@ -131,18 +131,20 @@
  .event-copy small{font-size:11px;line-height:1.3}
  .sectionhead{gap:6px;margin-bottom:9px}
  .sectionhead h3{font-size:21px}
- body[data-mobile-view="town"] .below,body[data-mobile-view="town"] aside{display:none}
+ .town-overview,.world-slot,.lower-dashboard,.map-toolbar,.map-slot{display:contents}
+ body[data-mobile-view="town"] #residentsPanel,body[data-mobile-view="town"] #eventsPanel,body[data-mobile-view="town"] #newsPanel{display:none}
  body[data-mobile-view="residents"] #newsPanel,
+ body[data-mobile-view="events"] #newsPanel,
  body[data-mobile-view="news"] #residentsPanel,
- body[data-mobile-view="events"] aside,
+ body[data-mobile-view="events"] #residentsPanel,
  body[data-mobile-view="residents"] .below,body[data-mobile-view="news"] .below,
  body:not([data-mobile-view="town"]) .maphead,
  body:not([data-mobile-view="town"]) .mapfoot,
  body:not([data-mobile-view="town"]) .map-status .maphint,
  body:not([data-mobile-view="town"]) #sandboxPanel,
  body:not([data-mobile-view="town"]) .quick-resident{display:none}
- /* Flatten only the world layout box on secondary views. This lets the existing
-    canvas stick within main while either the Events section or aside scrolls. */
+ /* Flatten the overview and world layout boxes on secondary views, so the
+    same map can stick within main even when News is outside the overview. */
  body:not([data-mobile-view="town"]) .world{display:contents}
  body:not([data-mobile-view="town"]) .mapwrap{
   position:sticky;top:0;z-index:20;overflow:visible;
@@ -190,4 +192,175 @@
  .controls button{min-width:30px;padding:5px}
  .events{grid-template-columns:1fr}
  .mobile-nav button{font-size:10px}
+}
+
+/* Phase 3B.0A: one resident disclosure across screen sizes, two independent
+   desktop columns, compact event controls and a readable newspaper. */
+.residents .resident-chevron{display:block;flex:0 0 8px;height:8px;border-right:2px solid #647e66;border-bottom:2px solid #647e66;transform:rotate(45deg);margin:0 4px 4px 2px}
+.residents .person[aria-expanded="true"] .resident-chevron{transform:rotate(225deg);margin-bottom:0}
+.resident-slot #profile .profile{margin:4px 0 10px;padding:12px}
+.resident-slot .profile-heading .profile-portrait,.resident-slot .profile-heading h4{display:none}
+.trad-summary{cursor:pointer;list-style:none;position:relative;padding-right:15px}
+.trad-summary::-webkit-details-marker{display:none}
+.trad-summary::after{content:"";position:absolute;right:1px;top:7px;width:7px;height:7px;border-right:2px solid #647e66;border-bottom:2px solid #647e66;transform:rotate(45deg)}
+.trad-card[open] .trad-summary::after{transform:rotate(225deg);top:10px}
+.trad-summary:focus-visible{outline:3px solid #d49b43;outline-offset:3px;border-radius:4px}
+.trad-next{margin-top:5px;font-weight:600!important}
+.trad-card[open] .trad-next{display:none}
+.trad-card:last-child{margin-bottom:0}
+.desktop-disclosure,.desktop-nav{display:none}
+.panel-actions{display:flex;gap:8px;align-items:center}
+#residentsBody[hidden],#traditionsBody[hidden],#newsBody[hidden]{display:none}
+#interventionBody[hidden]{display:none}
+@media(min-width:781px){
+ /* The overview scrolls away normally. A compact dock appears only once
+    its original map slot has left the viewport; the slot stays above the
+    viewport, keeping scroll position stable without a visible blank area. */
+ /* Keep the original branding and time controls, but give the town the
+    first screen instead of spending it on two oversized heading rows. */
+ header{padding:9px 3%;gap:16px;border-bottom-width:3px}
+ .brand{gap:10px}
+ .brand .seal{width:40px;height:40px;font-size:27px;flex-shrink:0}
+ .brand .eyebrow{font-size:10px;letter-spacing:1.5px}
+ .brand h1{font-size:clamp(21px,2vw,29px)}
+ .clock{gap:10px}
+ .clock>span{font-size:26px}
+ .clock small{margin-top:2px}
+ main{display:block;margin:14px auto}
+ .world .maphead{padding:0 2px 5px;gap:8px}
+ .world .maphead h2{font-size:28px;line-height:1.12;letter-spacing:-.8px}
+ .world .maphead .eyebrow{font-size:10px;letter-spacing:1.5px}
+ .town-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,30%);gap:22px;align-items:start}
+ .world-slot{min-width:0}
+ .world{display:contents}
+ .lower-dashboard{display:block;min-width:0;margin-top:18px}
+ .lower-dashboard>section,.lower-dashboard>div{min-width:0}
+ main>#sandboxPanel{margin:16px 0 0}
+ main>footer{margin:20px 0 0;flex-wrap:wrap;gap:10px}
+ .world-slot .mapwrap{
+  position:relative;padding:3px 0 4px;margin:0;
+  background:#e7ecdf;border:0;border-radius:0;overflow:visible;
+  box-shadow:0 5px 10px #243d3114;
+ }
+ .world-slot .mapwrap canvas{
+  width:100%;max-width:var(--overview-map-width,100%);height:auto;aspect-ratio:1000/660;
+  margin:0 auto;border-radius:10px;box-shadow:0 0 0 2px #bfcca9;
+ }
+ .world-slot .mobile-map-clock,.world-slot .map-status{
+  width:100%;max-width:var(--overview-map-width,100%);margin-inline:auto;
+ }
+ .world-slot .mobile-map-clock{display:flex;justify-content:space-between;align-items:center;padding:2px 0 5px;background:transparent;color:#365840;font:600 14px/1.35 system-ui,sans-serif}
+ .world-slot .map-status{padding:7px 0 0;border:0;background:transparent;gap:3px}
+ .world-slot .map-event{padding:6px 9px}
+ .world-slot .map-status .maphint{padding:5px 8px;font-size:12px}
+ /* Place the single live banner in the clock row while the overview is
+    at the top. Once that row scrolls away, return it to the usual status
+    area without duplicating the announcement or altering the map canvas. */
+ body:not(.desktop-map-docked) .world-slot .mapwrap{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;column-gap:8px;
+  padding-inline:max(0px,calc((100% - var(--overview-map-width,100%))/2));
+ }
+ body:not(.desktop-map-docked) .world-slot .mobile-map-clock,
+ body:not(.desktop-map-docked) .world-slot .map-status{display:contents}
+ body:not(.desktop-map-docked) .world-slot .mobile-map-clock>strong,
+ body:not(.desktop-map-docked) .world-slot .mobile-map-clock>span{
+  grid-row:1;padding:2px 0 5px;white-space:nowrap;
+ }
+ body:not(.desktop-map-docked) .world-slot .mobile-map-clock>strong{grid-column:1}
+ body:not(.desktop-map-docked) .world-slot .mobile-map-clock>span{grid-column:3;text-align:right}
+ body:not(.desktop-map-docked) .world-slot .mapwrap canvas{grid-area:2/1/3/-1}
+ body:not(.desktop-map-docked) .world-slot #mapEvent{
+  grid-area:1/2/2/3;justify-self:center;
+  width:min(100%,max(260px,78%));max-width:620px;
+  margin:0 0 3px;padding:3px 12px;font-size:14px;line-height:1.25;text-align:center;
+ }
+ body.desktop-event-below:not(.desktop-map-docked) .world-slot #mapEvent{
+  grid-area:3/1/4/-1;justify-self:stretch;width:100%;max-width:none;margin:7px 0 0;
+  padding:6px 9px;font-size:13px;line-height:1.35;text-align:left;
+ }
+ body:not(.desktop-map-docked) .world-slot #mapHint{grid-area:4/1/5/-1;margin-top:7px}
+ body.desktop-event-below:not(.desktop-map-docked) .world-slot #mapEvent:not([hidden])+#mapHint{margin-top:3px}
+
+ .map-toolbar .mapfoot{padding:8px 2px;gap:8px}
+ /* The left column defines the row height. Residents can grow to its
+    bottom or the available viewport height, whichever comes first. */
+ .town-overview>aside{min-width:0;min-height:0;position:relative;align-self:stretch}
+ #residentsPanel{position:absolute;inset:0 0 auto;max-height:min(100%,var(--resident-room,82vh));display:flex;flex-direction:column}
+ #residentsPanel>.sectionhead{flex:none}
+ #residentsBody{
+  min-height:0;flex:0 1 auto;
+  overflow-y:auto;overflow-x:hidden;
+  scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#a5b9a0 #e8eddf;
+  padding-right:5px;
+ }
+ #residentsBody.resident-overflow,#newsStories.news-overflow{overscroll-behavior-y:contain}
+ #newsStories{
+  max-height:max(180px,calc(76vh - 170px));max-height:max(180px,calc(76dvh - 170px));
+  overflow-y:auto;overflow-x:hidden;padding-right:8px;
+  scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#bbad8d #f4ead3;
+ }
+ #newsStories:focus-visible{outline:2px solid #d49b43;outline-offset:2px;border-radius:4px}
+ #residentsBody:focus-visible{outline:2px solid #d49b43;outline-offset:2px;border-radius:5px}
+ body.desktop-map-docked .world-slot .mapwrap{
+  position:fixed;inset:0 0 auto;z-index:20;display:grid;
+  grid-template-columns:minmax(115px,155px) minmax(0,min(360px,32dvh)) minmax(0,330px);
+  grid-template-rows:auto auto;align-content:center;align-items:center;justify-content:center;
+  gap:4px 14px;padding:10px 3%;box-shadow:0 4px 12px #243d3126;
+  border-bottom:1px solid #c4d0bd;
+ }
+ body.desktop-map-docked .world-slot .mapwrap canvas{grid-area:1/2/3/3;width:100%;max-width:none;margin:0}
+ body.desktop-map-docked .world-slot .mobile-map-clock{grid-area:1/3;width:100%;max-width:none;padding:0}
+ body.desktop-map-docked .world-slot .map-status{grid-area:2/3;width:100%;max-width:none;padding:0}
+ body.desktop-map-docked .desktop-nav{display:grid;grid-area:1/1/3/2;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-self:center}
+ .desktop-nav button{min-height:30px;border:1px solid #c6d1be;border-radius:6px;background:#f9f8ef;padding:5px 4px;font:600 11px/1.2 system-ui,sans-serif}
+ .desktop-nav button[hidden]{display:none}
+ .desktop-nav button:hover{background:#dce8d2}
+ html{scroll-padding-top:var(--desktop-dock-height,0px)}
+ .profile .memory-list{max-height:none;overflow:visible}
+ .profile summary,.trad-summary,.dev-disclosure>summary{border-radius:4px}
+ .profile summary:focus-visible,.trad-summary:focus-visible,.dev-disclosure>summary:focus-visible{outline:2px solid #d49b43;outline-offset:3px}
+ .profile summary:focus:not(:focus-visible),.trad-summary:focus:not(:focus-visible),.dev-disclosure>summary:focus:not(:focus-visible){outline:none}
+ .person b{font-size:17px;line-height:1.25}
+ .person small{font:12px/1.45 system-ui,sans-serif;color:#5e7164}
+ .profile{font:14px/1.55 system-ui,sans-serif}
+ .profile .tag,.profile .memory-list,.profile .rel,.profile .memory-day,.profile .status-chip,.profile .chapter-top,.profile .chapter-progress,.profile .chapter-awards{font-family:system-ui,sans-serif}
+ .profile .rel{font-size:13px}
+ .profile .rel-card .status-track{height:6px}
+ .profile .rel-card{padding:5px 0 6px}
+ .profile .memory-day{font-size:10px;letter-spacing:.7px}
+ .profile .memory-list li{font-size:13px;line-height:1.55}
+ .profile summary{font-size:14px;font-weight:650}
+ .sectionhead h3{font-size:21px;line-height:1.2}
+ .trad-card,.event,.event-copy small,.muted,.note,.mapfoot,.mapmeta{font-family:system-ui,sans-serif}
+ #sandboxPanel .dev-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #sandboxPanel .dev-actions{flex-wrap:wrap}
+
+ .world .maphead{flex-wrap:wrap}
+ .world-slot .below{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:12px;align-items:start}
+ .world-slot .events{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
+ .world-slot .event{padding:10px 8px;font-size:13px}
+ .world-slot .event-copy small{font-size:12px}
+
+ .mobile-intervention-note{display:none}
+ .desktop-disclosure{display:inline-flex;background:#edf1e5;border:1px solid #c6d1be;border-radius:6px;padding:5px 9px;font:600 12px Arial,sans-serif}
+ .desktop-disclosure:hover{background:#dce8d2}
+ .newspaper{padding:16px 17px}
+ .newspaper #newsHeading br{display:none}
+ .newspaper h2{font-size:clamp(24px,2vw,32px);line-height:1.04}
+ .headline p,.article p{max-width:75ch}
+ #articles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;align-items:start}
+ #articles>.event{grid-column:1/-1;justify-self:start}
+}
+@media(min-width:1350px){
+ .world-slot .below{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+}
+@media(min-width:781px) and (max-width:1000px){
+ .town-overview{grid-template-columns:minmax(0,1fr) minmax(300px,42%);gap:14px}
+ .maphead{flex-wrap:wrap}
+
+}
+
+@media(max-width:780px){
+ .map-toolbar>.mapfoot{background:#e7ecdf}
 }

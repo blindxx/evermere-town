@@ -127,7 +127,9 @@ function updateEventNotice(activeEvent){
  lastEventNotice={key,storyId:story?.id??lastEventNotice?.storyId};
 }
 const mobileViews={town:"townTitle",residents:"residentsHeading",events:"eventsHeading",news:"newsHeading"};
-let mobileView="town",openResident=null,renderedResident=null;
+let mobileView="town",openResident=null,renderedResident=null,interventionsOpen=true;
+const traditionOpen=[new Map(),new Map()];
+let renderedTraditionLayout=null,renderedTraditionMarkup=null;
 const residentMobileMedia=window.matchMedia?.("(max-width: 780px)");
 function isResidentMobile(){return !!residentMobileMedia?.matches;}
 function revealResident(i){
@@ -135,31 +137,42 @@ function revealResident(i){
  if(wrap)button.style.scrollMarginTop=(Math.ceil(wrap.getBoundingClientRect().height)+8)+"px";
  button.scrollIntoView?.({block:"start"});
 }
+function revealDesktopResident(i){
+ const body=$("residentsBody"),button=$("residentButton"+i);
+ if(!body.clientHeight||body.scrollHeight<=body.clientHeight)return;
+ const visible=body.getBoundingClientRect(),row=button.getBoundingClientRect();
+ // Do not scroll the document to reveal an inline profile. Leave space
+ // for the start of its details when a card near the bottom is opened.
+ if(row.top<visible.top||row.bottom>visible.bottom||
+    (openResident===i&&visible.bottom-row.bottom<130)){
+  body.scrollTop+=row.top-visible.top;
+ }
+}
 function selectResident(i,toggle=false){
  if(!Number.isInteger(i)||!PEOPLE[i])return;
  selected=i;
- openResident=toggle&&isResidentMobile()&&openResident===i?null:i;
+ openResident=toggle&&openResident===i?null:i;
  refresh();
  if(isResidentMobile()&&mobileView==="residents"&&openResident===i)revealResident(i);
+ else if(!isResidentMobile())revealDesktopResident(i);
 }
 function initResidentCards(){
  $("people").innerHTML=PEOPLE.map((p,i)=>'<button type="button" class="person" id="residentButton'+i+'" data-person="'+i+'"><span class="portrait" style="background:'+p.color+'">'+p.icon+'</span><span><b>'+escape(p.name)+' &middot; '+escape(p.role)+'</b><small id="residentActivity'+i+'"></small></span><span class="mood" id="residentMood'+i+'"></span><span class="resident-chevron" aria-hidden="true"></span></button><div class="resident-slot" id="residentSlot'+i+'"></div>').join("");
  PEOPLE.forEach((p,i)=>{$("residentButton"+i).onclick=()=>selectResident(i,true);});
- residentMobileMedia?.addEventListener?.("change",()=>refresh());
+ residentMobileMedia?.addEventListener?.("change",()=>{refresh();refreshDashboardPanels();});
 }
 function refreshResidentCards(){
- const mobile=isResidentMobile(),expanded=mobile&&openResident===selected,profile=$("profile");
+ const expanded=openResident===selected,profile=$("profile");
  PEOPLE.forEach((p,i)=>{
   const button=$("residentButton"+i),a=s.people[i];
   button.classList.toggle("selected",i===selected);
   $("residentActivity"+i).textContent=a.activity;
   $("residentMood"+i).innerHTML=TownGuide.chip(mood(a));
-  if(mobile){button.setAttribute("aria-controls","profile");button.setAttribute("aria-expanded",String(expanded&&i===selected));button.removeAttribute?.("aria-pressed");}
-  else{button.removeAttribute?.("aria-expanded");button.removeAttribute?.("aria-controls");button.setAttribute("aria-pressed",String(i===selected));}
+  button.setAttribute("aria-controls","residentSlot"+i);button.setAttribute("aria-expanded",String(expanded&&i===selected));
  });
- const target=expanded?$("residentSlot"+selected):$("residentsPanel");
+ const target=expanded?$("residentSlot"+selected):$("residentsBody");
  if(profile.parentElement!==target)target.append(profile);
- profile.hidden=mobile&&!expanded;
+ profile.hidden=!expanded;
 }
 function setMobileView(view){
  if(!Object.hasOwn(mobileViews,view))return false;
@@ -174,8 +187,117 @@ function setMobileView(view){
  if(view!=="town")$(mobileViews[view]).focus?.({preventScroll:true});
  return true;
 }
+const desktopPanels={residentsBody:true,traditionsBody:true,newsBody:true};
+function refreshDashboardPanels(){
+ document.querySelectorAll("[data-panel-toggle]").forEach(button=>{
+  const id=button.dataset.panelToggle,open=isResidentMobile()||desktopPanels[id];
+  $(id).hidden=!open;button.textContent=open?"Hide":"Show";button.setAttribute("aria-expanded",String(open));
+ });
+}
+function showDesktopResident(){
+ desktopPanels.residentsBody=true;refreshDashboardPanels();
+ window.scrollTo(0,0);
+ revealDesktopResident(selected);
+ $("residentButton"+selected).focus?.({preventScroll:true});
+}
+function jumpDesktopSection(view){
+ if(view==="town"){window.scrollTo(0,0);$("townTitle").focus?.({preventScroll:true});return;}
+ if(view==="residents"){showDesktopResident();return;}
+ const sections={events:["eventsPanel","eventsHeading"],news:["newsPanel","newsHeading"],sandbox:["sandboxPanel",null]};
+ if(!Object.hasOwn(sections,view)||view==="sandbox"&&!sandboxMode)return;
+ const [id,heading]=sections[view],panel=$(id);
+ if(view==="events"){interventionsOpen=true;desktopPanels.traditionsBody=true;refreshInterventions();refreshDashboardPanels();}
+ if(view==="news"){desktopPanels.newsBody=true;refreshDashboardPanels();}
+ if(view==="sandbox")panel.querySelector(".dev-disclosure").open=true;
+ panel.scrollIntoView({block:"start",behavior:"instant"});
+ (heading?$(heading):panel.querySelector("summary"))?.focus?.({preventScroll:true});
+}
+function initDesktopScroll(){
+ if(typeof window.ResizeObserver!=="function")return;
+ const canvas=$("map"),wrap=canvas.closest(".mapwrap"),slot=$("mapSlot"),root=document.documentElement,residents=$("residentsBody"),stories=$("newsStories"),aside=$("residentsPanel").parentElement;
+ let docked=false,pending=false,resizePending=false;
+ function undock(){
+  if(!docked)return;
+  docked=false;document.body.classList.remove("desktop-map-docked");
+  slot.style.height="";root.style.removeProperty("--desktop-dock-height");
+ }
+ function update(){
+  pending=false;
+  if(resizePending){resizePending=false;undock();}
+  const desktop=!isResidentMobile()&&!document.body.classList.contains("locked");
+  // The slot's document position is stable regardless of the banner's
+  // placement. Move the notice below only after the clock row leaves view.
+  document.body.classList.toggle("desktop-event-below",desktop&&slot.getBoundingClientRect().top<=-32);
+  // Use the full remaining viewport at the top of the dashboard, rather
+  // than an arbitrarily short fixed panel or a panel extending offscreen.
+  if(desktop){
+   const room=Math.max(180,Math.floor(window.innerHeight-aside.getBoundingClientRect().top-window.scrollY-12))+"px";
+   if(root.style.getPropertyValue("--resident-room")!==room)root.style.setProperty("--resident-room",room);
+   // Preserve the map's native aspect ratio; use the full column unless
+   // its bottom would be below the initial desktop viewport. Use document
+   // coordinates so scrolling never changes the size of the undocked map.
+   if(!docked){
+    const available=Math.max(160,window.innerHeight-canvas.getBoundingClientRect().top-window.scrollY-12);
+    const width=Math.floor(available*1000/660)+"px";
+    if(root.style.getPropertyValue("--overview-map-width")!==width)root.style.setProperty("--overview-map-width",width);
+   }
+  }else{
+   root.style.removeProperty("--resident-room");
+   root.style.removeProperty("--overview-map-width");
+  }
+  residents.classList.toggle("resident-overflow",desktop&&residents.scrollHeight>residents.clientHeight+1);
+  stories.classList.toggle("news-overflow",desktop&&stories.scrollHeight>stories.clientHeight+1);
+  if(!desktop){undock();return;}
+  // The boundary belongs to the original, in-flow map, never the dock.
+  // Its entire height must have scrolled past before the compact layout begins.
+  const box=slot.getBoundingClientRect();
+  if(box.bottom>0){undock();return;}
+  if(!docked){
+   slot.style.height=box.height+"px";
+   docked=true;document.body.classList.add("desktop-map-docked");
+  }
+  root.style.setProperty("--desktop-dock-height",Math.ceil(wrap.getBoundingClientRect().height)+8+"px");
+ }
+ function schedule(){if(!pending){pending=true;requestAnimationFrame(update);}}
+ window.addEventListener("scroll",schedule,{passive:true});
+ window.addEventListener("resize",()=>{resizePending=true;schedule();},{passive:true});
+ const observer=new window.ResizeObserver(schedule);observer.observe(wrap);observer.observe(residents);observer.observe($("people"));observer.observe(stories);observer.observe($("headline"));observer.observe($("articles"));observer.observe(aside);observer.observe(document.querySelector("body>header"));observer.observe(document.querySelector(".maphead"));
+ new window.MutationObserver(schedule).observe(document.body,{attributes:true,attributeFilter:["class"]});
+ schedule();
+}
+function refreshInterventions(){
+ const expanded=isResidentMobile()||interventionsOpen;
+ $("interventionBody").hidden=!expanded;
+ $("interventionToggle").setAttribute("aria-expanded",String(expanded));
+ $("interventionToggle").textContent=expanded?"Hide":"Show";
+}
+function refreshTraditions(d,h){
+ const container=$("traditions"),layout=isResidentMobile()?1:0;
+ if(renderedTraditionLayout!==null){
+  const remembered=traditionOpen[renderedTraditionLayout];
+  container.querySelectorAll("details[data-trad-key]").forEach(el=>remembered.set(el.dataset.tradKey,el.open));
+ }
+ const markup=s.traditions.length?s.traditions.map(t=>{
+  const key=JSON.stringify([t.loc,t.first,t.name]);
+  return TownGuide.traditionCard(t,Town,time,d,h,traditionOpen[layout].get(key)??Boolean(layout),key);
+ }).join(""):'<div class="trad-empty"><span aria-hidden="true">&#10047;</span><strong>A tradition is waiting to begin</strong><p>When friends share a memorable moment, a recurring gathering may take root.</p></div>';
+ // Preserve focused summaries when an ordinary refresh does not change their content.
+ const signature=markup.replace(/(<details[^>]+) open>/g,"$1>");
+ if(renderedTraditionLayout!==layout||renderedTraditionMarkup!==signature){
+  container.innerHTML=markup;renderedTraditionMarkup=signature;
+ }
+ renderedTraditionLayout=layout;
+ // Remove stale UI-only keys after a reset/import, not town history.
+ const active=new Set(Array.from(container.querySelectorAll("details[data-trad-key]"),el=>el.dataset.tradKey));
+ traditionOpen.forEach(map=>{for(const key of map.keys())if(!active.has(key))map.delete(key);});
+}
 function initMobileNavigation(){
  initResidentCards();
+ document.querySelectorAll("[data-desktop-jump]").forEach(button=>button.onclick=()=>jumpDesktopSection(button.dataset.desktopJump));
+ document.querySelectorAll("[data-panel-toggle]").forEach(button=>button.onclick=()=>{const id=button.dataset.panelToggle;desktopPanels[id]=!desktopPanels[id];refreshDashboardPanels();});
+ refreshDashboardPanels();
+ initDesktopScroll();
+ $("interventionToggle").onclick=()=>{interventionsOpen=!interventionsOpen;refreshInterventions();};
  document.querySelectorAll("[data-mobile-tab]").forEach(button=>button.onclick=()=>setMobileView(button.dataset.mobileTab));
  $("quickResident").innerHTML=PEOPLE.map((p,i)=>'<option value="'+i+'">'+escape(p.name+' - '+p.role)+'</option>').join("");
  $("quickResident").onchange=()=>{const i=Number($("quickResident").value);if(Number.isInteger(i)&&PEOPLE[i])selectResident(i);};
@@ -202,7 +324,7 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
  const activeEvent=EVENTS.find(e=>e.id===s.event?.id);
  updateEventNotice(activeEvent);
  $("eventStatus").textContent=sandboxMode?"Sandbox: introduce another event anytime. It replaces the current one.":s.lastEvent===d?"Today’s intervention has been used. Come back tomorrow.":"You may introduce one event per town day.";
- $("traditions").innerHTML=s.traditions.length?s.traditions.map(t=>TownGuide.traditionCard(t,Town,time,d,h)).join(""):'<div class="trad-empty"><span aria-hidden="true">&#10047;</span><strong>A tradition is waiting to begin</strong><p>When friends share a memorable moment, a recurring gathering may take root.</p></div>';
+ refreshInterventions();refreshTraditions(d,h);
  if(sandboxMode){$("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
  newspaper();$("mapHint").textContent="Following "+PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
 }
@@ -211,8 +333,8 @@ function newspaper(){
  if(!days.includes(current))current=days[0];const index=days.indexOf(current),stories=s.news.filter(n=>n.day===current),expanded=expandedEdition===current&&stories.length>8;
  $("edition").textContent="VOL. I · DAY "+(current||1);$("pageCount").textContent=!days.length?"No editions":(index===0?"Latest":"Day "+current)+" · "+(index+1)+"/"+days.length;
  $("older").disabled=index<0||index>=days.length-1;$("newer").disabled=index<=0;
- $("older").onclick=()=>{if(index>=0&&index<days.length-1){edition=days[index+1];newspaper();}};
- $("newer").onclick=()=>{if(index>0){edition=index===1?null:days[index-1];newspaper();}};
+ $("older").onclick=()=>{if(index>=0&&index<days.length-1){edition=days[index+1];newspaper();$("newsStories").scrollTop=0;}};
+ $("newer").onclick=()=>{if(index>0){edition=index===1?null:days[index-1];newspaper();$("newsStories").scrollTop=0;}};
  const article=(n,heading)=>'<div class="'+(heading?"headline":"article")+'"><div class="kicker">'+escape(n.kind).toUpperCase()+' · '+time(n.hour)+'</div><'+(heading?"h3":"h4")+'>'+escape(n.title)+'</'+(heading?"h3":"h4")+'><p>'+escape(n.body)+'</p></div>';
  $("headline").innerHTML=stories[0]?article(stories[0],true):"No news yet.";
  $("articles").innerHTML=stories.slice(1,expanded?undefined:8).map(n=>article(n,false)).join("");
@@ -323,7 +445,7 @@ function draw(t,dt){
  displayPos.sort((a,b)=>a.y-b.y).forEach(p=>drawResident(ctx,p.x,p.y,p.i,vt));
 }
 function hit(e){let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;return displayPos.slice().reverse().find(p=>Math.hypot(p.x-x,p.y-17-y)<28)?.i??-1;}
-canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0)selectResident(i);});
+canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0){selectResident(i);if(!isResidentMobile())showDesktopResident();}});
 function frame(t){const dt=Math.max(0,t-last);last=t;draw(t,Math.min(dt,80));requestAnimationFrame(frame);}
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stopEventPulse();if(!document.hidden){if(sandboxMode)advanceSandbox(true);else if(accessKey)enqueue().then(schedulePoll);}});
 function initSandbox(){
@@ -334,6 +456,7 @@ function initSandbox(){
  s=loaded.town||Town.fresh();
  TownSandbox.advanceClock(s,Date.now());positions=TownMotion.create(s.people,LOC);hideGate();
  window.addEventListener?.("storage",event=>{if(event.key===sandboxStore.key||event.key===null)advanceSandbox(true);});
+ $("desktopDevTab").hidden=false;
  $("sandboxPanel").hidden=false;$("sandboxLink").hidden=true;$("sandboxExit").hidden=!liveDeployment;
  $("townTitle").textContent="Evermere Sandbox";$("clockCaption").textContent="Sandbox clock · no cloud connection";$("reset").textContent="Reset sandbox";$("import").hidden=true;$("signOut").hidden=true;
  $("devLocation").innerHTML=Object.entries(LOC).map(([id,l])=>'<option value="'+id+'">'+escape(l.name)+'</option>').join("");

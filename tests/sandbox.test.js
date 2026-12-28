@@ -66,7 +66,10 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
  assert.equal(vm.runInContext('selected',box),0);
  elem('residentButton2').onclick();assert.equal(profileNode.parentElement,elem('residentSlot2'));
  elem('residentButton4').onclick();assert.equal(profileNode.parentElement,elem('residentSlot4'));assert.equal(elem('residentButton2').attrs['aria-expanded'],'false');assert.equal(elem('residentButton4').attrs['aria-expanded'],'true');
- media.matches=false;media.listener();assert.equal(profileNode.hidden,false);assert.equal(profileNode.parentElement,elem('residentsPanel'));assert.equal(elem('residentButton4').attrs['aria-expanded'],undefined);
+ media.matches=false;media.listener();assert.equal(profileNode.hidden,false);assert.equal(profileNode.parentElement,elem('residentSlot4'));assert.equal(elem('residentButton4').attrs['aria-expanded'],'true');
+ elem('residentButton4').onclick();assert.equal(profileNode.hidden,true);assert.equal(elem('interventionBody').hidden,false);
+ elem('interventionToggle').onclick();assert.equal(elem('interventionBody').hidden,true);
+ elem('residentButton4').onclick();assert.equal(profileNode.parentElement,elem('residentSlot4'));
  media.matches=true;media.listener();assert.equal(profileNode.parentElement,elem('residentSlot4'));assert.equal(elem('residentButton4').attrs['aria-expanded'],'true');
  assert.equal(vm.runInContext('JSON.stringify(s)',box),beforeViews);
  mobileTabs[0].onclick();
@@ -140,7 +143,7 @@ test('mobile navigation uses existing unique sections and remains mobile-only',(
  for(const [tab,id] of [["town","worldPanel"],["residents","residentsPanel"],["events","eventsPanel"],["news","newsPanel"]])assert.ok(html.includes('data-mobile-tab="'+tab+'" aria-controls="'+id+'"'));
  assert.match(html,/id="mobileGuide" data-guide-topic="welcome"/);
  assert.match(css,/\.mobile-only,\.mobile-brand,\.mobile-nav\{display:none\}/);
- assert.match(css,/body\[data-mobile-view="town"\] \.below,body\[data-mobile-view="town"\] aside\{display:none\}/);
+ assert.match(css,/body\[data-mobile-view="town"\] #residentsPanel,body\[data-mobile-view="town"\] #eventsPanel,body\[data-mobile-view="town"\] #newsPanel\{display:none\}/);
  assert.match(css,/\.locked \.mobile-nav\{display:none\}/);
 });
 
