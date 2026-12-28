@@ -1,0 +1,121 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const {validImport,processTown,BASE_MS}=require("../lib/cloud-town");
+const {openLocalStore}=require("../public/sandbox");
+const {pairHistory,linkedHistory}=require("../public/guide");
+const {encounterCues,create}=require("../public/motion");
+const T=globalThis.Town;
+function run(tick=162){
+ let n=14;
+ const random=Math.random;
+ try{
+  Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+  const s=T.fresh();
+  while(s.tick<tick)T.tick(s);
+  return {s,n};
+ }finally{Math.random=random;}
+}
+function readLocal(s){
+ return openLocalStore({getItem:()=>JSON.stringify(s)},"preview:test").sync();
+}
+test("quiet moments, friendship and rivalry share a cause with memories and any headlines",()=>{
+ const {s}=run(),quiet=s.social[4],friend=s.social[31],rival=s.social[7];
+ assert.equal(quiet.kind,"moment");
+ assert(!s.news.some(x=>x.socialId===quiet.id));
+ for(const e of [quiet,friend,rival]){
+  for(const i of e.ids)assert.equal(s.people[i].mem.filter(x=>x.socialId===e.id).length,1);
+ }
+ for(const [e,label] of [[friend,/became friends/],[rival,/became rivals/]]){
+  const stories=s.news.filter(x=>x.socialId===e.id);
+  assert.equal(stories.length,1);assert.match(stories[0].title,label);
+  assert.doesNotMatch(stories[0].body,/avoid/);
+ }
+});
+test("same free choice with and without recorded history, no invented past on v1",()=>{
+ const {s,n}=run(139),legacy=structuredClone(s);
+ delete legacy.social;delete legacy.socialSeq;
+ for(const m of [...legacy.news,...legacy.people.flatMap(p=>p.mem)])delete m.socialId;
+ assert(validImport(legacy));assert.equal(readLocal(legacy).status,"saved");
+ assert.match(pairHistory(legacy,T,String,3,5),/No recent record/);
+ const random=Math.random;
+ try{
+  for(const town of [s,legacy]){
+   let seed=n;Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+   T.tick(town);
+  }
+ }finally{Math.random=random;}
+ assert.equal(legacy.people[5].loc,"library");assert.equal(s.people[5].loc,"garden");
+ const choice=s.social.find(e=>e.kind==="space"&&e.tick===140);
+ assert.deepEqual(choice.ids,[5,3]);assert.deepEqual(choice.bonds,[[3,5,-60,-60]]);
+ assert.equal(choice.from,"library");assert.equal(choice.source,24);
+ assert.equal(legacy.rel["3-5"],s.rel["3-5"]);
+});
+test("dispute, taking space, intervening drift and a repair are traceable from both profiles",()=>{
+ const {s}=run(),repair=s.social.at(-1);
+ assert.equal(repair.kind,"repair");assert.equal(repair.source,24);
+ assert.deepEqual(repair.bonds,[[3,5,-50,-37]]);
+ const profile=pairHistory(s,T,String,3,5);
+ assert.equal(profile,pairHistory(s,T,String,5,3));
+ for(const id of [24,30,34,35,39,43])assert.equal(profile.split('data-encounter="'+id+'"').length,2);
+ for(const item of [s.news[0],s.people[3].mem[0],s.people[5].mem[0]]){
+  assert.equal(item.socialId,repair.id);
+  assert.match(linkedHistory(s,T,String,item),/Rivals \(-50\) → Rivals \(-37\)/);
+ }
+});
+test("gatherings have a single record for all participants, drift is separate, mood stays bounded",()=>{
+ const {s}=run(1456);
+ assert.equal(s.social.length,128);assert(s.socialSeq>128);
+ const group=s.social.find(e=>e.kind==="gathering"&&e.ids.length>=3);
+ assert(group);assert.equal(group.bonds.length,group.ids.length*(group.ids.length-1)/2);
+ assert.equal(s.news.filter(x=>x.socialId===group.id&&x.kind==="Town traditions").length,1);
+ assert(s.social.some(e=>e.kind==="drift"&&e.tick%48===0));
+ assert(s.social.some(e=>["apology","repair"].includes(e.kind)&&e.moods.some(([a,b])=>a>93&&b===100)));
+ assert(validImport(s));assert.deepEqual(readLocal(s).town,s);
+ const old=s.news.find(x=>x.socialId&&x.socialId<s.social[0].id);
+ assert(old.body);assert.equal(linkedHistory(s,T,String,old),"");
+});
+test("malformed history cannot be restored through either save path",()=>{
+ const {s}=run();
+ for(const mutate of [
+  t=>t.social.reverse(),t=>t.social[0].tick=999,t=>t.social[0].id=0,t=>t.socialSeq++,
+  t=>t.social[0].loc="home0",t=>t.social[0].topic="a".repeat(97),t=>t.social[0].bonds[0][3]=101,
+  t=>t.social[0].moods[0][1]=101,t=>t.social[0].ids=[2,2],t=>t.social[0].energy[0]=-1,
+  t=>t.social.at(-1).source=1,t=>t.social[33].bonds[0][3]=-57,t=>t.news[0].socialId=999,
+  t=>t.social[0].bonds=[null],t=>t.social[0].ids[0]=7,t=>t.social[0].bonds[0][0]=5,
+  t=>t.social[0].conflict=2,t=>t.social[0].unexpected=true,t=>t.social=null
+ ]){
+  const bad=structuredClone(s);mutate(bad);
+  assert(!validImport(bad),String(mutate));assert.equal(readLocal(bad).status,"invalid");
+ }
+});
+test("export, concurrent identical steps and catch-up preserve ordering without extra writes",async()=>{
+ const {s}=run();let raw=null,writes=0;
+ const db={async get(){return raw;},async compareAndSet(key,old,next){if(old!==raw)return false;raw=next;writes++;return true;}};
+ const now=s.lastReal;
+ const restored=await processTown(db,{type:"import",confirm:true,town:JSON.parse(JSON.stringify(s)),id:"restore"},now);
+ assert.deepEqual(restored.body.town.social,s.social);
+ await Promise.all([1,2].map(()=>processTown(db,{type:"step",id:"same-step"},now)));
+ const later=now+1440*BASE_MS;
+ const caught=(await processTown(db,null,later)).body.town;
+ assert.equal(caught.tick,s.tick+1441);assert(validImport(caught));
+ assert.equal(caught.social.length,128);assert(caught.socialSeq>s.socialSeq);
+ await processTown(db,null,later);assert.equal(writes,3);
+});
+test("cues wait for arrival, respect route changes, pause, catch-up and one cue per resident",()=>{
+ const {s}=run(25),q=encounterCues(),pos=create(s.people,T.LOC);
+ const before=JSON.stringify(s),show=now=>q.visible(s,pos,T.LOC,now);
+ assert.equal(show(0).length,0);
+ q.observe(s,24,0);pos[3].arrived=false;
+ assert(!show(1).some(e=>e.id===2));pos[3].arrived=true;
+ assert(show(2).some(e=>e.id===2));assert.equal(show(3802).length,0);
+ assert.equal(JSON.stringify(s),before);
+ for(const args of [[24,2],[21,0],[24,0,true]]){
+  q.observe(s,...args);assert.equal(show(4000).length,0);
+ }
+ s.paused=true;q.observe(s,24,0);s.paused=false;assert.equal(show(4200).length,0);
+ q.observe(s,24,0);s.people[3].loc="home3";assert(!show(4300).some(e=>e.id===2));
+ s.people.forEach(p=>p.loc="square");
+ s.social=[{id:3,ids:[0,1],kind:"moment"},{id:4,ids:[1,2],kind:"dispute"},{id:5,ids:[3,4],kind:"repair"}].map(e=>({...e,tick:25,loc:"square"}));
+ q.observe(s,24,2);
+ assert.deepEqual(q.visible(s,create(s.people,T.LOC),T.LOC,5000).map(e=>e.id),[4,5]);
+ assert.equal(s.social.length,3);
+});

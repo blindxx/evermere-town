@@ -92,7 +92,41 @@ function advance(positions,residents,locations,dt,speed,paused,reduced=false){
   if(p.dwell<=0){p.waypoints=localOuting(a.loc,i,p.cycle++,locations);p.moving=true;}
  });
 }
-const api={ROADS,route,create,advance};
+// Only a newly accepted, single live tick can enqueue cues. Refreshing the
+// UI, selecting a different resident and drawing frames never enqueue them.
+function encounterCues(){
+ let pending=[];
+ function clear(){pending=[];}
+ function observe(town,previousTick,previousId,skip=false){
+  if(skip||town.paused||town.tick!==previousTick+1){clear();return;}
+  const priority={dispute:3,repair:2,apology:2,moment:1};
+  const used=new Set();
+  pending=(town.social||[]).filter(e=>e.id>previousId&&e.tick===town.tick&&priority[e.kind])
+   .sort((a,b)=>priority[b.kind]-priority[a.kind]).filter(e=>{
+    if(e.ids.some(id=>used.has(id)))return false;
+    e.ids.forEach(id=>used.add(id));return true;
+   }).map(e=>({e,started:null}));
+ }
+ function visible(town,positions,locations,now){
+  const result=[];
+  if(!pending.length||town.paused)return result;
+  pending=pending.filter(cue=>{
+   const {e}=cue;
+   if(e.tick!==town.tick||e.ids.some(i=>town.people[i].loc!==e.loc))return false;
+   const site=locations[e.loc];
+   if(!e.ids.every(i=>{
+    const p=positions[i];
+    return p.arrived&&p.loc===e.loc&&Math.hypot(p.x-site.x,p.y-site.y)<=40;
+   }))return cue.started===null;
+   cue.started??=now;
+   if(now-cue.started>=3800)return false;
+   result.push(e);return true;
+  });
+  return result;
+ }
+ return {observe,visible,clear};
+}
+const api={encounterCues,ROADS,route,create,advance};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 root.TownMotion=api;
 })(globalThis);

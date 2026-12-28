@@ -270,17 +270,33 @@
  body:not(.desktop-map-docked) .world-slot .mobile-map-clock>strong{grid-column:1}
  body:not(.desktop-map-docked) .world-slot .mobile-map-clock>span{grid-column:3;text-align:right}
  body:not(.desktop-map-docked) .world-slot .mapwrap canvas{grid-area:2/1/3/-1}
+ /* Reserve the same clock row even when the live notice is below.
+    The hidden measuring text handles wrapping on smaller screens. */
+ body:not(.desktop-map-docked) .mapwrap[data-notice]::before{
+  content:attr(data-notice);visibility:hidden;pointer-events:none;
+  box-sizing:border-box;border:1px solid transparent;font:600 14px/1.25 Arial,sans-serif;
+ }
+ body:not(.desktop-map-docked) .mapwrap[data-notice]::before,
  body:not(.desktop-map-docked) .world-slot #mapEvent{
   grid-area:1/2/2/3;justify-self:center;
   width:min(100%,max(260px,78%));max-width:620px;
   margin:0 0 3px;padding:3px 12px;font-size:14px;line-height:1.25;text-align:center;
  }
  body.desktop-event-below:not(.desktop-map-docked) .world-slot #mapEvent{
-  grid-area:3/1/4/-1;justify-self:stretch;width:100%;max-width:none;margin:7px 0 0;
+  grid-area:auto;justify-self:stretch;width:100%;max-width:none;margin:0;
   padding:6px 9px;font-size:13px;line-height:1.35;text-align:left;
  }
  body:not(.desktop-map-docked) .world-slot #mapHint{grid-area:4/1/5/-1;margin-top:7px}
- body.desktop-event-below:not(.desktop-map-docked) .world-slot #mapEvent:not([hidden])+#mapHint{margin-top:3px}
+ body.desktop-event-below:not(.desktop-map-docked) .world-slot .map-status{
+  display:grid;grid-area:3/1/4/-1;align-items:stretch;
+ }
+ body.desktop-event-below:not(.desktop-map-docked) .world-slot #mapHint{grid-area:auto;margin:0}
+ @media(min-width:1001px){
+  body.desktop-event-below:not(.desktop-map-docked) .world-slot .map-status:has(#mapEvent:not([hidden])){
+   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);gap:7px;
+  }
+  body.desktop-event-below:not(.desktop-map-docked) .world-slot #mapEvent{padding:4px 8px}
+ }
 
  .map-toolbar .mapfoot{padding:8px 2px;gap:8px}
  /* The left column defines the row height. Residents can grow to its
@@ -363,4 +379,40 @@
 
 @media(max-width:780px){
  .map-toolbar>.mapfoot{background:#e7ecdf}
+}
+
+/* Recorded encounters */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.no-encounter,.encounter small{display:block;color:#586c5e;font-size:12px}
+.evidence,.profile .evidence{margin:5px 0 2px;font:13px/1.45 system-ui,sans-serif}
+.evidence summary,.profile .evidence summary{cursor:pointer;font-size:12px;font-weight:600;color:#426149}
+.evidence summary:focus-visible{outline:2px solid #b28132;outline-offset:2px}
+.encounter{padding:6px 0 6px 10px;margin-top:6px;border-left:2px solid #9bb089;overflow-wrap:anywhere}
+.change-line{display:block;font-weight:600;margin-top:3px}
+.newspaper .encounter{border-color:#bfa57a}
+.newspaper .evidence summary,.newspaper .encounter small{color:#715632}
+
+/* The map and residents share row one. Use the space beneath both for
+   two equally tall panels with three rows of cards when there are six. */
+@media(min-width:1150px){
+ .town-overview{row-gap:0}
+ .world-slot{display:contents}
+ .world{display:block;grid-area:1/1}
+ .town-overview>aside{grid-area:1/2}
+ .world-slot .below{grid-column:1/-1;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:stretch}
+ .world-slot .events,#traditions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ #traditions{align-items:start}
+ .trad-card{margin:0;padding:10px;min-width:0;overflow-wrap:anywhere}
+ .trad-top{gap:4px}
+ .trad-top strong{font-size:16px}
+ .trad-stage{padding:3px 5px}
+ .trad-card small{font-size:12px}
+ .trad-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .trad-empty{grid-column:1/-1}
+ .world-slot .below:has([hidden]){align-items:start}
+}
+@media(min-width:781px) and (max-width:1149px){
+ #traditions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:9px;align-items:start}
+ .trad-card{margin:0}
+ .trad-empty{grid-column:1/-1}
 }

@@ -126,7 +126,7 @@ async function checkView(browser,base,width,height,scope){
    assert(!(await page.locator(".desktop-nav").isVisible()));
    const mapBox=await page.locator(".mapwrap").boundingBox(),resBox=await page.locator("#residentsPanel").boundingBox(),eventsBox=await page.locator("#eventsPanel").boundingBox(),newsBox=await page.locator("#newsPanel").boundingBox();
    assert(resBox.x>mapBox.x+mapBox.width-1);assert(eventsBox.y>=mapBox.y+mapBox.height);
-   assert(Math.abs(eventsBox.x-mapBox.x)<2);assert(Math.abs(eventsBox.width-mapBox.width)<2);
+   assert(Math.abs(eventsBox.x-mapBox.x)<2);assert(Math.abs(eventsBox.width-(width>=1150?newsBox.width:mapBox.width))<2);
    assert(newsBox.y>=Math.max(eventsBox.y+eventsBox.height,resBox.y+resBox.height)-1);
    assert(Math.abs(newsBox.x-mapBox.x)<2);
    assert(newsBox.x+newsBox.width>=resBox.x+resBox.width-2,"Lower dashboard uses the right column too");
@@ -143,14 +143,14 @@ async function checkView(browser,base,width,height,scope){
    const initialProfile=await page.locator("#profile").boundingBox();
    const initialBody=await residentBody.boundingBox();
    assert(initialProfile.y<initialBody.y+initialBody.height-180,"Profile has ample reading room before scrolling");
-   await page.locator("#profile details").nth(1).evaluate(el=>el.open=true);
+   await page.locator("#profile .profile>details").nth(1).evaluate(el=>el.open=true);
    await page.waitForFunction(()=>document.querySelector("#residentsBody").classList.contains("resident-overflow"));
    assert(await residentBody.evaluate(el=>el.scrollHeight>el.clientHeight),"Long memories overflow only the resident body");
    const expandedPanel=await page.locator("#residentsPanel").boundingBox();
-   const worldBottom=await page.locator("#worldSlot").evaluate(el=>el.getBoundingClientRect().bottom);
+   const worldBottom=await page.locator(width>=1150?"#worldPanel":"#worldSlot").evaluate(el=>el.getBoundingClientRect().bottom);
    assert(expandedPanel.y+expandedPanel.height<=worldBottom+2,"Resident panel cannot extend past the overview");
    assert(expandedPanel.y+expandedPanel.height<=height+2,"Resident scrolling starts before its bottom leaves the screen");
-   assert(expandedPanel.height>=height-expandedPanel.y-25,"Resident panel uses nearly all remaining screen height");
+   assert(expandedPanel.height>=Math.min(height,worldBottom)-expandedPanel.y-25,"Resident panel uses nearly all remaining screen height");
    const pageY=await page.evaluate(()=>scrollY);
    const mapY=(await page.locator("#map").boundingBox()).y;
    const newsTop=await page.locator("#newsPanel").evaluate(el=>el.getBoundingClientRect().top+scrollY);
@@ -224,7 +224,19 @@ async function checkView(browser,base,width,height,scope){
    await page.screenshot({path:path.join(screenshots,width+"-active-event-top.png")});
    await page.setViewportSize({width:1600,height:720});await verifyTopEvent();
    await page.screenshot({path:path.join(screenshots,width+"-active-event-wide-short.png")});
+   const mapGeometry=()=>page.locator("#map").evaluate(el=>{
+    const r=el.getBoundingClientRect();return [r.width,r.height,r.top+scrollY];
+   });
+   const initial=await mapGeometry();
+   await page.evaluate(()=>scrollTo(0,document.querySelector("#mapSlot").getBoundingClientRect().top+50));
+   await page.waitForFunction(()=>document.body.classList.contains("desktop-event-below"));
+   await page.waitForTimeout(120);
+   const after=await mapGeometry();
+   assert(initial.every((v,i)=>Math.abs(v-after[i])<1),"Moving the banner resized or shifted the map: "+initial+" vs "+after);
+   await page.evaluate(()=>scrollTo(0,0));await verifyTopEvent();
    await page.setViewportSize({width,height});await verifyTopEvent();
+   // A fresh edition may be too short to scroll the entire map out of view.
+   await tools.evaluate(el=>el.open=true);
    await page.evaluate(()=>{const s=document.querySelector("#mapSlot").getBoundingClientRect();scrollTo(0,Math.ceil(s.top+scrollY+50));});
    await page.waitForFunction(()=>{
     const e=document.querySelector("#mapEvent").getBoundingClientRect(),m=document.querySelector("#map").getBoundingClientRect();
@@ -346,6 +358,62 @@ async function checkView(browser,base,width,height,scope){
   page.once("dialog",d=>d.accept());await page.locator("#devReset").click();
   assert.equal((await state()).tick,16);assert.equal((await state()).paused,false);
   assert.equal(await page.evaluate(prior=>localStorage.getItem(prior),prior),"previous-preview");
+  if(width!==1024){
+   // Replay a real seeded dispute, a choice to give space, and a repair.
+   await page.evaluate(key=>{
+    const random=Math.random;let n=14;
+    try{
+     Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+     const town=Town.fresh();while(town.tick<162)Town.tick(town);town.paused=true;
+     town.traditions=["Teatime tales","Seed-swap afternoon","Fountain wishes","Whisperbank lantern walk","The shared loaf","The secret story circle"].map((name,i)=>({
+      name,loc:["inn","garden","square","river","bakery","library"][i],every:2,first:1,hour:19,founders:[0,1],gatherings:18,last:3
+     }));
+     localStorage.setItem(key,JSON.stringify(town));
+    }finally{Math.random=random;}
+   },key);
+   await page.reload();await ready();
+   assert.equal(await page.locator("#encounterStatus").textContent(),"");
+   if(width>=1150){
+    await scrollToSection("#eventsPanel");await page.waitForTimeout(200);
+    const cards=await page.locator(".trad-card").evaluateAll(nodes=>nodes.map(e=>e.getBoundingClientRect().top));
+    assert.equal(cards.length,6);assert.equal(new Set(cards).size,3);
+    const panels=await page.locator("#eventsPanel>.panel").evaluateAll(nodes=>nodes.map(e=>e.getBoundingClientRect().bottom));
+    assert(Math.abs(panels[0]-panels[1])<2);
+    await page.screenshot({path:path.join(screenshots,width+"-traditions.png")});
+    await page.evaluate(()=>scrollTo(0,0));
+   }else await page.locator('[data-mobile-tab="residents"]').click();
+   for(const id of [3,5]){
+    await page.locator("#residentButton"+id).evaluate(el=>el.click());
+    await page.locator("#profile .profile>details").first().evaluate(el=>el.open=true);
+    const history=page.locator('#profile [data-evidence="3-5"]');
+    await history.evaluate(el=>{el.open=true;el.scrollIntoView({block:"center"});});
+    const copy=await history.innerText();
+    assert.match(copy,/Otto apologized to Pip/);assert.match(copy,/Pip chose Sunpatch Garden/);
+    assert.match(copy,/Otto and Pip argued/);assert.match(copy,/Rivals .-50. → Rivals .-37./);
+    if(id===3)await page.screenshot({path:path.join(screenshots,width+"-pair.png")});
+   }
+   if(width<781)await page.locator('[data-mobile-tab="news"]').click();
+   const news=page.locator('#newsPanel [data-evidence="43"]');
+   await news.evaluate(el=>el.open=true);assert.match(await news.innerText(),/Otto apologized to Pip/);
+   // All fifteen pair outcomes survive, with just three simultaneous cues.
+   await page.evaluate(key=>{
+    const town=Town.fresh();town.people.forEach(p=>p.loc="square");
+    localStorage.setItem(key,JSON.stringify(town));scrollTo(0,0);
+   },key);
+   await page.reload();await ready();
+   await page.evaluate(()=>{
+    const random=Math.random;let rolls=0;
+    try{Math.random=()=>++rolls<=7?.9:0;document.querySelector("#step").click();}
+    finally{Math.random=random;}
+   });
+   await page.waitForFunction(()=>document.querySelector("#encounterStatus").textContent.includes("argued"),null,{timeout:3000});
+   assert.equal((await state()).social.length,15);
+   assert.equal((await page.locator("#encounterStatus").textContent()).split("argued").length,4);
+   await page.screenshot({path:path.join(screenshots,width+"-bubbles.png")});
+   await page.reload();await ready();await page.waitForTimeout(120);
+   assert.equal(await page.locator("#encounterStatus").textContent(),"");
+   assert.equal((await state()).social.length,15);
+  }
   assert.equal(await page.evaluate(()=>window.qaLiveKeyReads),0);
   assert.deepEqual(apiCalls,[]);assert.deepEqual(errors,[]);
   console.log(width+"x"+height+": sandbox, layout, profile, guide, reload, catch-up, pause and reset passed.");
