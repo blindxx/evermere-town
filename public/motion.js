@@ -108,10 +108,11 @@ function advance(positions,residents,locations,dt,speed,paused,reduced=false,mee
 // Only a newly accepted, single live tick can enqueue cues. Refreshing the
 // UI, selecting a different resident and drawing frames never enqueue them.
 function encounterCues(){
- let pending=[];
- function clear(){pending=[];}
+ let pending=[],observed=[];
+ function clear(){pending=[];observed=[];}
  function observe(town,previousTick,previousId,skip=false){
   if(skip||town.paused||town.tick!==previousTick+1){clear();return;}
+  observed=[];
   const priority={dispute:3,repair:2,apology:2,moment:1};
   const used=new Set();
   pending=(town.social||[]).filter(e=>e.id>previousId&&e.tick===town.tick&&priority[e.kind])
@@ -138,15 +139,31 @@ function encounterCues(){
     const p=positions[i];
     return p.arrived&&p.loc===e.loc&&Math.hypot(p.x-site.x,p.y-site.y)<=40;
    }))return cue.started===null;
-   cue.started??=now;
+   if(cue.started===null){cue.started=now;observed.push(e);}
    if(now-cue.started>=8000)return false;
    result.push(e);return true;
   });
   return result;
  }
- return {observe,visible,participants,clear};
+ // Only retain a marker for a cue that actually appeared on this map.
+ function recent(town){
+  return observed.filter(e=>current({e},town));
+ }
+ return {observe,visible,participants,recent,clear};
 }
-const api={encounterCues,ROADS,route,create,advance};
+// A headcount indicates shared space only. Never infer a conversation
+// from proximity, passing on the road or a resident who has not arrived.
+function neighborsAt(town,positions){
+ const groups=new Map();
+ positions.forEach((p,i)=>{
+  if(!p.arrived||p.loc!==town.people[i].loc||p.loc.startsWith("home"))return;
+  if(!groups.has(p.loc))groups.set(p.loc,[]);
+  groups.get(p.loc).push(i);
+ });
+ for(const [loc,ids] of groups)if(ids.length<2)groups.delete(loc);
+ return groups;
+}
+const api={neighborsAt,encounterCues,ROADS,route,create,advance};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 root.TownMotion=api;
 })(globalThis);

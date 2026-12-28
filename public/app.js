@@ -58,10 +58,22 @@ function sandboxAction(type,fields={}){
   syncSandbox();
   const previous=s,oldTick=s.tick,oldId=s.socialSeq??0,oldLoc=s.people.map(a=>a.loc);
   s=TownSandbox.apply(s,{type,...fields},Date.now());
-  if(type==="step"||s.tick!==oldTick)cues.observe(s,oldTick,oldId,type!=="step"||document.hidden);
+  const seeking=type==="nextEncounter";
+  const found=seeking&&s.social?.find(e=>e.tick===s.tick&&Town.isEncounter(e));
+  if(seeking){
+   // Align to the destination after the explicit jump. Show only its final
+   // tick, never the intervening history or a closed-tab catch-up.
+   positions=TownMotion.create(s.people,LOC);
+   cues.observe(s,s.tick-1,oldId,!found||document.hidden);
+  }else if(type==="step"||s.tick!==oldTick)cues.observe(s,oldTick,oldId,type!=="step"||document.hidden);
   if(type==="reset"||s.paused||type==="move"||type==="gather")cues.clear();
   if(type==="reset"||s!==previous||s.tick-oldTick>8||(s.paused&&s.people.some((a,i)=>a.loc!==oldLoc[i])))positions=TownMotion.create(s.people,LOC);
-  if(persistSandbox())$("devStatus").textContent="Applied: "+type;
+  if(persistSandbox()){
+   $("devStatus").textContent=seeking?(found?TownGuide.account(found,Town)+" · "+LOC[found.loc].name:"One town day passed without a pair encounter."):"Applied: "+type;
+   if(found){
+    if(isResidentMobile())setMobileView("town");else jumpDesktopSection("town");
+   }
+  }
   refresh();
  }catch(e){$("devStatus").textContent=e.message;}
 }
@@ -336,7 +348,7 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
  updateEventNotice(activeEvent);
  $("eventStatus").textContent=sandboxMode?"Sandbox: introduce another event anytime. It replaces the current one.":s.lastEvent===d?"Today’s intervention has been used. Come back tomorrow.":"You may introduce one event per town day.";
  refreshInterventions();refreshTraditions(d,h);
- if(sandboxMode){$("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
+ if(sandboxMode){$("devNextEncounter").disabled=s.paused;$("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
  newspaper();$("mapHint").textContent="Following "+PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
 }
 function newspaper(){
@@ -438,6 +450,31 @@ function drawResident(c,x,y,i,t){let p=PEOPLE[i],a=s.people[i],moving=positions[
  activityProp(c,x,y,i,t);
  if(i===selected||i===hover){let w=42;round(c,x-w/2,yy-59,w,17,6,"#2f4839","#f8f0d3");text(c,p.name,x,yy-50,"bold 11px Arial","#fff6df");}
 }
+// Keep headcounts separate from live bubbles and from the event banner.
+function drawGroupMarkers(c,active){
+ const recent=cues.recent(s);
+ for(const [loc,ids] of TownMotion.neighborsAt(s,positions)){
+  if(active.some(e=>e.loc===loc))continue;
+  const {x,y}=LOC[loc],top=y-103;
+  const seen=recent.find(e=>e.loc===loc&&e.ids.every(i=>ids.includes(i)));
+  if(seen){
+   const [mark,fill,ink]=cueStyle(seen);
+   round(c,x-44,top,88,24,12,fill,ink,1.5);
+   text(c,mark,x-31,top+11,"bold 17px Arial",ink);
+   text(c,time(hour(seen)),x+9,top+12,"bold 13px Arial",ink);
+  }else{
+   round(c,x-22,top,44,23,11,"#345044","#fff6db",1.4);
+   for(const dx of [-13,-6]){
+    ellipse(c,x+dx,top+9,2.6,2.6,"#fff6db");
+    ellipse(c,x+dx,top+15,3.7,2.8,"#fff6db");
+   }
+   text(c,String(ids.length),x+9,top+12,"bold 15px Arial","#fff6db");
+  }
+ }
+}
+function cueStyle(e){
+ return e.kind==="moment"?["…","#fff8df","#385740"]:e.kind==="dispute"?["!","#ffe1ce","#983e2c"]:["♥","#e1f1d9","#38734b"];
+}
 let spokenCues="";
 function drawEncounters(c){
  const active=cues.visible(s,positions,LOC,performance.now());
@@ -445,12 +482,13 @@ function drawEncounters(c){
  if(ids!==spokenCues){
   spokenCues=ids;$("encounterStatus").textContent=active.map(e=>TownGuide.account(e,Town)).join(" ");
  }
+ drawGroupMarkers(c,active);
  const lanes=new Map();
  for(const e of active){
   const [a,b]=e.ids.map(i=>positions[i]);
   const lane=lanes.get(e.loc)||0;lanes.set(e.loc,lane+1);
   const x=(a.x+b.x)/2+(lane===1?54:lane===2?-54:0),y=Math.max(20,Math.min(a.y,b.y)-84);
-  const [mark,fill,ink]=e.kind==="moment"?["…","#fff8df","#385740"]:e.kind==="dispute"?["!","#ffe1ce","#983e2c"]:["♥","#e1f1d9","#38734b"];
+  const [mark,fill,ink]=cueStyle(e);
   path(c,[[x-7,y+12],[x,y+22],[x+7,y+12]],fill,ink,2);
   round(c,x-22,y-16,44,32,12,fill,ink,2);
   text(c,mark,x,y+(mark==="…"?-4:0),"bold 25px Arial",ink);
@@ -497,6 +535,7 @@ function initSandbox(){
  $("devWeather").onchange=()=>action("weather",{weather:$("devWeather").value});
  $("devMove").onclick=()=>action("move",{person:selected,loc:$("devLocation").value});
  $("devGather").onclick=()=>action("gather");
+ $("devNextEncounter").onclick=()=>action("nextEncounter");
  $("devForceEvent").onclick=()=>action("forceEvent",{event:$("devEvent").value});
  $("devReset").onclick=()=>$("reset").onclick();
  persistSandbox();if(loaded.status==="invalid")$("devStatus").textContent="Local save was unreadable. Started a fresh sandbox.";sandboxClock();

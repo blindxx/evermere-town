@@ -236,6 +236,8 @@ function validSocial(s){
 function valid(s){return s&&s.version===1&&Number.isInteger(s.tick)&&s.tick>=0&&Number.isFinite(s.lastReal)&&Number.isInteger(s.seq)&&[1,3,12].includes(s.speed)&&Array.isArray(s.people)&&s.people.length===6&&s.people.every(p=>p&&Object.hasOwn(LOC,p.loc)&&Array.isArray(p.mem)&&Number.isFinite(p.energy)&&Number.isFinite(p.mood)&&Number.isFinite(p.progress))&&Array.isArray(s.news)&&Array.isArray(s.traditions)&&s.rel&&s.interactions&&Object.keys(s.rel).length===15&&Object.entries(s.rel).every(([k,v])=>/^[0-5]-[0-5]$/.test(k)&&k[0]<k[2]&&inRange(v,-100,100))&&
  Object.entries(s.interactions).every(([k,v])=>Object.hasOwn(s.rel,k)&&Number.isSafeInteger(v)&&v>=0&&v<=s.tick)&&
  s.traditions.every(t=>t&&publicPlace(t.loc)&&typeof t.name==="string"&&t.name.length<=96)&&validSocial(s);}
-root.Town={LOC,PEOPLE,EVENTS,fresh,tick,day,hour,mood,relation,introduce,valid,pair,HISTORY_LIMIT};
+// Pair outcomes that can be shown as a map encounter.
+const isEncounter=e=>["moment","dispute","repair","apology"].includes(e.kind);
+root.Town={isEncounter,LOC,PEOPLE,EVENTS,fresh,tick,day,hour,mood,relation,introduce,valid,pair,HISTORY_LIMIT};
 })(globalThis);
 

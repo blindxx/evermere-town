@@ -418,6 +418,49 @@ async function checkView(browser,base,width,height,scope){
    await page.reload();await ready();await page.waitForTimeout(120);
    assert.equal(await page.locator("#encounterStatus").textContent(),"");
    assert.equal((await state()).social.length,15);
+   // Seed 2 naturally puts Finn and Pip at Whisperbank. Run the regular
+   // 1x clock over a five-minute boundary without clicking Step or Gather.
+   const seed=await page.evaluate(key=>{
+    const random=Math.random;let n=2;
+    try{
+     Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+     const town=Town.fresh();while(town.tick<20)Town.tick(town);
+     localStorage.setItem(key,JSON.stringify(town));
+     return n;
+    }finally{Math.random=random;}
+   },key);
+   await page.reload();await ready();
+   await page.evaluate(()=>scrollTo(0,0));
+   assert.equal((await state()).speed,1);
+   await page.waitForTimeout(250);
+   await page.screenshot({path:path.join(screenshots,width+"-together.png")});
+   await page.evaluate(n=>{
+    const clock=Date.now;
+    Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+    Date.now=()=>clock()+300000;
+   },seed);
+   const hasCue=()=>document.querySelector("#encounterStatus").textContent.length>0;
+   await page.waitForFunction(hasCue,null,{timeout:12000});
+   assert.match(await page.locator("#encounterStatus").textContent(),/Finn and Pip/);
+   assert.equal((await state()).tick,21);
+   await page.screenshot({path:path.join(screenshots,width+"-natural.png")});
+   if(width>=1150){
+    await page.waitForFunction(()=>!document.querySelector("#encounterStatus").textContent,null,{timeout:12000});
+    await page.screenshot({path:path.join(screenshots,width+"-recent.png")});
+   }
+   await page.reload();await ready();
+   await tools.evaluate(el=>el.open=true);
+   await page.evaluate(()=>{let n=14;Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);});
+   await page.locator("#devNextEncounter").click();
+   await page.waitForFunction(hasCue,null,{timeout:5000});
+   await page.waitForFunction(()=>scrollY===0&&!document.body.classList.contains("desktop-map-docked"));
+   const jumped=await state();
+   assert(jumped.tick>21&&jumped.tick<=69);
+   assert(jumped.social.some(e=>e.tick===jumped.tick&&["moment","repair","dispute","apology"].includes(e.kind)));
+   await page.screenshot({path:path.join(screenshots,width+"-next.png")});
+   await page.reload();await ready();
+   assert.equal((await state()).tick,jumped.tick);
+   assert.equal(await page.locator("#encounterStatus").textContent(),"");
   }
   assert.equal(await page.evaluate(()=>window.qaLiveKeyReads),0);
   assert.deepEqual(apiCalls,[]);assert.deepEqual(errors,[]);

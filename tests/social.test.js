@@ -140,3 +140,38 @@ test("actual walking residents return from local strolls and hold a readable cue
   assert.equal(q.participants(s),null);assert.equal(JSON.stringify(s),before);
  }
 });
+test("headcounts exclude passers-by and only an observed meeting leaves a timed marker",()=>{
+ const {neighborsAt}=require("../public/motion");
+ const {s}=run(25),q=encounterCues(),pos=create(s.people,T.LOC);
+ const meeting=s.social.find(e=>e.tick===25&&e.kind==="dispute");
+ const [i,j]=meeting.ids;
+ assert(neighborsAt(s,pos).get(meeting.loc).includes(i));
+ pos[i].arrived=false;
+ assert(!neighborsAt(s,pos).get(meeting.loc)?.includes(i));
+ assert.deepEqual(q.recent(s),[]);
+ q.observe(s,24,0);
+ q.visible(s,pos,T.LOC,0);
+ assert(!q.recent(s).includes(meeting));
+ pos[i].arrived=true;
+ q.visible(s,pos,T.LOC,1000);
+ assert.equal(q.visible(s,pos,T.LOC,9000).length,0);
+ assert(q.recent(s).includes(meeting));
+ s.people[j].loc="home"+j;
+ assert(!q.recent(s).includes(meeting));
+ q.clear();assert.deepEqual(q.recent(s),[]);
+});
+test("sandbox jump matches ordinary simulation through the first real pair outcome",()=>{
+ const {apply}=require("../public/sandbox");
+ const random=Math.random;
+ try{
+  for(let seed=1;seed<=30;seed++){
+   let n=seed;
+   Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+   const s=T.fresh(),expected=structuredClone(s),roll=n;
+   do{T.tick(expected);}while(expected.tick<s.tick+48&&!expected.social?.some(e=>e.tick===expected.tick&&T.isEncounter(e)));
+   n=roll;apply(s,{type:"nextEncounter"},s.lastReal);
+   assert.deepEqual(s,expected);assert(validImport(s));
+   s.paused=true;assert.throws(()=>apply(s,{type:"nextEncounter"},s.lastReal),/Resume/);
+  }
+ }finally{Math.random=random;}
+});
