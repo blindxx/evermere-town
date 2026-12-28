@@ -65,12 +65,11 @@ async function checkView(browser,base,width,height,scope){
   };
   const scrollToSection=async(id)=>{
    await page.evaluate(id=>{
-    const map=document.querySelector(".mapwrap").getBoundingClientRect();
     const section=document.querySelector(id).getBoundingClientRect();
-    scrollTo(0,Math.max(0,section.top+scrollY-map.height-12));
+    scrollTo(0,Math.max(0,section.top+scrollY-innerHeight*.26));
    },id);
   };
-  const stickyReady=async()=>page.waitForFunction(()=>document.body.classList.contains("desktop-scrolled")&&Math.abs(document.querySelector(".mapwrap").getBoundingClientRect().y)<2);
+  const dockReady=async()=>page.waitForFunction(()=>document.body.classList.contains("desktop-map-docked")&&Math.abs(document.querySelector(".mapwrap").getBoundingClientRect().y)<2);
   await page.goto(base,{waitUntil:"domcontentloaded"});await ready();
   assert.equal((await state()).tick,16);assert.equal((await state()).people.length,6);assert.equal((await state()).news.length,1);
   assert(await page.locator("#map").isVisible());assert.equal(await page.locator("#map").count(),1);
@@ -102,11 +101,12 @@ async function checkView(browser,base,width,height,scope){
    assert(await page.locator("#eventsPanel").isVisible());
    assert(await page.locator("#sandboxPanel").isVisible());
    assert(await page.locator("#interventionBody").isVisible());
-   assert(!(await page.locator(".desktop-nav").isVisible()));
+   assert.equal(await page.locator(".desktop-nav").count(),0);
    const mapBox=await page.locator(".mapwrap").boundingBox(),resBox=await page.locator("#residentsPanel").boundingBox(),eventsBox=await page.locator("#eventsPanel").boundingBox(),newsBox=await page.locator("#newsPanel").boundingBox();
    assert(resBox.x>mapBox.x+mapBox.width-1);assert(eventsBox.y>=mapBox.y+mapBox.height);
-   if(width>=1200){assert(Math.abs(newsBox.y-eventsBox.y)<2);assert(newsBox.x>eventsBox.x+eventsBox.width-1);}else assert(newsBox.y>=eventsBox.y+eventsBox.height-1);
-   assert(eventsBox.y-mapBox.y-mapBox.height<30,"Lower content immediately follows the map");
+   assert(Math.abs(newsBox.y-eventsBox.y)<2);assert(newsBox.x>eventsBox.x+eventsBox.width-1);
+   assert(newsBox.x+newsBox.width>=resBox.x+resBox.width-2,"Lower dashboard uses the right column too");
+   assert(eventsBox.y-mapBox.y-mapBox.height<65,"Lower content immediately follows the map");
    await page.locator("#residentButton1").click();
    assert.match(await page.locator("#profile").innerText(),/Fisher/);
    assert.equal(await page.locator("#residentSlot1 #profile").count(),1);
@@ -128,7 +128,7 @@ async function checkView(browser,base,width,height,scope){
    await page.locator('[data-panel-toggle="residentsBody"]').click();
    assert(await page.locator("#people").isVisible());
    await scrollToSection("#eventsPanel");
-   await page.evaluate(()=>scrollBy(0,24));await stickyReady();
+   
    await page.locator("#interventionToggle").click();
    assert(!(await page.locator("#interventionBody").isVisible()));
    await page.locator("#interventionToggle").click();
@@ -139,13 +139,12 @@ async function checkView(browser,base,width,height,scope){
    }
    assert.deepEqual(await state(),beforeLayout);
   }
-  if(width>=781){await page.evaluate(()=>scrollTo(0,0));await page.waitForFunction(()=>!document.body.classList.contains("desktop-scrolled"));}
+  if(width>=781){await page.evaluate(()=>scrollTo(0,0));await page.waitForFunction(()=>!document.body.classList.contains("desktop-map-docked"));}
   const guide=width<781?page.getByRole("button",{name:"Guide",exact:true}):page.locator("#mainHelp");
   await guide.click();assert(await page.locator("#townGuide").isVisible());
   await page.locator("#guideClose").click();assert(!(await page.locator("#townGuide").isVisible()));
   const tools=page.locator(".dev-disclosure");
-  if(width>=781){await scrollToSection("#eventsPanel");await page.evaluate(()=>scrollBy(0,24));await stickyReady();await page.locator('[data-desktop-jump="sandbox"]').click();}
-  else await tools.locator("summary").click();
+  await tools.locator("summary").click();
   await page.locator('[data-dev-ticks="2"]').click();assert.equal((await state()).tick,18);
   await page.locator("#devEvent").selectOption("letter");await page.locator("#devForceEvent").click();
   assert.equal((await state()).event.id,"letter");
@@ -161,54 +160,55 @@ async function checkView(browser,base,width,height,scope){
   await page.evaluate(key=>{const s=JSON.parse(localStorage.getItem(key));s.traditions=[{name:"Teatime tales",loc:"inn",every:2,first:1,hour:12,founders:[0,1],gatherings:2,last:1}];for(let i=0;i<8;i++)s.news.unshift({...s.news[0],id:++s.seq,title:"Fixture story "+i,body:"A long day in the garden. ".repeat(15)});localStorage.setItem(key,JSON.stringify(s));},key);
   await page.reload();await ready();
   if(width<781)await page.locator('[data-mobile-tab="events"]').click();
-  else {await scrollToSection("#eventsPanel");await page.evaluate(()=>scrollBy(0,24));await stickyReady();}
+  else {await scrollToSection("#eventsPanel");}
   const tradition=page.locator(".trad-card");
   assert.equal(await tradition.evaluate(el=>el.open),width<781);
   assert.match(await tradition.innerText(),/Teatime tales/);
   if(width>=781){
    assert(await tradition.locator(".trad-next").isVisible());
    await tradition.locator("summary").click();assert(await tradition.locator(".trad-stats").isVisible());
-   await page.locator('[data-desktop-jump="residents"]').click();
-   await page.waitForFunction(()=>!document.body.classList.contains("desktop-scrolled"));
+   await page.evaluate(()=>scrollTo(0,0));
+   await page.waitForFunction(()=>!document.body.classList.contains("desktop-map-docked"));
    await page.locator("#residentButton0").click();
-   await scrollToSection("#eventsPanel");
-   await page.evaluate(()=>scrollBy(0,24));await stickyReady();
    assert(await tradition.locator(".trad-stats").isVisible());
    await tradition.locator("summary").click();assert(!(await tradition.locator(".trad-stats").isVisible()));
-   await page.screenshot({path:path.join(screenshots,width+"-dashboard.png")});
+   await page.evaluate(()=>scrollTo(0,0));
    const pin=page.locator(".mapwrap"),initialMapSize=await page.locator("#map").boundingBox();
-   const checkPin=async(expectedWidth)=>{
-    await stickyReady();
-    assert(await page.evaluate(()=>scrollY)>80,"Document actually scrolls");
-    assert.equal(await pin.evaluate(el=>getComputedStyle(el).position),"sticky");
-    assert(Math.abs((await pin.boundingBox()).y)<2,"Map stays pinned at the top");
-    const mapRect=await page.locator("#map").boundingBox();
-    assert(mapRect.y>=0&&mapRect.y+mapRect.height<=await page.evaluate(()=>innerHeight),"Map stays completely visible");
-    if(expectedWidth)assert(Math.abs(mapRect.width-expectedWidth)<2,"Map never shrinks while scrolling");
+   const initialSlot=await page.locator("#mapSlot").boundingBox();
+   const beforeTabs=await state();
+   // Scroll partway down: original map still occupies normal document flow.
+   await page.evaluate(y=>scrollTo(0,y),Math.floor(initialSlot.y+initialSlot.height/2));
+   await page.waitForTimeout(100);
+   assert(!(await page.evaluate(()=>document.body.classList.contains("desktop-map-docked"))),"No premature dock");
+   assert(Math.abs((await page.locator("#map").boundingBox()).width-initialMapSize.width)<2);
+   // Scroll just past the original map, then check that the dock does not create a gap or shift content.
+   const boundary=initialSlot.y+initialSlot.height;
+   const absoluteNews=await page.locator("#newsPanel").evaluate(el=>el.getBoundingClientRect().top+scrollY);
+   await page.evaluate(y=>scrollTo(0,y),Math.ceil(boundary)+5);
+   await dockReady();
+   const checkPin=async()=>{
+    await dockReady();
+    assert.equal(await pin.evaluate(el=>getComputedStyle(el).position),"fixed");
+    const mapRect=await page.locator("#map").boundingBox(),dock=await pin.boundingBox(),viewport=await page.evaluate(()=>innerHeight);
+    assert(mapRect.y>=0&&mapRect.y+mapRect.height<=viewport);
+    assert(mapRect.width<initialMapSize.width*.8,"Dock map is meaningfully smaller");
+    assert(dock.height<viewport*.32,"Dock leaves most of the screen for reading");
+    assert((await page.locator("#mapSlot").boundingBox()).y+(await page.locator("#mapSlot").boundingBox()).height<=1,"Original slot is out of sight");
     assert(await page.locator(".mobile-map-clock").isVisible());
-    assert(await page.locator(".desktop-nav").isVisible());
     assert.equal(await page.locator("#map").count(),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    assert.equal(await pin.evaluate(el=>el.scrollTop),0);
-    assert.equal(await page.locator("#worldSlot").evaluate(el=>el.style.minHeight),"","No reserved placeholder");
    };
-   const beforeTabs=await state();
-   await page.locator('[data-desktop-jump="news"]').click();
-   assert(await page.locator("#newsPanel").isVisible());
-   assert(await page.locator("#residentsPanel").isVisible());
-   assert(await page.locator("#eventsPanel").isVisible());
-   assert.equal(await page.locator("#residentButton0").getAttribute("aria-expanded"),"true");
-   // When events and news begin on the same row, the map is not yet sticky
-   // until the 12px margin passes into view.
-   await page.evaluate(()=>scrollBy(0,24));
-   await checkPin(initialMapSize.width);
+   await checkPin();
+   assert(Math.abs(await page.locator("#newsPanel").evaluate(el=>el.getBoundingClientRect().top+scrollY)-absoluteNews)<2,"Dock must not shift lower content");
+   await scrollToSection("#newsPanel");
+   await page.screenshot({path:path.join(screenshots,width+"-dashboard.png")});
    await page.locator("#map").hover();
    const initialScroll=await page.evaluate(()=>scrollY);
    await page.mouse.wheel(0,380);
    await page.waitForFunction(y=>scrollY>y+100,initialScroll);
-   await checkPin(initialMapSize.width);
+   await checkPin();
    await page.screenshot({path:path.join(screenshots,width+"-pinned-news.png")});
-   await page.locator('[data-desktop-jump="sandbox"]').click();
+   await tools.locator("summary").click();
    assert(await page.locator("#devReset").isVisible());
    await page.setViewportSize({width,height:600});
    await scrollToSection("#sandboxPanel");
@@ -216,13 +216,13 @@ async function checkView(browser,base,width,height,scope){
    await page.screenshot({path:path.join(screenshots,width+"-pinned-tools.png")});
    await page.setViewportSize({width,height});
    assert.deepEqual(await state(),beforeTabs);
-   await page.locator('[data-desktop-jump="town"]').click();
-   await page.waitForFunction(()=>!document.body.classList.contains("desktop-scrolled"));
-   assert(!(await page.locator(".desktop-nav").isVisible()));
-   assert.equal(await pin.evaluate(el=>getComputedStyle(el).position),"sticky");
+   await page.evaluate(()=>scrollTo(0,0));
+   await page.waitForFunction(()=>!document.body.classList.contains("desktop-map-docked"));
+   assert.equal(await pin.evaluate(el=>getComputedStyle(el).position),"relative");
    assert(Math.abs((await page.locator("#map").boundingBox()).width-initialMapSize.width)<2);
+   assert.equal(await page.locator("#mapSlot").evaluate(el=>el.style.height),"");
    await scrollToSection("#sandboxPanel");
-   await stickyReady();
+
   }else{
    assert(await tradition.locator(".trad-stats").isVisible());
    await page.locator('[data-mobile-tab="town"]').click();

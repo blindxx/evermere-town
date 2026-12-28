@@ -131,7 +131,7 @@
  .event-copy small{font-size:11px;line-height:1.3}
  .sectionhead{gap:6px;margin-bottom:9px}
  .sectionhead h3{font-size:21px}
- .town-overview,.world-slot,.lower-dashboard,.map-toolbar{display:contents}
+ .town-overview,.world-slot,.lower-dashboard,.map-toolbar,.map-slot{display:contents}
  body[data-mobile-view="town"] #residentsPanel,body[data-mobile-view="town"] #eventsPanel,body[data-mobile-view="town"] #newsPanel{display:none}
  body[data-mobile-view="residents"] #newsPanel,
  body[data-mobile-view="events"] #newsPanel,
@@ -208,23 +208,24 @@
 .trad-next{margin-top:5px;font-weight:600!important}
 .trad-card[open] .trad-next{display:none}
 .trad-card:last-child{margin-bottom:0}
-.desktop-disclosure,.desktop-nav{display:none}
+.desktop-disclosure{display:none}
 .panel-actions{display:flex;gap:8px;align-items:center}
 #residentsBody[hidden],#traditionsBody[hidden],#newsBody[hidden]{display:none}
 #interventionBody[hidden]{display:none}
 @media(min-width:781px){
- /* Mobile's natural sticky-map behavior, scaled for the two-column desktop.
-    The map stays in flow inside the left column instead of shrinking or reserving a slot. */
+ /* The overview scrolls away normally. A compact dock appears only once
+    its original map slot has left the viewport; the slot stays above the
+    viewport, keeping scroll position stable without a visible blank area. */
  main{display:block}
- .town-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,37%);gap:22px;align-items:stretch}
- .world-slot{min-width:0;--map-pin-height:480px}
+ .town-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,37%);gap:22px;align-items:start}
+ .world-slot{min-width:0}
  .world{display:contents}
- .lower-dashboard{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:14px;align-items:start;margin-top:14px}
+ .lower-dashboard{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:18px;align-items:start;margin-top:14px}
  .lower-dashboard>section,.lower-dashboard>div{min-width:0}
- .world-slot>#sandboxPanel{margin:16px 0 0}
+ main>#sandboxPanel{margin:16px 0 0}
  main>footer{margin:20px 0 0;flex-wrap:wrap;gap:10px}
  .world-slot .mapwrap{
-  position:sticky;top:0;z-index:20;padding:8px 0 4px;margin:0;
+  position:relative;padding:8px 0 4px;margin:0;
   background:#e7ecdf;border:0;border-radius:0;overflow:visible;
   box-shadow:0 5px 10px #243d3114;
  }
@@ -239,24 +240,19 @@
  .world-slot .map-status{padding:7px 0 0;border:0;background:transparent;gap:3px}
  .world-slot .map-event{padding:6px 9px}
  .world-slot .map-status .maphint{padding:5px 8px;font-size:12px}
- .map-toolbar{display:grid;align-items:center;min-height:40px}
- .map-toolbar>.mapfoot,.map-toolbar>.desktop-nav{grid-area:1/1;min-width:0}
- .map-toolbar .mapfoot{padding:6px 2px;gap:8px}
- .desktop-nav{display:flex;visibility:hidden;flex-wrap:wrap;gap:5px;padding:4px 0 0;font:600 13px system-ui,sans-serif}
- body.desktop-scrolled .desktop-nav{visibility:visible}
- body.desktop-scrolled .map-toolbar>.mapfoot{visibility:hidden}
- .locked .desktop-nav{visibility:hidden}
- .desktop-nav button{flex:1 1 0;background:#f9f8ef;border:1px solid #c6d1be;border-radius:7px;padding:8px 4px;white-space:nowrap;font-size:clamp(10px,1vw,13px)}
- .desktop-nav button[hidden]{display:none}
- .desktop-nav button:hover{background:#dce8d2;border-color:#8fae83}
- .desktop-nav button:focus-visible{outline:3px solid #d49b43;outline-offset:2px}
- .world-slot #eventsPanel,.world-slot #newsPanel,.world-slot #sandboxPanel,
- .world-slot .lower-dashboard button,.world-slot .lower-dashboard summary,
- .world-slot #sandboxPanel button,.world-slot #sandboxPanel select,.world-slot #sandboxPanel summary{
-  scroll-margin-top:calc(var(--map-pin-height) + 12px)
+ .map-toolbar .mapfoot{padding:8px 2px;gap:8px}
+ .town-overview>aside{min-width:0}
+ body.desktop-map-docked .world-slot .mapwrap{
+  position:fixed;inset:0 0 auto;z-index:20;display:grid;
+  grid-template-columns:minmax(0,min(360px,32dvh)) minmax(0,460px);
+  grid-template-rows:auto auto;align-content:center;align-items:center;justify-content:center;
+  gap:4px 18px;padding:10px 3%;box-shadow:0 4px 12px #243d3126;
+  border-bottom:1px solid #c4d0bd;
  }
- .town-overview>aside{min-width:0;align-self:start}
- body.desktop-residents-short .town-overview>aside{position:sticky;top:12px}
+ body.desktop-map-docked .world-slot .mapwrap canvas{grid-area:1/1/3/2;width:100%;margin:0}
+ body.desktop-map-docked .world-slot .mobile-map-clock{grid-area:1/2;width:100%;padding:0}
+ body.desktop-map-docked .world-slot .map-status{grid-area:2/2;width:100%;padding:0}
+ html{scroll-padding-top:var(--desktop-dock-height,0px)}
  .profile .memory-list{max-height:none;overflow:visible}
  .profile summary,.trad-summary,.dev-disclosure>summary{border-radius:4px}
  .profile summary:focus-visible,.trad-summary:focus-visible,.dev-disclosure>summary:focus-visible{outline:2px solid #d49b43;outline-offset:3px}
@@ -272,7 +268,7 @@
  .profile .memory-list li{font-size:13px;line-height:1.55}
  .profile summary{font-size:14px;font-weight:650}
  .sectionhead h3{font-size:21px;line-height:1.2}
- .trad-card,.event,.event-copy small,.muted,.note,.desktop-nav,.mapfoot,.mapmeta{font-family:system-ui,sans-serif}
+ .trad-card,.event,.event-copy small,.muted,.note,.mapfoot,.mapmeta{font-family:system-ui,sans-serif}
  #sandboxPanel .dev-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  #sandboxPanel .dev-actions{flex-wrap:wrap}
 
@@ -293,6 +289,7 @@
  #articles>.event{grid-column:1/-1;justify-self:start}
 }
 @media(min-width:781px) and (max-width:1000px){
+ .lower-dashboard{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px}
  .town-overview{grid-template-columns:minmax(0,1fr) minmax(300px,42%);gap:14px}
  .maphead{flex-wrap:wrap}
  .world-slot .mapwrap canvas,.world-slot .mobile-map-clock,.world-slot .map-status{

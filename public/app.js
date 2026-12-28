@@ -143,7 +143,6 @@ function selectResident(i,toggle=false){
  openResident=toggle&&openResident===i?null:i;
  refresh();
  if(isResidentMobile()&&mobileView==="residents"&&openResident===i)revealResident(i);
- if(!isResidentMobile()&&openResident===i&&typeof window.ResizeObserver==="function"&&document.body.classList.contains("desktop-residents-short")&&$("residentsPanel").getBoundingClientRect().height>window.innerHeight-24)window.scrollTo(0,0);
 }
 function initResidentCards(){
  $("people").innerHTML=PEOPLE.map((p,i)=>'<button type="button" class="person" id="residentButton'+i+'" data-person="'+i+'"><span class="portrait" style="background:'+p.color+'">'+p.icon+'</span><span><b>'+escape(p.name)+' &middot; '+escape(p.role)+'</b><small id="residentActivity'+i+'"></small></span><span class="mood" id="residentMood'+i+'"></span><span class="resident-chevron" aria-hidden="true"></span></button><div class="resident-slot" id="residentSlot'+i+'"></div>').join("");
@@ -183,37 +182,40 @@ function refreshDashboardPanels(){
   $(id).hidden=!open;button.textContent=open?"Hide":"Show";button.setAttribute("aria-expanded",String(open));
  });
 }
-function jumpDesktopSection(view){
- if(view==="town"){window.scrollTo?.(0,0);return;}
- const sections={residents:["residentsPanel","residentsHeading","residentsBody"],events:["eventsPanel","eventsHeading","traditionsBody"],news:["newsPanel","newsHeading","newsBody"],sandbox:["sandboxPanel",null,null]};
- if(!Object.hasOwn(sections,view)||view==="sandbox"&&!sandboxMode)return;
- const [id,heading,body]=sections[view],panel=$(id);
- if(body){desktopPanels[body]=true;refreshDashboardPanels();}
- if(view==="sandbox")panel.querySelector(".dev-disclosure").open=true;
- if(view==="events"){interventionsOpen=true;refreshInterventions();}
- // The real map stays sticky at its normal size, like the phone view.
- const offset=view==="residents"?12:Math.ceil($("map").closest(".mapwrap").getBoundingClientRect().height)+12;
- window.scrollTo?.(0,view==="residents"?0:Math.max(0,panel.getBoundingClientRect().top+window.scrollY-offset));
- const target=heading?$(heading):panel.querySelector("summary");
- target?.focus?.({preventScroll:true});
+function showDesktopResident(){
+ desktopPanels.residentsBody=true;refreshDashboardPanels();
+ window.scrollTo(0,0);
+ $("residentButton"+selected).focus?.({preventScroll:true});
 }
 function initDesktopScroll(){
  if(typeof window.ResizeObserver!=="function")return;
- const mapWrap=$("map").closest(".mapwrap"),slot=$("worldSlot"),residents=$("residentsPanel");
- let pending=false;
+ const wrap=$("map").closest(".mapwrap"),slot=$("mapSlot"),root=document.documentElement;
+ let docked=false,pending=false,resizePending=false;
+ function undock(){
+  if(!docked)return;
+  docked=false;document.body.classList.remove("desktop-map-docked");
+  slot.style.height="";root.style.removeProperty("--desktop-dock-height");
+ }
  function update(){
   pending=false;
+  if(resizePending){resizePending=false;undock();}
   const desktop=!isResidentMobile()&&!document.body.classList.contains("locked");
-  document.body.classList.toggle("desktop-scrolled",desktop&&window.scrollY>80);
-  // Keep the short neighbor list alongside the map. A long expanded profile
-  // must scroll in document flow so all its memories and controls are reachable.
-  document.body.classList.toggle("desktop-residents-short",desktop&&residents.getBoundingClientRect().height<=window.innerHeight-24);
-  if(desktop)slot.style.setProperty("--map-pin-height",Math.ceil(mapWrap.getBoundingClientRect().height)+"px");
+  if(!desktop){undock();return;}
+  // The boundary belongs to the original, in-flow map, never the dock.
+  // Its entire height must have scrolled past before the compact layout begins.
+  const box=slot.getBoundingClientRect();
+  if(box.bottom>0){undock();return;}
+  if(!docked){
+   slot.style.height=box.height+"px";
+   docked=true;document.body.classList.add("desktop-map-docked");
+  }
+  root.style.setProperty("--desktop-dock-height",Math.ceil(wrap.getBoundingClientRect().height)+8+"px");
  }
  function schedule(){if(!pending){pending=true;requestAnimationFrame(update);}}
- const observer=new window.ResizeObserver(schedule);observer.observe(mapWrap);observer.observe(residents);
  window.addEventListener("scroll",schedule,{passive:true});
- window.addEventListener("resize",schedule,{passive:true});
+ window.addEventListener("resize",()=>{resizePending=true;schedule();},{passive:true});
+ const observer=new window.ResizeObserver(schedule);observer.observe(wrap);
+ new window.MutationObserver(schedule).observe(document.body,{attributes:true,attributeFilter:["class"]});
  schedule();
 }
 function refreshInterventions(){
@@ -244,7 +246,6 @@ function refreshTraditions(d,h){
 }
 function initMobileNavigation(){
  initResidentCards();
- document.querySelectorAll("[data-desktop-jump]").forEach(button=>button.onclick=()=>jumpDesktopSection(button.dataset.desktopJump));
  document.querySelectorAll("[data-panel-toggle]").forEach(button=>button.onclick=()=>{const id=button.dataset.panelToggle;desktopPanels[id]=!desktopPanels[id];refreshDashboardPanels();});
  refreshDashboardPanels();
  initDesktopScroll();
@@ -396,7 +397,7 @@ function draw(t,dt){
  displayPos.sort((a,b)=>a.y-b.y).forEach(p=>drawResident(ctx,p.x,p.y,p.i,vt));
 }
 function hit(e){let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;return displayPos.slice().reverse().find(p=>Math.hypot(p.x-x,p.y-17-y)<28)?.i??-1;}
-canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0){selectResident(i);if(!isResidentMobile())jumpDesktopSection("residents");}});
+canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0){selectResident(i);if(!isResidentMobile())showDesktopResident();}});
 function frame(t){const dt=Math.max(0,t-last);last=t;draw(t,Math.min(dt,80));requestAnimationFrame(frame);}
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stopEventPulse();if(!document.hidden){if(sandboxMode)advanceSandbox(true);else if(accessKey)enqueue().then(schedulePoll);}});
 function initSandbox(){
@@ -407,7 +408,6 @@ function initSandbox(){
  s=loaded.town||Town.fresh();
  TownSandbox.advanceClock(s,Date.now());positions=TownMotion.create(s.people,LOC);hideGate();
  window.addEventListener?.("storage",event=>{if(event.key===sandboxStore.key||event.key===null)advanceSandbox(true);});
- $("desktopDevTab").hidden=false;
  $("sandboxPanel").hidden=false;$("sandboxLink").hidden=true;$("sandboxExit").hidden=!liveDeployment;
  $("townTitle").textContent="Evermere Sandbox";$("clockCaption").textContent="Sandbox clock · no cloud connection";$("reset").textContent="Reset sandbox";$("import").hidden=true;$("signOut").hidden=true;
  $("devLocation").innerHTML=Object.entries(LOC).map(([id,l])=>'<option value="'+id+'">'+escape(l.name)+'</option>').join("");
