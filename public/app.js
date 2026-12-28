@@ -137,12 +137,24 @@ function revealResident(i){
  if(wrap)button.style.scrollMarginTop=(Math.ceil(wrap.getBoundingClientRect().height)+8)+"px";
  button.scrollIntoView?.({block:"start"});
 }
+function revealDesktopResident(i){
+ const body=$("residentsBody"),button=$("residentButton"+i);
+ if(!body.clientHeight||body.scrollHeight<=body.clientHeight)return;
+ const visible=body.getBoundingClientRect(),row=button.getBoundingClientRect();
+ // Do not scroll the document to reveal an inline profile. Leave space
+ // for the start of its details when a card near the bottom is opened.
+ if(row.top<visible.top||row.bottom>visible.bottom||
+    (openResident===i&&visible.bottom-row.bottom<130)){
+  body.scrollTop+=row.top-visible.top;
+ }
+}
 function selectResident(i,toggle=false){
  if(!Number.isInteger(i)||!PEOPLE[i])return;
  selected=i;
  openResident=toggle&&openResident===i?null:i;
  refresh();
  if(isResidentMobile()&&mobileView==="residents"&&openResident===i)revealResident(i);
+ else if(!isResidentMobile())revealDesktopResident(i);
 }
 function initResidentCards(){
  $("people").innerHTML=PEOPLE.map((p,i)=>'<button type="button" class="person" id="residentButton'+i+'" data-person="'+i+'"><span class="portrait" style="background:'+p.color+'">'+p.icon+'</span><span><b>'+escape(p.name)+' &middot; '+escape(p.role)+'</b><small id="residentActivity'+i+'"></small></span><span class="mood" id="residentMood'+i+'"></span><span class="resident-chevron" aria-hidden="true"></span></button><div class="resident-slot" id="residentSlot'+i+'"></div>').join("");
@@ -185,6 +197,7 @@ function refreshDashboardPanels(){
 function showDesktopResident(){
  desktopPanels.residentsBody=true;refreshDashboardPanels();
  window.scrollTo(0,0);
+ revealDesktopResident(selected);
  $("residentButton"+selected).focus?.({preventScroll:true});
 }
 function jumpDesktopSection(view){

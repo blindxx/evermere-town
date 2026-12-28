@@ -242,6 +242,16 @@
  .world-slot .map-status .maphint{padding:5px 8px;font-size:12px}
  .map-toolbar .mapfoot{padding:8px 2px;gap:8px}
  .town-overview>aside{min-width:0}
+ /* Only the desktop resident body scrolls independently. The panel header
+    and the rest of the dashboard remain in normal document flow. */
+ #residentsBody{
+  max-height:min(64vh,680px);max-height:min(64dvh,680px);
+  overflow-y:auto;overflow-x:hidden;
+  scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#a5b9a0 #e8eddf;
+  padding-right:5px;
+ }
+ #residentsBody:has(.person[aria-expanded="true"]){overscroll-behavior-y:contain}
+ #residentsBody:focus-visible{outline:2px solid #d49b43;outline-offset:2px;border-radius:5px}
  body.desktop-map-docked .world-slot .mapwrap{
   position:fixed;inset:0 0 auto;z-index:20;display:grid;
   grid-template-columns:minmax(115px,155px) minmax(0,min(360px,32dvh)) minmax(0,330px);
