@@ -52,6 +52,12 @@ function persistSandbox(){
  sandboxSaveStatus(result.status);
  return !result.changed;
 }
+function refreshEncounterControl(){
+ const catchingUp=TownSandbox.pendingTicks(s,Date.now())>0;
+ $("devNextEncounter").disabled=s.paused||catchingUp;
+ $("encounterHelp").textContent=catchingUp?"Town catching up… Jump will be available when caught up.":"Advances and saves up to one town day. Resume the clock first if paused.";
+ if(!catchingUp&&$("devStatus").textContent==="Town catching up. Try again when caught up.")$("devStatus").textContent="Catch-up complete. Ready for testing.";
+}
 function sandboxAction(type,fields={}){
  if(!sandboxMode)return;
  try{
@@ -75,7 +81,7 @@ function sandboxAction(type,fields={}){
    }
   }
   refresh();
- }catch(e){$("devStatus").textContent=e.message;}
+ }catch(e){$("devStatus").textContent=e.message;if(type==="nextEncounter")refreshEncounterControl();}
 }
 function advanceSandbox(forceSync=false){
  if(!sandboxMode)return;
@@ -348,7 +354,7 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
  updateEventNotice(activeEvent);
  $("eventStatus").textContent=sandboxMode?"Sandbox: introduce another event anytime. It replaces the current one.":s.lastEvent===d?"Today’s intervention has been used. Come back tomorrow.":"You may introduce one event per town day.";
  refreshInterventions();refreshTraditions(d,h);
- if(sandboxMode){$("devNextEncounter").disabled=s.paused;$("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
+ if(sandboxMode){refreshEncounterControl();$("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
  newspaper();$("mapHint").textContent="Following "+PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
 }
 function newspaper(){

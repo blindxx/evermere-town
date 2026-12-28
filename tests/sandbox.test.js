@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 require('../public/engine');const Town=globalThis.Town;
-const {advanceClock,apply,openLocalStore}=require('../public/sandbox');
+const {pendingTicks,advanceClock,apply,openLocalStore}=require('../public/sandbox');
 test('sandbox controls alter only the local town; reset leaves another town intact',()=>{
  const now=1700000000000,live=Town.fresh(),before=JSON.stringify(live);let town=Town.fresh();town.lastReal=now;
  town=apply(town,{type:'pause',paused:true},now);
@@ -179,6 +179,22 @@ test('elapsed catch-up keeps backlog and does not discard the time beyond the ba
  const later=now+1500*300000;advanceClock(t,later);assert.equal(t.tick,16+1440);assert.equal(t.lastReal,now+1440*300000);
  advanceClock(t,later);assert.equal(t.tick,16+1500);assert.equal(t.lastReal,later);
 });
+test('jump to encounter cannot discard outstanding elapsed time at 12x',()=>{
+ const t=Town.fresh(),start=1700000000000,interval=25000,now=start+10000*interval;
+ t.speed=12;t.lastReal=start;
+ advanceClock(t,now);advanceClock(t,now);
+ const before=structuredClone(t);
+ assert.equal(pendingTicks(t,now),7120);
+ assert.throws(()=>apply(t,{type:"nextEncounter"},now),/catching up/);
+ assert.deepEqual(t,before);
+ while(pendingTicks(t,now)>0)advanceClock(t,now);
+ assert.equal(t.tick,16+10000);assert.equal(t.lastReal,now);
+ const caught=t.tick;
+ apply(t,{type:"nextEncounter"},now);
+ assert(t.tick>caught&&t.tick<=caught+48);assert.equal(t.lastReal,now);
+ assert.equal(advanceClock(t,now+interval-1),false);
+ assert.equal(advanceClock(t,now+interval),true);
+});
 test('browser sandbox reload catches up, preserves pause and resets only the active branch, with no live access',()=>{
  const data=new Map();let now=1700000000000,writes=0,network=0,session=0;
  const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>{writes++;data.set(k,v);}};
@@ -204,5 +220,25 @@ test('browser sandbox reload catches up, preserves pause and resets only the act
  const productionSandbox=browser("production-sandbox",true);assert.equal(productionSandbox.snapshot().tick,16);
  paused.run('action("reset",{confirm:true})');assert.equal(browser("preview:phase-3").snapshot().tick,16);
  assert.equal(browser("preview:phase-3b").snapshot().tick,16);
+ const long=browser("preview:long-absence");
+ long.run('action("speed",{speed:12})');
+ const start=long.snapshot();
+ now+=10000*25000;
+ const returning=browser("preview:long-absence");
+ assert.equal(returning.snapshot().tick,start.tick+2880);
+ assert.equal(returning.elem("devNextEncounter").disabled,true);
+ assert.match(returning.elem("encounterHelp").textContent,/Town catching up/);
+ const stillCatching=returning.snapshot(),writesBefore=writes;
+ // A stale click or direct dispatch must be safe even if it bypasses disabled.
+ returning.run('action("nextEncounter")');
+ assert.deepEqual(returning.snapshot(),stillCatching);assert.equal(writes,writesBefore);
+ assert.match(returning.elem("devStatus").textContent,/catching up/);
+ for(let i=0;i<5;i++)returning.run("advanceSandbox()");
+ assert.equal(returning.snapshot().tick,start.tick+10000);
+ assert.equal(returning.snapshot().lastReal,now);
+ assert.equal(returning.elem("devNextEncounter").disabled,false);
+ assert.doesNotMatch(returning.elem("encounterHelp").textContent,/catching up/);
+ assert.match(returning.elem("devStatus").textContent,/Catch-up complete/);
+ assert.deepEqual(JSON.parse(data.get("evermere.sandbox.v1:preview:long-absence")),returning.snapshot());
  assert.equal(network,0);assert.equal(session,0);
 });

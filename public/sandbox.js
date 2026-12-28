@@ -1,15 +1,21 @@
 (function(root){
 "use strict";
-const BASE_MS=300000;
+const BASE_MS=300000, MAX_BATCH=1440;
+function pendingTicks(town,now){
+ return town.paused?0:Math.max(0,Math.floor((now-town.lastReal)/(BASE_MS/town.speed)));
+}
 function advanceClock(town,now){
  if(town.paused)return false;
- const interval=BASE_MS/town.speed,n=Math.min(1440,Math.max(0,Math.floor((now-town.lastReal)/interval)));
+ const interval=BASE_MS/town.speed,n=Math.min(MAX_BATCH,pendingTicks(town,now));
  for(let i=0;i<n;i++)root.Town.tick(town);
  town.lastReal+=n*interval;
  return n>0;
 }
 function apply(town,action,now){
  const T=root.Town;
+ // Reject before advancing if a single batch cannot clear elapsed time.
+ // Otherwise the jump would reset lastReal and erase the remaining debt.
+ if(action.type==="nextEncounter"&&pendingTicks(town,now)>MAX_BATCH)throw Error("Town catching up. Try again when caught up.");
  advanceClock(town,now);
  switch(action.type){
  case "reset":if(action.confirm!==true)throw Error("Confirmation required.");town=T.fresh();town.lastReal=now;break;
@@ -68,7 +74,7 @@ function openLocalStore(storage,scope){
  }
  return {key,sync,save};
 }
-const api={advanceClock,apply,openLocalStore};
+const api={pendingTicks,advanceClock,apply,openLocalStore};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 root.TownSandbox=api;
 })(globalThis);
