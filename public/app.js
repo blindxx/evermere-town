@@ -225,6 +225,9 @@ function initDesktopScroll(){
   pending=false;
   if(resizePending){resizePending=false;undock();}
   const desktop=!isResidentMobile()&&!document.body.classList.contains("locked");
+  // The slot's document position is stable regardless of the banner's
+  // placement. Move the notice below only after the clock row leaves view.
+  document.body.classList.toggle("desktop-event-below",desktop&&slot.getBoundingClientRect().top<=-32);
   // Use the full remaining viewport at the top of the dashboard, rather
   // than an arbitrarily short fixed panel or a panel extending offscreen.
   if(desktop){

@@ -253,6 +253,34 @@
  .world-slot .map-status{padding:7px 0 0;border:0;background:transparent;gap:3px}
  .world-slot .map-event{padding:6px 9px}
  .world-slot .map-status .maphint{padding:5px 8px;font-size:12px}
+ /* Place the single live banner in the clock row while the overview is
+    at the top. Once that row scrolls away, return it to the usual status
+    area without duplicating the announcement or altering the map canvas. */
+ body:not(.desktop-map-docked) .world-slot .mapwrap{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;column-gap:8px;
+  padding-inline:max(0px,calc((100% - var(--overview-map-width,100%))/2));
+ }
+ body:not(.desktop-map-docked) .world-slot .mobile-map-clock,
+ body:not(.desktop-map-docked) .world-slot .map-status{display:contents}
+ body:not(.desktop-map-docked) .world-slot .mobile-map-clock>strong,
+ body:not(.desktop-map-docked) .world-slot .mobile-map-clock>span{
+  grid-row:1;padding:2px 0 5px;white-space:nowrap;
+ }
+ body:not(.desktop-map-docked) .world-slot .mobile-map-clock>strong{grid-column:1}
+ body:not(.desktop-map-docked) .world-slot .mobile-map-clock>span{grid-column:3;text-align:right}
+ body:not(.desktop-map-docked) .world-slot .mapwrap canvas{grid-area:2/1/3/-1}
+ body:not(.desktop-map-docked) .world-slot #mapEvent{
+  grid-area:1/2/2/3;justify-self:center;max-width:100%;
+  margin:0 0 3px;padding:2px 8px;font-size:12px;line-height:1.25;text-align:center;
+ }
+ body.desktop-event-below:not(.desktop-map-docked) .world-slot #mapEvent{
+  grid-area:3/1/4/-1;justify-self:stretch;margin:7px 0 0;
+  padding:6px 9px;font-size:13px;line-height:1.35;text-align:left;
+ }
+ body:not(.desktop-map-docked) .world-slot #mapHint{grid-area:4/1/5/-1;margin-top:7px}
+ body.desktop-event-below:not(.desktop-map-docked) .world-slot #mapEvent:not([hidden])+#mapHint{margin-top:3px}
+
  .map-toolbar .mapfoot{padding:8px 2px;gap:8px}
  /* The left column defines the row height. Residents can grow to its
     bottom or the available viewport height, whichever comes first. */

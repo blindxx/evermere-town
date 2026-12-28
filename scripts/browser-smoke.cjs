@@ -208,6 +208,34 @@ async function checkView(browser,base,width,height,scope){
   await page.locator("#devEvent").selectOption("letter");await page.locator("#devForceEvent").click();
   assert.equal((await state()).event.id,"letter");
   const before=await state();await page.reload();await ready();assert.deepEqual(await state(),before);
+  const eventBanner=page.locator("#mapEvent");
+  assert.equal(await eventBanner.count(),1);
+  assert.match(await eventBanner.innerText(),/Happening now:.*Mysterious letter/);
+  if(width>=781){
+   const verifyTopEvent=async()=>page.waitForFunction(()=>{
+    const e=document.querySelector("#mapEvent").getBoundingClientRect(),m=document.querySelector("#map").getBoundingClientRect();
+    return scrollY===0&&e.top>=0&&e.bottom<=m.top&&m.bottom<=innerHeight-8&&e.width>0;
+   });
+   await page.evaluate(()=>scrollTo(0,0));await verifyTopEvent();
+   await page.screenshot({path:path.join(screenshots,width+"-active-event-top.png")});
+   await page.setViewportSize({width:1600,height:720});await verifyTopEvent();
+   await page.screenshot({path:path.join(screenshots,width+"-active-event-wide-short.png")});
+   await page.setViewportSize({width,height});await verifyTopEvent();
+   await page.evaluate(()=>{const s=document.querySelector("#mapSlot").getBoundingClientRect();scrollTo(0,Math.ceil(s.top+scrollY+50));});
+   await page.waitForFunction(()=>{
+    const e=document.querySelector("#mapEvent").getBoundingClientRect(),m=document.querySelector("#map").getBoundingClientRect();
+    return !document.body.classList.contains("desktop-map-docked")&&e.top>=m.bottom&&e.bottom<=innerHeight;
+   });
+   await page.evaluate(()=>{const s=document.querySelector("#mapSlot").getBoundingClientRect();scrollTo(0,Math.ceil(s.bottom+scrollY+5));});
+   await dockReady();
+   assert(await eventBanner.isVisible());
+   assert(await eventBanner.evaluate(el=>el.getBoundingClientRect().top>=0&&el.getBoundingClientRect().bottom<=innerHeight));
+   await page.screenshot({path:path.join(screenshots,width+"-active-event-docked.png")});
+   await page.evaluate(()=>scrollTo(0,0));await verifyTopEvent();
+   assert.deepEqual(await state(),before,"Banner relocation never changes town history");
+  }else{
+   assert(await eventBanner.evaluate(el=>el.getBoundingClientRect().top>=document.querySelector("#map").getBoundingClientRect().bottom));
+  }
   // Backdate only this disposable browser's save, emulating a closed browser.
   await page.evaluate(key=>{const s=JSON.parse(localStorage.getItem(key));s.lastReal-=300001;localStorage.setItem(key,JSON.stringify(s));},key);
   await page.reload();await ready();assert.equal((await state()).tick,19);
@@ -242,7 +270,7 @@ async function checkView(browser,base,width,height,scope){
    assert(!(await page.evaluate(()=>document.body.classList.contains("desktop-map-docked"))),"No premature dock");
    assert(Math.abs((await page.locator("#map").boundingBox()).width-initialMapSize.width)<2);
    // Scroll just past the original map, then check that the dock does not create a gap or shift content.
-   const boundary=initialSlot.y+initialSlot.height;
+   const boundary=await page.locator("#mapSlot").evaluate(el=>el.getBoundingClientRect().bottom+scrollY);
    const absoluteNews=await page.locator("#newsPanel").evaluate(el=>el.getBoundingClientRect().top+scrollY);
    await page.evaluate(y=>scrollTo(0,y),Math.ceil(boundary)+5);
    await dockReady();
