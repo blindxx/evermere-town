@@ -271,11 +271,12 @@
  body:not(.desktop-map-docked) .world-slot .mobile-map-clock>span{grid-column:3;text-align:right}
  body:not(.desktop-map-docked) .world-slot .mapwrap canvas{grid-area:2/1/3/-1}
  body:not(.desktop-map-docked) .world-slot #mapEvent{
-  grid-area:1/2/2/3;justify-self:center;max-width:100%;
-  margin:0 0 3px;padding:2px 8px;font-size:12px;line-height:1.25;text-align:center;
+  grid-area:1/2/2/3;justify-self:center;
+  width:min(100%,max(260px,78%));max-width:620px;
+  margin:0 0 3px;padding:3px 12px;font-size:14px;line-height:1.25;text-align:center;
  }
  body.desktop-event-below:not(.desktop-map-docked) .world-slot #mapEvent{
-  grid-area:3/1/4/-1;justify-self:stretch;margin:7px 0 0;
+  grid-area:3/1/4/-1;justify-self:stretch;width:100%;max-width:none;margin:7px 0 0;
   padding:6px 9px;font-size:13px;line-height:1.35;text-align:left;
  }
  body:not(.desktop-map-docked) .world-slot #mapHint{grid-area:4/1/5/-1;margin-top:7px}

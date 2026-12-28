@@ -214,7 +214,11 @@ async function checkView(browser,base,width,height,scope){
   if(width>=781){
    const verifyTopEvent=async()=>page.waitForFunction(()=>{
     const e=document.querySelector("#mapEvent").getBoundingClientRect(),m=document.querySelector("#map").getBoundingClientRect();
-    return scrollY===0&&e.top>=0&&e.bottom<=m.top&&m.bottom<=innerHeight-8&&e.width>0;
+    const day=document.querySelector(".mobile-map-clock>strong").getBoundingClientRect(),time=document.querySelector(".mobile-map-clock>span").getBoundingClientRect();
+    const gap=time.left-day.right;
+    return scrollY===0&&e.top>=0&&e.bottom<=m.top&&m.bottom<=innerHeight-8&&
+     e.left>=day.right&&e.right<=time.left&&e.width>=Math.min(620,gap*.65)&&
+     parseFloat(getComputedStyle(document.querySelector("#mapEvent")).fontSize)>=14;
    });
    await page.evaluate(()=>scrollTo(0,0));await verifyTopEvent();
    await page.screenshot({path:path.join(screenshots,width+"-active-event-top.png")});
