@@ -175,18 +175,14 @@ function setMobileView(view){
  if(view!=="town")$(mobileViews[view]).focus?.({preventScroll:true});
  return true;
 }
-function setDesktopView(view){
- if(!["residents","events","news","sandbox"].includes(view)||view==="sandbox"&&!sandboxMode)return;
- document.body.dataset.desktopView=view;
- document.querySelectorAll("[data-desktop-tab]").forEach(button=>{
-  if(button.dataset.desktopTab===view)button.setAttribute("aria-current","page");
-  else button.removeAttribute("aria-current");
- });
- if(view==="sandbox")$("sandboxPanel").querySelector(".dev-disclosure").open=true;
- // Keep the pinned map in place while bringing the new pane into view.
- const overview=document.querySelector(".town-overview");
- const start=overview.getBoundingClientRect().top+window.scrollY-12;
- if(window.scrollY>start)window.scrollTo(0,Math.max(0,start));
+function jumpDesktopSection(view){
+ const sections={residents:["residentsPanel","residentsHeading"],events:["eventsPanel","eventsHeading"],news:["newsPanel","newsHeading"],sandbox:["sandboxPanel",null]};
+ if(!Object.hasOwn(sections,view)||view==="sandbox"&&!sandboxMode)return;
+ const [id,heading]=sections[view],panel=$(id);
+ if(view==="sandbox")panel.querySelector(".dev-disclosure").open=true;
+ panel.scrollIntoView?.({block:"start"});
+ const target=heading?$(heading):panel.querySelector("summary");
+ target?.focus?.({preventScroll:true});
 }
 function refreshInterventions(){
  const expanded=isResidentMobile()||interventionsOpen;
@@ -216,7 +212,8 @@ function refreshTraditions(d,h){
 }
 function initMobileNavigation(){
  initResidentCards();
- document.querySelectorAll("[data-desktop-tab]").forEach(button=>button.onclick=()=>setDesktopView(button.dataset.desktopTab));
+ document.querySelectorAll("[data-desktop-jump]").forEach(button=>button.onclick=()=>jumpDesktopSection(button.dataset.desktopJump));
+ $("latestStory").onclick=()=>{edition=null;expandedEdition=null;newspaper();jumpDesktopSection("news");};
  $("interventionToggle").onclick=()=>{interventionsOpen=!interventionsOpen;refreshInterventions();};
  document.querySelectorAll("[data-mobile-tab]").forEach(button=>button.onclick=()=>setMobileView(button.dataset.mobileTab));
  $("quickResident").innerHTML=PEOPLE.map((p,i)=>'<option value="'+i+'">'+escape(p.name+' - '+p.role)+'</option>').join("");
@@ -249,6 +246,9 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
  newspaper();$("mapHint").textContent="Following "+PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
 }
 function newspaper(){
+ const latest=s.news[0];
+ $("latestStoryTitle").textContent=latest?.title||"No stories yet";
+ $("latestStoryDay").textContent=latest?"Day "+latest.day:"";
  const days=[...new Set(s.news.map(n=>n.day))].sort((a,b)=>b-a);let current=edition===null?days[0]:edition;
  if(!days.includes(current))current=days[0];const index=days.indexOf(current),stories=s.news.filter(n=>n.day===current),expanded=expandedEdition===current&&stories.length>8;
  $("edition").textContent="VOL. I · DAY "+(current||1);$("pageCount").textContent=!days.length?"No editions":(index===0?"Latest":"Day "+current)+" · "+(index+1)+"/"+days.length;
@@ -365,7 +365,7 @@ function draw(t,dt){
  displayPos.sort((a,b)=>a.y-b.y).forEach(p=>drawResident(ctx,p.x,p.y,p.i,vt));
 }
 function hit(e){let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;return displayPos.slice().reverse().find(p=>Math.hypot(p.x-x,p.y-17-y)<28)?.i??-1;}
-canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0){selectResident(i);if(!isResidentMobile()&&document.body.dataset.desktopView!=="residents")setDesktopView("residents");}});
+canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0){selectResident(i);if(!isResidentMobile())jumpDesktopSection("residents");}});
 function frame(t){const dt=Math.max(0,t-last);last=t;draw(t,Math.min(dt,80));requestAnimationFrame(frame);}
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stopEventPulse();if(!document.hidden){if(sandboxMode)advanceSandbox(true);else if(accessKey)enqueue().then(schedulePoll);}});
 function initSandbox(){
