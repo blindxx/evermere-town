@@ -298,6 +298,12 @@ async function checkView(browser,base,width,height,scope){
    await page.waitForTimeout(100);
    assert(!(await page.evaluate(()=>document.body.classList.contains("desktop-map-docked"))),"No premature dock");
    assert(Math.abs((await page.locator("#map").boundingBox()).width-initialMapSize.width)<2);
+   const framed=async selector=>assert(await page.locator(selector).evaluate(panel=>{
+    const title=panel.querySelector(".sectionhead").getBoundingClientRect(),bounds=panel.getBoundingClientRect();
+    const inset=document.body.classList.contains("desktop-map-docked")?document.querySelector(".mapwrap").getBoundingClientRect().bottom:0;
+    return title.top>=inset-1&&title.bottom<=bounds.bottom+1&&Math.abs(title.left-bounds.left)<2&&Math.abs(title.right-bounds.right)<2;
+   }),selector+" heading stays visible within its panel");
+   await framed("#aroundPanel");
    // Cross the 28% boundary and check that the overview gives way to the resident panel.
    await page.evaluate(y=>scrollTo(0,y),Math.ceil(initialMapSize.y+initialMapSize.height*.30));
    await dockReady();
@@ -318,6 +324,9 @@ async function checkView(browser,base,width,height,scope){
    };
    await checkPin();
    assert(Math.abs((await page.locator("#residentsPanel").boundingBox()).y-(await pin.boundingBox()).height)<32,"No gap below compact map");
+   await page.evaluate(()=>scrollBy(0,65));
+   await framed("#residentsPanel");
+   await page.screenshot({path:path.join(screenshots,width+"-partial-scroll.png")});
    await page.locator('[data-desktop-jump="events"]').click();
    assert.equal(await page.locator("#eventsHeading").evaluate(el=>el===document.activeElement),true);
    await page.evaluate(y=>scrollTo(0,y),Math.ceil(initialMapSize.y+initialMapSize.height*.81));

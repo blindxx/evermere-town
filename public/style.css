@@ -410,7 +410,21 @@ body.desktop-map-docked .map-cue{width:32px;height:29px;font-size:16px}
 .pair-toggle[aria-expanded=true] .history-label{font-weight:700}
 @media(min-width:781px){.resident-role{display:none}}
 
-/* Titles are part of the panel frame. Only the body scrolls. */
+/* Keep the opaque heading flush with both panel edges. Its own panel
+   limits the sticky range when scrolling the page past the live map. */
+@media(min-width:781px){
+ .panel:has(>.sectionhead){overflow:clip;isolation:isolate;padding-top:0}
+ .panel>.sectionhead,.dev-disclosure>summary{
+  position:sticky;top:var(--desktop-dock-height,0px);z-index:3;
+  background:#f9f8ef;border-bottom:1px solid #d8ddce;
+  padding:12px 17px 10px;margin:0 -17px 7px;
+ }
+ .around.panel>.sectionhead{margin:0;padding:15px 15px 12px}
+ #aroundBody{border:0}
+ #sandboxPanel{overflow:clip;isolation:isolate;padding-top:0}
+ .dev-disclosure>summary{background:#f7f5fa;outline-offset:-3px}
+ .dev-disclosure:not([open])>summary{padding-bottom:0;border:0;margin-bottom:0}
+}
 .panel>.sectionhead{align-items:center;flex:none}
 .masthead{display:flow-root}
 @media(max-width:780px){.masthead h2{font-size:25px;margin-block:7px}}
