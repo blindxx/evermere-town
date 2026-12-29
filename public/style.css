@@ -132,7 +132,7 @@
  .sectionhead{gap:6px;margin-bottom:9px}
  .sectionhead h3{font-size:21px}
  .town-overview,.world-slot,.lower-dashboard,.map-toolbar,.map-slot{display:contents}
- body[data-mobile-view="town"] #residentsPanel,body[data-mobile-view="town"] #eventsPanel,body[data-mobile-view="town"] #newsPanel{display:none}
+ body:not([data-mobile-view="events"]) #traditionsPanel,body:not([data-mobile-view="town"]) #aroundPanel,body[data-mobile-view="town"] #residentsPanel,body[data-mobile-view="town"] #eventsPanel,body[data-mobile-view="town"] #newsPanel{display:none}
  body[data-mobile-view="residents"] #newsPanel,
  body[data-mobile-view="events"] #newsPanel,
  body[data-mobile-view="news"] #residentsPanel,
@@ -153,7 +153,7 @@
   padding:calc(18px + env(safe-area-inset-top,0px)) 0 9px;margin:0 0 9px;
   box-shadow:0 4px 7px #243d3117;
  }
- body:not([data-mobile-view="town"]) .mapwrap canvas{
+ body:not([data-mobile-view="town"]) .mapwrap .map-scene{
   width:min(100%,330px,40vh);width:min(100%,330px,40dvh);
   height:auto;aspect-ratio:1000/660;margin:0 auto;border-radius:8px;
   box-shadow:0 0 0 2px #bfcca9;
@@ -184,7 +184,7 @@
  .guide-nav button{min-height:36px}
 }
 @media(max-width:780px) and (max-height:500px){
- body:not([data-mobile-view="town"]) .mapwrap canvas{width:min(100%,330px,33vh);width:min(100%,330px,33dvh)}
+ body:not([data-mobile-view="town"]) .mapwrap .map-scene{width:min(100%,330px,33vh);width:min(100%,330px,33dvh)}
  body:not([data-mobile-view="town"]) .mapwrap{padding-bottom:5px}
 }
 @media(max-width:360px){
@@ -213,9 +213,7 @@
 #residentsBody[hidden],#traditionsBody[hidden],#newsBody[hidden]{display:none}
 #interventionBody[hidden]{display:none}
 @media(min-width:781px){
- /* The overview scrolls away normally. A compact dock appears only once
-    its original map slot has left the viewport; the slot stays above the
-    viewport, keeping scroll position stable without a visible blank area. */
+ /* The dock uses the original canvas and a stable in-flow slot. */
  /* Keep the original branding and time controls, but give the town the
     first screen instead of spending it on two oversized heading rows. */
  header{padding:9px 3%;gap:16px;border-bottom-width:3px}
@@ -230,7 +228,7 @@
  .world .maphead{padding:0 2px 5px;gap:8px}
  .world .maphead h2{font-size:28px;line-height:1.12;letter-spacing:-.8px}
  .world .maphead .eyebrow{font-size:10px;letter-spacing:1.5px}
- .town-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,30%);gap:22px;align-items:start}
+ .town-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(325px,34%);gap:22px;align-items:start}
  .world-slot{min-width:0}
  .world{display:contents}
  .lower-dashboard{display:block;min-width:0;margin-top:18px}
@@ -242,7 +240,7 @@
   background:#e7ecdf;border:0;border-radius:0;overflow:visible;
   box-shadow:0 5px 10px #243d3114;
  }
- .world-slot .mapwrap canvas{
+ .world-slot .mapwrap .map-scene{
   width:100%;max-width:var(--overview-map-width,100%);height:auto;aspect-ratio:1000/660;
   margin:0 auto;border-radius:10px;box-shadow:0 0 0 2px #bfcca9;
  }
@@ -269,7 +267,7 @@
  }
  body:not(.desktop-map-docked) .world-slot .mobile-map-clock>strong{grid-column:1}
  body:not(.desktop-map-docked) .world-slot .mobile-map-clock>span{grid-column:3;text-align:right}
- body:not(.desktop-map-docked) .world-slot .mapwrap canvas{grid-area:2/1/3/-1}
+ body:not(.desktop-map-docked) .world-slot .mapwrap .map-scene{grid-area:2/1/3/-1}
  /* Reserve the same clock row even when the live notice is below.
     The hidden measuring text handles wrapping on smaller screens. */
  body:not(.desktop-map-docked) .mapwrap[data-notice]::before{
@@ -299,10 +297,7 @@
  }
 
  .map-toolbar .mapfoot{padding:8px 2px;gap:8px}
- /* The left column defines the row height. Residents can grow to its
-    bottom or the available viewport height, whichever comes first. */
- .town-overview>aside{min-width:0;min-height:0;position:relative;align-self:stretch}
- #residentsPanel{position:absolute;inset:0 0 auto;max-height:min(100%,var(--resident-room,82vh));display:flex;flex-direction:column}
+ #residentsPanel{min-width:0;display:flex;flex-direction:column}
  #residentsPanel>.sectionhead{flex:none}
  #residentsBody{
   min-height:0;flex:0 1 auto;
@@ -320,15 +315,14 @@
  #residentsBody:focus-visible{outline:2px solid #d49b43;outline-offset:2px;border-radius:5px}
  body.desktop-map-docked .world-slot .mapwrap{
   position:fixed;inset:0 0 auto;z-index:20;display:grid;
-  grid-template-columns:minmax(115px,155px) minmax(0,min(360px,32dvh)) minmax(0,330px);
-  grid-template-rows:auto auto;align-content:center;align-items:center;justify-content:center;
-  gap:4px 14px;padding:10px 3%;box-shadow:0 4px 12px #243d3126;
-  border-bottom:1px solid #c4d0bd;
+  grid-template-columns:minmax(0,min(500px,44dvh,48vw)) minmax(305px,min(43vw,540px));
+  grid-template-rows:auto auto auto;align-content:center;align-items:center;justify-content:center;
+  gap:5px 24px;padding:8px 2%;box-shadow:0 4px 12px #243d3126;border-bottom:1px solid #c4d0bd;
  }
- body.desktop-map-docked .world-slot .mapwrap canvas{grid-area:1/2/3/3;width:100%;max-width:none;margin:0}
- body.desktop-map-docked .world-slot .mobile-map-clock{grid-area:1/3;width:100%;max-width:none;padding:0}
- body.desktop-map-docked .world-slot .map-status{grid-area:2/3;width:100%;max-width:none;padding:0}
- body.desktop-map-docked .desktop-nav{display:grid;grid-area:1/1/3/2;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-self:center}
+ body.desktop-map-docked .world-slot .mapwrap .map-scene{grid-area:1/1/4/2;width:100%;max-width:none;margin:0}
+ body.desktop-map-docked .world-slot .mobile-map-clock{grid-area:1/2;width:100%;max-width:none;padding:0}
+ body.desktop-map-docked .world-slot .map-status{grid-area:2/2;width:100%;max-width:none;padding:0}
+ body.desktop-map-docked .desktop-nav{display:grid;grid-area:3/2;grid-auto-flow:column;grid-auto-columns:1fr;gap:5px}
  .desktop-nav button{min-height:30px;border:1px solid #c6d1be;border-radius:6px;background:#f9f8ef;padding:5px 4px;font:600 11px/1.2 system-ui,sans-serif}
  .desktop-nav button[hidden]{display:none}
  .desktop-nav button:hover{background:#dce8d2}
@@ -353,11 +347,10 @@
  #sandboxPanel .dev-actions{flex-wrap:wrap}
 
  .world .maphead{flex-wrap:wrap}
- .world-slot .below{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:12px;align-items:start}
- .world-slot .events{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
- .world-slot .event{padding:10px 8px;font-size:13px}
- .world-slot .event-copy small{font-size:12px}
-
+ #eventsPanel{display:block;margin-top:16px}
+ #eventsPanel .events{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #eventsPanel .event{padding:10px 8px;font-size:13px}
+ #eventsPanel .event-copy small{font-size:12px}
  .mobile-intervention-note{display:none}
  .desktop-disclosure{display:inline-flex;background:#edf1e5;border:1px solid #c6d1be;border-radius:6px;padding:5px 9px;font:600 12px Arial,sans-serif}
  .desktop-disclosure:hover{background:#dce8d2}
@@ -367,9 +360,6 @@
  .headline p,.article p{max-width:75ch}
  #articles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;align-items:start}
  #articles>.event{grid-column:1/-1;justify-self:start}
-}
-@media(min-width:1350px){
- .world-slot .below{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
 }
 @media(min-width:781px) and (max-width:1000px){
  .town-overview{grid-template-columns:minmax(0,1fr) minmax(300px,42%);gap:14px}
@@ -392,27 +382,100 @@
 .newspaper .encounter{border-color:#bfa57a}
 .newspaper .evidence summary,.newspaper .encounter small{color:#715632}
 
-/* The map and residents share row one. Use the space beneath both for
-   two equally tall panels with three rows of cards when there are six. */
-@media(min-width:1150px){
- .town-overview{row-gap:0}
- .world-slot{display:contents}
- .world{display:block;grid-area:1/1}
- .town-overview>aside{grid-area:1/2}
- .world-slot .below{grid-column:1/-1;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:stretch}
- .world-slot .events,#traditions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
- #traditions{align-items:start}
- .trad-card{margin:0;padding:10px;min-width:0;overflow-wrap:anywhere}
- .trad-top{gap:4px}
- .trad-top strong{font-size:16px}
- .trad-stage{padding:3px 5px}
- .trad-card small{font-size:12px}
- .trad-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
- .trad-empty{grid-column:1/-1}
- .world-slot .below:has([hidden]){align-items:start}
+/* Around Evermere. The map sets the height of the first row. */
+.map-scene{position:relative;min-width:0}
+.map-scene canvas{border-radius:inherit}
+#mapCues{position:absolute;inset:0;pointer-events:none}
+.map-cue{
+ position:absolute;pointer-events:auto;transform:translate(-50%,-50%);display:grid;place-items:center;
+ padding:0;width:44px;height:35px;border-radius:16px;background:var(--cue-paper);color:var(--cue-ink);
+ border:2px solid currentColor;font:700 21px/1 system-ui,sans-serif;box-shadow:0 3px 5px #243d3127
 }
-@media(min-width:781px) and (max-width:1149px){
- #traditions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:9px;align-items:start}
+.map-cue::after{content:"";position:absolute;bottom:-6px;width:9px;height:9px;transform:rotate(45deg);background:inherit;border:solid currentColor;border-width:0 2px 2px 0}
+.map-cue:hover,.map-cue:focus-visible{outline:3px solid white;z-index:1}
+.around{min-width:0;min-height:0;gap:0;display:flex;flex-direction:column;padding:15px 0 0;overflow:hidden}
+.around .sectionhead{padding-inline:15px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.around .sectionhead h3{font-size:21px}
+.around .desktop-disclosure{display:inline-flex;border:1px solid #c6d1be;border-radius:6px;background:#edf1e5;padding:5px 9px;font:600 12px system-ui}
+#aroundBody{position:relative;min-height:0;flex:1;border-top:1px solid #d8ddce}
+#encounters{height:100%;overflow:auto;overflow-anchor:none;scrollbar-width:thin;scrollbar-color:#a5b9a0 transparent}
+#encounters.has-overflow{overscroll-behavior-y:contain}
+#encounters:focus-visible{outline:2px solid #b28132;outline-offset:-3px}
+#newEntries{position:absolute;top:6px;left:50%;transform:translateX(-50%);border-radius:30px;white-space:nowrap;z-index:2;background:#355340;color:white;padding:7px 14px;border:1px solid #427650;font:600 13px system-ui}
+.exchange{margin:0 14px;padding:14px 2px;overflow-wrap:anywhere;border-bottom:1px solid var(--line);font:14px/1.5 system-ui;color:#344438}
+.exchange:last-child{border:0}
+.exchange:focus,.exchange.chosen{outline:2px solid #b1813b;outline-offset:-2px;border-radius:8px;background:#fff4d7}
+.exchange .stamp{display:flex;gap:7px;align-items:center;flex-wrap:wrap;color:#536658;font-size:12px;line-height:1.45;margin-bottom:6px}
+.exchange .symbol{border-radius:20px;min-width:29px;text-align:center;font-size:17px;background:var(--cue-paper);color:var(--cue-ink)}
+.exchange .now{font-weight:700;color:#376049}
+.exchange p{margin:4px 0}
+.exchange .outcome{color:#546d59;font-size:13px}
+.speaker{display:inline;color:#34553f;padding:0;border:0;background:none;font:700 14px/1.5 system-ui;text-decoration:underline;text-decoration-color:#9ab299;text-underline-offset:3px}
+.speaker:hover{color:#84571c}
+.quiet-town{padding:20px;text-align:center;color:#536658;font:14px/1.6 system-ui}
+.quiet-activity{display:flex;align-items:center;gap:12px;border-top:1px solid #d8ddce;margin-inline:16px;padding:12px 0;color:#536658;font:13px/1.55 system-ui}
+.quiet-activity>span{font-size:20px}
+.quiet-town strong{display:block;font:22px Georgia;margin-bottom:8px;color:#344e3a}
+.profile .memory-list{max-height:none;overflow:visible}
+.history-more{font:600 13px system-ui;color:#38543f;background:transparent;padding:7px 0;border:0;text-decoration:underline;text-underline-offset:3px}
+.profile .evidence{margin-top:8px}
+.profile .encounter{margin-top:3px}
+.profile .rel-card{border-bottom:1px solid #cdd9c7}
+.profile .memory-day{display:block}
+#devScores{overflow-wrap:anywhere}
+@media(min-width:781px){
+ #worldSlot{min-width:0}
+ #worldPanel{display:block}
+ #aroundPanel{position:relative;align-self:stretch;contain:size}
+ #aroundPanel:has(#aroundBody[hidden]){align-self:start;contain:none}
+ .town-overview:has(#aroundBody[hidden]) #worldSlot{grid-column:1/-1;grid-row:1}
+ .town-overview:has(#aroundBody[hidden]) #aroundPanel{grid-row:2;grid-column:1/-1}
+ #residentsBody{max-height:max(300px,55dvh)}
+ #people{display:grid;gap:9px;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .resident-slot{grid-column:1/-1;min-width:0}
+ .person{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-content:start;gap:6px 8px;border:1px solid #d5ddcb;border-radius:10px;padding:11px 9px;background:#f5f6ec}
+ .person.selected{border-color:#779578;box-shadow:inset 0 0 0 1px #779578}
+ .person .portrait{width:31px;height:31px;font-size:18px}
+ .person .person-copy{display:contents}
+ .person b{grid-area:1/2;align-self:center;font:600 17px Georgia}
+ .person small{grid-area:3/1/4/-1}
+ .person .mood{grid-area:2/1/3/-1}
+ .person .status-chip{font-size:12px;padding:4px 7px}
+ .person .resident-chevron{grid-area:1/3;width:8px}
+ .resident-slot{order:2}
+ .person:nth-of-type(-n+3){order:1}
+ .person:nth-of-type(n+4){order:3}
+ .resident-slot:nth-of-type(n+4){order:4}
+ #traditionsPanel{min-width:0}
+ .trad-card{min-width:0;overflow-wrap:anywhere}
+ #traditions{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));align-items:start}
  .trad-card{margin:0}
  .trad-empty{grid-column:1/-1}
+ .trad-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .trad-top{flex-wrap:wrap}
+ .trad-top strong{font-size:16px}
+ .trad-card small{font-size:12px}
+ #newsStories{max-height:max(165px,calc(66dvh - 155px))}
 }
+@media(min-width:781px) and (max-width:1040px){
+ #people{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #people .person:nth-of-type(-n+2){order:1}
+ #people .resident-slot:nth-of-type(-n+2){order:2}
+ #people .person:nth-of-type(n+3){order:3}
+ #people .resident-slot:nth-of-type(n+3){order:4}
+ #people .person:nth-of-type(n+5){order:5}
+ #people .resident-slot:nth-of-type(n+5){order:6}
+}
+@media(max-width:780px){
+ #aroundPanel{margin:0 0 12px}
+ #aroundBody{flex:none}
+ #encounters{max-height:44dvh;height:auto}
+ #eventsPanel{margin-top:12px}
+ .exchange{font-size:14px}
+ .map-cue{height:30px;width:33px;font-size:17px}
+}
+body.desktop-map-docked .map-cue{width:32px;height:29px;font-size:16px}
+.pair-toggle{width:100%;gap:6px;align-items:center;color:var(--ink);background:transparent;border:0;padding:5px 0;flex-wrap:wrap}
+.history-label{font-size:12px;color:#38543f;text-decoration:underline;text-underline-offset:3px}
+.pair-toggle[aria-expanded=true] .history-label{font-weight:700}
+@media(min-width:781px){.resident-role{display:none}}

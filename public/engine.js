@@ -114,9 +114,9 @@ function destination(s,i){let p=PEOPLE[i],a=s.people[i],h=hour(s);if(h<6.5||h>=2
 }
  const moments={square:["invented a silly fountain game","shared a piece of good news","watched clouds and made up names for them"],bakery:["split the last cinnamon roll","helped carry a tray of fresh bread","exchanged a treasured recipe"],garden:["planted a row of flowers together","saved a wilting seedling","debated the merits of sunflowers"],workshop:["repaired a tiny music box","laughed at an invention that went wrong","found a surprising use for a broken gear"],library:["discovered an anonymous note in a book","read aloud from an old travel journal","traded book recommendations"],river:["held a pebble-skipping contest","watched a heron in comfortable silence","discovered a smooth heart-shaped stone"],inn:["shared a pot of tea","invented a peculiar toast","swapped childhood stories"]};
  const special={rain:"shared an umbrella and laughed at the puddles",market:"bought matching little wooden charms",letter:"pieced together a clue in the strange letter",fireflies:"made paper lanterns and watched the fireflies",power:"told stories together by candlelight",puppy:"coaxed the shy puppy closer with a gentle whistle",kitten:"coaxed the little kitten out with scraps of food"};
-function interaction(s,a,b,loc){
+function interaction(s,a,b,loc,forced){
  const A=PEOPLE[a],B=PEOPLE[b],pa=s.people[a],pb=s.people[b],k=pair(a,b),r=s.rel[k],place=LOC[loc].name;
- if(s.tick-(s.interactions[k]??-100)<4)return;
+ if(!forced&&s.tick-(s.interactions[k]??-100)<4)return;
  s.interactions[k]=s.tick;
  const event=s.event?.id,dispute=recentDispute(s,a,b);
  const friction={"0-2":-.10,"0-3":.12,"0-5":-.07,"1-3":.10,"1-4":-.12,"2-3":.13,"2-5":-.06,"3-5":.16,"4-5":.10}[k]||0;
@@ -124,11 +124,11 @@ function interaction(s,a,b,loc){
  const repair=dispute?clamp(.22+(A.social+B.social)*.09+(pa.energy+pb.energy)/1600-(A.temper+B.temper)*.045,.18,.55):r<0?.45:0;
  const names=A.name+" and "+B.name,topicList=["whose turn it was to sweep the square","an overambitious idea for the town","a badly timed joke","the right way to do things","where a missing garden tool went"];
  let kind,topic,delta,lift,body,title,section,publish=true,trigger;
- if(chance(conflict)){
+ if(forced?forced==="dispute":chance(conflict)){
   kind="dispute";topic=pick(topicList);delta=-7-Math.floor(Math.random()*13);lift=[-8,-6];
   title="A small disagreement at "+place;section="Town gossip";
   body=names+" argued about "+topic+" at "+place+".";
- }else if(repair&&chance(repair)){
+ }else if(forced?forced==="repair":repair&&chance(repair)){
   kind=dispute?"repair":"apology";topic=dispute?.topic??"an apology";delta=13;lift=[7,7];
   title="An olive branch at "+place;section="Connections";
   body=A.name+" apologized to "+B.name+" at "+place+(dispute?" after their disagreement about "+topic:"")+".";
@@ -251,7 +251,10 @@ function smallTalk(s){
  const {i,j,last}=pool[s.tick%pool.length];
  const [a,b]=last?last.ids.slice().reverse():
   (s.tick+i+j)%2?[i,j]:[j,i];
- const loc=s.people[a].loc,score=s.rel[pair(a,b)];
+ writeChat(s,a,b);
+}
+function writeChat(s,a,b,forced=false){
+ const history=s.chats||[],loc=s.people[a].loc,score=s.rel[pair(a,b)];
  const topics=[loc,personal[a]];
  if(s.weather==="Rain")topics.unshift("rain");
  if(score>=35)topics.unshift("familiar");
@@ -265,21 +268,33 @@ function smallTalk(s){
  }
  const recent=history.slice(-4);
  const topic=topics.find(key=>!recent.some(e=>e.topic===key))||
-  topics.find(key=>!recent.some(e=>e.topic===key&&e.ids[1]===b));
+  topics.find(key=>!recent.some(e=>e.topic===key&&e.ids[1]===b))||(forced&&loc);
  if(!topic)return;
  history.push({id:"chat-"+s.tick,tick:s.tick,kind:"chat",ids:[a,b],loc,topic});
  if(history.length>CHAT_LIMIT)history.shift();
  s.chats=history;
 }
-function tick(s){s.tick++;let h=hour(s);if(h===0){drift(s);s.weather=pick(["Clear","Clear","Cloudy","Mist","Rain","Clear"]);if(chance(.45)){let e=pick(EVENTS);s.event={id:e.id,until:s.tick+28};if(e.weather)s.weather=e.weather;story(s,e.name,e.desc,"Chance encounter");}}
+function tick(s,staged=null){s.tick++;let h=hour(s);if(h===0){drift(s);s.weather=pick(["Clear","Clear","Cloudy","Mist","Rain","Clear"]);if(chance(.45)){let e=pick(EVENTS);s.event={id:e.id,until:s.tick+28};if(e.weather)s.weather=e.weather;story(s,e.name,e.desc,"Chance encounter");}}
  if(s.event&&s.tick>=s.event.until)s.event=null;
- for(let i=0;i<6;i++){let a=s.people[i],p=PEOPLE[i];a.mood=clamp(a.mood,0,100);a.energy=clamp(a.energy,0,100);if(h===0||h===6.5||h===12||h===14||h===17.5||h===22.5||s.event&&chance(.65)||chance(.28)){let [loc,act]=destination(s,i);a.loc=loc;a.activity=act;}
+ for(let i=0;i<6;i++){let a=s.people[i],p=PEOPLE[i];a.mood=clamp(a.mood,0,100);a.energy=clamp(a.energy,0,100);if(staged?.ids.includes(i)){
+  a.loc=staged.loc;
+  a.activity="visiting "+LOC[staged.loc].name;
+ }else if(h===0||h===6.5||h===12||h===14||h===17.5||h===22.5||s.event&&chance(.65)||chance(.28)){let [loc,act]=destination(s,i);a.loc=loc;a.activity=act;}
  if(a.loc.startsWith("home")){a.energy=clamp(a.energy+6,0,100);a.mood=clamp(a.mood+.3,0,100);}else{a.energy=clamp(a.energy-1.6,0,100);a.mood=clamp(a.mood+(a.loc===p.favorite?.8:-.15),0,100);}
  if(a.loc===p.job&&h>=8&&h<18&&chance(.72)){a.progress+=Math.floor(Math.random()*3)+1;if(a.progress>=100){a.progress=0;a.accomplished++;a.mood=clamp(a.mood+20,0,100);let completion=["Mara's signature honey loaf emerges from the oven to rave reviews.","Finn caught a remarkable blue fish, sketched it, and released it.","Juniper opens a new community flower bed to everyone.","Otto's self-ringing bell actually works. Mostly.","Bea completes a new volume of the town's history.","Pip reveals a new hidden corner on the secret map."];story(s,p.name+"'s big little achievement",(a.accomplished===1?completion[i]:p.name+" reached a new chapter in their ambition: "+p.goal.toLowerCase()+".")+" The neighbors are rather proud.","Milestones",[i]);}}
  }
- for(let i=0;i<6;i++)for(let j=i+1;j<6;j++){let l=s.people[i].loc;if(l===s.people[j].loc&&!l.startsWith("home")&&chance(.085+(PEOPLE[i].social+PEOPLE[j].social)*.08))interaction(s,i,j,l);}
+ for(let i=0;i<6;i++)for(let j=i+1;j<6;j++){let l=s.people[i].loc;if(staged&&(staged.ids.includes(i)||staged.ids.includes(j)))continue;if(l===s.people[j].loc&&!l.startsWith("home")&&chance(.085+(PEOPLE[i].social+PEOPLE[j].social)*.08))interaction(s,i,j,l);}
  for(let t of s.traditions){if(day(s)>t.last&&day(s)%t.every===t.first%t.every&&h>=t.hour&&h<t.hour+1.5){let ids=s.people.map((p,i)=>p.loc===t.loc?i:-1).filter(i=>i>=0);if(ids.length>=2){t.last=day(s);t.gatherings++;gathering(s,t,ids);}}}
- smallTalk(s);
+ // A sandbox scenario reserves this half-hour for one chosen pair.
+ // The rest of the town keeps its ordinary routines and history.
+ if(staged){
+  const {kind,ids:[a,b],loc}=staged;
+  if(kind==="chat")writeChat(s,a,b,true);
+  else interaction(s,a,b,loc,kind);
+  const event=kind==="chat"?s.chats.at(-1):s.social.at(-1);
+  s.sandboxTests=[...(Array.isArray(s.sandboxTests)?s.sandboxTests:[]),event.id].slice(-128);
+ }
+ if(staged?.kind!=="chat")smallTalk(s);
  return s;
 }
 const inRange=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;

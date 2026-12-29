@@ -125,12 +125,15 @@ async function checkView(browser,base,width,height,scope){
    assert(await page.locator("#interventionBody").isVisible());
    assert(!(await page.locator(".desktop-nav").isVisible()));
    const mapBox=await page.locator(".mapwrap").boundingBox(),resBox=await page.locator("#residentsPanel").boundingBox(),eventsBox=await page.locator("#eventsPanel").boundingBox(),newsBox=await page.locator("#newsPanel").boundingBox();
-   assert(resBox.x>mapBox.x+mapBox.width-1);assert(eventsBox.y>=mapBox.y+mapBox.height);
-   assert(Math.abs(eventsBox.x-mapBox.x)<2);assert(Math.abs(eventsBox.width-(width>=1150?newsBox.width:mapBox.width))<2);
-   assert(newsBox.y>=Math.max(eventsBox.y+eventsBox.height,resBox.y+resBox.height)-1);
-   assert(Math.abs(newsBox.x-mapBox.x)<2);
-   assert(newsBox.x+newsBox.width>=resBox.x+resBox.width-2,"Lower dashboard uses the right column too");
-   assert(eventsBox.y-mapBox.y-mapBox.height<65,"Events immediately follow the map");
+   const feed=await page.locator("#aroundPanel").boundingBox(),trad=await page.locator("#traditionsPanel").boundingBox();
+   assert(feed.x>=mapBox.x+mapBox.width-1&&feed.y<mapBox.y);
+   assert(Math.abs(resBox.x-mapBox.x)<2&&resBox.y>=mapBox.y+mapBox.height);
+   assert(Math.abs(trad.y-resBox.y)<2&&trad.x>=resBox.x+resBox.width-1);
+   assert(newsBox.y>=Math.max(resBox.y+resBox.height,trad.y+trad.height)-1);
+   assert(eventsBox.y>=newsBox.y+newsBox.height-1);
+   assert(Math.abs(newsBox.width-eventsBox.width)<2);
+   const cards=await page.locator(".person").evaluateAll(rows=>rows.map(el=>el.getBoundingClientRect().top));
+   assert.equal(new Set(cards).size,width>1040?2:3);
    const overviewMap=await page.locator("#map").boundingBox();
    assert(overviewMap.y+overviewMap.height<=height-8,"Whole map fits on first screen");
    assert(Math.abs(overviewMap.width/overviewMap.height-1000/660)<.01,"Map preserves native proportions");
@@ -138,25 +141,24 @@ async function checkView(browser,base,width,height,scope){
    await page.locator("#residentButton1").click();
    assert.match(await page.locator("#profile").innerText(),/Fisher/);
    assert.equal(await page.locator("#residentSlot1 #profile").count(),1);
-   assert(Math.abs(await page.locator("#eventsPanel").evaluate(el=>el.getBoundingClientRect().top+scrollY)-eventsBox.y)<2,"Expanded residents must not push events down");
    const residentBody=page.locator("#residentsBody");
-   const initialProfile=await page.locator("#profile").boundingBox();
-   const initialBody=await residentBody.boundingBox();
-   assert(initialProfile.y<initialBody.y+initialBody.height-180,"Profile has ample reading room before scrolling");
-   await page.locator("#profile .profile>details").nth(1).evaluate(el=>el.open=true);
+   assert.equal(await page.locator("#profile .memory-list li").count(),3);
+   assert.equal(await page.locator("#profile details").count(),0);
+   await page.locator("#moreMemories").evaluate(el=>el.click());
+   assert.equal(await page.locator("#profile .memory-list li").count(),35);
+   await page.locator("#residentsPanel").evaluate(el=>scrollTo(0,el.getBoundingClientRect().top+scrollY-innerHeight*.17));
+   await dockReady();
+   await residentBody.evaluate(el=>el.scrollTop=0);
    await page.waitForFunction(()=>document.querySelector("#residentsBody").classList.contains("resident-overflow"));
    assert(await residentBody.evaluate(el=>el.scrollHeight>el.clientHeight),"Long memories overflow only the resident body");
    const expandedPanel=await page.locator("#residentsPanel").boundingBox();
-   const worldBottom=await page.locator(width>=1150?"#worldPanel":"#worldSlot").evaluate(el=>el.getBoundingClientRect().bottom);
-   assert(expandedPanel.y+expandedPanel.height<=worldBottom+2,"Resident panel cannot extend past the overview");
-   assert(expandedPanel.y+expandedPanel.height<=height+2,"Resident scrolling starts before its bottom leaves the screen");
-   assert(expandedPanel.height>=Math.min(height,worldBottom)-expandedPanel.y-25,"Resident panel uses nearly all remaining screen height");
+   assert(expandedPanel.height<height*.72,"Profile stays in a bounded panel");
    const pageY=await page.evaluate(()=>scrollY);
    const mapY=(await page.locator("#map").boundingBox()).y;
    const newsTop=await page.locator("#newsPanel").evaluate(el=>el.getBoundingClientRect().top+scrollY);
    const panelHeadingY=(await page.locator("#residentsHeading").boundingBox()).y;
    const bodyRect=await residentBody.boundingBox();
-   await page.mouse.move(bodyRect.x+bodyRect.width/2,Math.min(bodyRect.y+90,height-50));
+   await page.mouse.move(bodyRect.x+bodyRect.width/2,Math.min(bodyRect.y+180,height-50));
    await page.mouse.wheel(0,420);
    await page.waitForFunction(()=>document.querySelector("#residentsBody").scrollTop>100);
    assert.equal(await page.evaluate(()=>scrollY),pageY,"Resident scrolling must not move the document");
@@ -187,7 +189,7 @@ async function checkView(browser,base,width,height,scope){
    await page.locator('[data-panel-toggle="residentsBody"]').click();
    assert(await page.locator("#people").isVisible());
    await scrollToSection("#eventsPanel");
-   
+
    await page.locator("#interventionToggle").click();
    assert(!(await page.locator("#interventionBody").isVisible()));
    await page.locator("#interventionToggle").click();
@@ -263,7 +265,7 @@ async function checkView(browser,base,width,height,scope){
   await page.evaluate(key=>{const s=JSON.parse(localStorage.getItem(key));s.traditions=[{name:"Teatime tales",loc:"inn",every:2,first:1,hour:12,founders:[0,1],gatherings:2,last:1}];for(let i=0;i<8;i++)s.news.unshift({...s.news[0],id:++s.seq,title:"Fixture story "+i,body:"A long day in the garden. ".repeat(15)});localStorage.setItem(key,JSON.stringify(s));},key);
   await page.reload();await ready();
   if(width<781)await page.locator('[data-mobile-tab="events"]').click();
-  else {await scrollToSection("#eventsPanel");}
+  else {await scrollToSection("#traditionsPanel");}
   const tradition=page.locator(".trad-card");
   assert.equal(await tradition.evaluate(el=>el.open),width<781);
   assert.match(await tradition.innerText(),/Teatime tales/);
@@ -285,10 +287,10 @@ async function checkView(browser,base,width,height,scope){
    await page.waitForTimeout(100);
    assert(!(await page.evaluate(()=>document.body.classList.contains("desktop-map-docked"))),"No premature dock");
    assert(Math.abs((await page.locator("#map").boundingBox()).width-initialMapSize.width)<2);
-   // Scroll just past the original map, then check that the dock does not create a gap or shift content.
-   const boundary=await page.locator("#mapSlot").evaluate(el=>el.getBoundingClientRect().bottom+scrollY);
+   // Scroll just past Whisperbank, then check that the dock does not create a gap or shift content.
+
    const absoluteNews=await page.locator("#newsPanel").evaluate(el=>el.getBoundingClientRect().top+scrollY);
-   await page.evaluate(y=>scrollTo(0,y),Math.ceil(boundary)+5);
+   await page.evaluate(y=>scrollTo(0,y),Math.ceil(initialMapSize.y+initialMapSize.height*.81));
    await dockReady();
    const checkPin=async()=>{
     await dockReady();
@@ -296,8 +298,8 @@ async function checkView(browser,base,width,height,scope){
     const mapRect=await page.locator("#map").boundingBox(),dock=await pin.boundingBox(),viewport=await page.evaluate(()=>innerHeight);
     assert(mapRect.y>=0&&mapRect.y+mapRect.height<=viewport);
     assert(mapRect.width<initialMapSize.width*.8,"Dock map is meaningfully smaller");
-    assert(dock.height<viewport*.32,"Dock leaves most of the screen for reading");
-    assert((await page.locator("#mapSlot").boundingBox()).y+(await page.locator("#mapSlot").boundingBox()).height<=1,"Original slot is out of sight");
+    assert(dock.height<viewport*.36,"Dock leaves most of the screen for reading");
+    assert(mapRect.width>=viewport*.4,"Dock uses extra space");
     assert(await page.locator(".mobile-map-clock").isVisible());
     assert(await page.locator(".desktop-nav").isVisible());
     assert(await page.locator("#desktopDevTab").isVisible());
@@ -308,7 +310,7 @@ async function checkView(browser,base,width,height,scope){
    assert(Math.abs(await page.locator("#newsPanel").evaluate(el=>el.getBoundingClientRect().top+scrollY)-absoluteNews)<2,"Dock must not shift lower content");
    await page.locator('[data-desktop-jump="events"]').click();
    assert.equal(await page.locator("#eventsHeading").evaluate(el=>el===document.activeElement),true);
-   await page.evaluate(y=>scrollTo(0,y),Math.ceil(boundary)+5);
+   await page.evaluate(y=>scrollTo(0,y),Math.ceil(initialMapSize.y+initialMapSize.height*.81));
    await dockReady();
    await page.locator('[data-desktop-jump="news"]').click();
    assert.equal(await page.locator("#newsHeading").evaluate(el=>el===document.activeElement),true);
@@ -374,27 +376,25 @@ async function checkView(browser,base,width,height,scope){
    await page.reload();await ready();
    assert.equal(await page.locator("#encounterStatus").textContent(),"");
    if(width>=1150){
-    await scrollToSection("#eventsPanel");await page.waitForTimeout(200);
-    const cards=await page.locator(".trad-card").evaluateAll(nodes=>nodes.map(e=>e.getBoundingClientRect().top));
-    assert.equal(cards.length,6);assert.equal(new Set(cards).size,3);
-    const panels=await page.locator("#eventsPanel>.panel").evaluateAll(nodes=>nodes.map(e=>e.getBoundingClientRect().bottom));
-    assert(Math.abs(panels[0]-panels[1])<2);
+    await scrollToSection("#traditionsPanel");await page.waitForTimeout(200);
+    assert.equal(await page.locator(".trad-card").count(),6);
+    assert(await page.locator("#traditionsPanel").evaluate(el=>el.scrollWidth<=el.clientWidth));
     await page.screenshot({path:path.join(screenshots,width+"-traditions.png")});
     await page.evaluate(()=>scrollTo(0,0));
    }else await page.locator('[data-mobile-tab="residents"]').click();
    for(const id of [3,5]){
     await page.locator("#residentButton"+id).evaluate(el=>el.click());
-    await page.locator("#profile .profile>details").first().evaluate(el=>el.open=true);
+    await page.locator('#profile [data-history="3-5"]').evaluate(el=>el.click());
     const history=page.locator('#profile [data-evidence="3-5"]');
-    await history.evaluate(el=>{el.open=true;el.scrollIntoView({block:"center"});});
+    await history.evaluate(el=>el.scrollIntoView({block:"center"}));
     const copy=await history.innerText();
     assert.match(copy,/Otto apologized to Pip/);assert.match(copy,/Pip chose Sunpatch Garden/);
-    assert.match(copy,/Otto and Pip argued/);assert.match(copy,/Rivals .-50. → Rivals .-37./);
+    assert.match(copy,/Otto and Pip argued/);assert.match(copy,/remained rivals/);assert.doesNotMatch(copy,/What changed|→/);
     if(id===3)await page.screenshot({path:path.join(screenshots,width+"-pair.png")});
    }
    if(width<781)await page.locator('[data-mobile-tab="news"]').click();
-   const news=page.locator('#newsPanel [data-evidence="43"]');
-   await news.evaluate(el=>el.open=true);assert.match(await news.innerText(),/Otto apologized to Pip/);
+   const news=await page.locator("#newsPanel").innerText();
+   assert.match(news,/Otto apologized to Pip/);assert.doesNotMatch(news,/What changed|→/);
    // All fifteen pair outcomes survive, with just three simultaneous cues.
    if(width>=1150)await page.emulateMedia({reducedMotion:"no-preference"});
    await page.evaluate(key=>{
@@ -445,7 +445,7 @@ async function checkView(browser,base,width,height,scope){
    assert.equal((await state()).tick,21);
    await page.screenshot({path:path.join(screenshots,width+"-natural.png")});
    if(width>=1150){
-    await page.waitForFunction(()=>!document.querySelector("#encounterStatus").textContent,null,{timeout:12000});
+    await page.waitForFunction(()=>!document.querySelector("#encounterStatus").textContent,null,{timeout:35000});
     await page.screenshot({path:path.join(screenshots,width+"-recent.png")});
    }
    await page.reload();await ready();
@@ -487,6 +487,30 @@ async function checkView(browser,base,width,height,scope){
    await page.locator("#devChat").evaluate(el=>el.scrollIntoView({block:"center"}));
    await page.screenshot({path:path.join(screenshots,width+"-chat.png")});
   }
+  assert.equal(await page.evaluate(()=>window.qaLiveKeyReads),0);
+  // Exercise the sandbox tool, map, feed and profile as one visitor journey.
+  await tools.evaluate(el=>el.open=true);
+  await page.locator("#devRandom").uncheck();
+  await page.locator("#devFirst").selectOption("0");
+  await page.locator("#devSecond").selectOption("5");
+  await page.locator("#devKind").selectOption("dispute");
+  await page.locator("#devPlace").selectOption("garden");
+  await page.locator("#devStage").click();
+  const staged=(await state()).social.at(-1);
+  assert.deepEqual(staged.ids,[0,5]);assert.equal(staged.kind,"dispute");
+  const bubble=page.locator("#cue-"+staged.id),row=page.locator("#exchange-"+staged.id);
+  await bubble.waitFor({state:"visible",timeout:5000});
+  await page.screenshot({path:path.join(screenshots,width+"-staged.png")});
+  await bubble.focus();await bubble.press("Enter");
+  assert(await row.evaluate(el=>el===document.activeElement));
+  assert.match(await row.innerText(),/Sandbox test/);
+  assert.match(await row.innerText(),/Mara and Pip argued/);
+  await row.locator('[data-speaker="5"]').click();
+  assert.equal(await page.locator("#residentButton5").getAttribute("aria-expanded"),"true");
+  assert.match(await page.locator("#profile .memory-list").innerText(),/Mara and Pip argued/);
+  assert.doesNotMatch(await page.locator("#profile").innerText(),/What changed|→/);
+  await page.reload();await ready();
+  assert.equal(await bubble.count(),0);assert.match(await row.innerText(),/Recent/);
   assert.equal(await page.evaluate(()=>window.qaLiveKeyReads),0);
   assert.deepEqual(apiCalls,[]);assert.deepEqual(errors,[]);
   console.log(width+"x"+height+": sandbox, layout, profile, guide, reload, catch-up, pause and reset passed.");

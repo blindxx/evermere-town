@@ -58,7 +58,7 @@ test("dispute, taking space, intervening drift and a repair are traceable from b
  for(const id of [24,30,34,35,39,43])assert.equal(profile.split('data-encounter="'+id+'"').length,2);
  for(const item of [s.news[0],s.people[3].mem[0],s.people[5].mem[0]]){
   assert.equal(item.socialId,repair.id);
-  assert.match(linkedHistory(s,T,String,item),/Rivals \(-50\) → Rivals \(-37\)/);
+  assert.match(linkedHistory(s,T,String,item),/tension eased, though they remained rivals/);
  }
 });
 test("gatherings have a single record for all participants, drift is separate, mood stays bounded",()=>{
@@ -106,7 +106,7 @@ test("cues wait for arrival, respect route changes, pause, catch-up and one cue 
  assert.equal(show(0).length,0);
  q.observe(s,24,0);pos[3].arrived=false;
  assert(!show(1).some(e=>e.id===2));pos[3].arrived=true;
- assert(show(2).some(e=>e.id===2));assert.equal(show(8002).length,0);
+ assert(show(2).some(e=>e.id===2));assert.equal(show(30002).length,0);
  assert.equal(JSON.stringify(s),before);
  for(const args of [[24,2],[21,0],[24,0,true]]){
   q.observe(s,...args);assert.equal(show(8100).length,0);
@@ -136,11 +136,11 @@ test("actual walking residents return from local strolls and hold a readable cue
    advance(pos,s.people,T.LOC,100,speed,false,false,q.participants(s));
    if(q.visible(s,pos,T.LOC,ms).some(x=>x.id===e.id)){start??=ms;shown+=100;}
   }
-  assert(start>0,"Waited for both arrivals");assert.equal(shown,8000,"Cue stays visible for its full duration");
+  assert(start>0,"Waited for both arrivals");assert.equal(shown,30000,"Cue stays visible for its full duration");
   assert.equal(q.participants(s),null);assert.equal(JSON.stringify(s),before);
  }
 });
-test("headcounts exclude passers-by and only an observed meeting leaves a timed marker",()=>{
+test("headcounts exclude passers-by and only observed meetings count as recent",()=>{
  const {neighborsAt}=require("../public/motion");
  const {s}=run(25),q=encounterCues(),pos=create(s.people,T.LOC);
  const meeting=s.social.find(e=>e.tick===25&&e.kind==="dispute");
@@ -154,7 +154,7 @@ test("headcounts exclude passers-by and only an observed meeting leaves a timed 
  assert(!q.recent(s).includes(meeting));
  pos[i].arrived=true;
  q.visible(s,pos,T.LOC,1000);
- assert.equal(q.visible(s,pos,T.LOC,9000).length,0);
+ assert.equal(q.visible(s,pos,T.LOC,31000).length,0);
  assert(q.recent(s).includes(meeting));
  s.people[j].loc="home"+j;
  assert(!q.recent(s).includes(meeting));

@@ -54,7 +54,7 @@ function persistSandbox(){
 }
 function refreshEncounterControl(){
  const catchingUp=TownSandbox.pendingTicks(s,Date.now())>0;
- $("devNextEncounter").disabled=s.paused||catchingUp;
+ $("devStage").disabled=$("devNextEncounter").disabled=s.paused||catchingUp;
  $("encounterHelp").textContent=catchingUp?"Town catching up… Jump will be available when caught up.":"Advances and saves up to one town day. Resume the clock first if paused.";
  if(!catchingUp&&$("devStatus").textContent==="Town catching up. Try again when caught up.")$("devStatus").textContent="Catch-up complete. Ready for testing.";
 }
@@ -66,7 +66,11 @@ function sandboxAction(type,fields={}){
   s=TownSandbox.apply(s,{type,...fields},Date.now());
   const seeking=type==="nextEncounter";
   const found=seeking&&s.social?.find(e=>e.tick===s.tick&&Town.isEncounter(e));
-  if(seeking){
+  const staged=type==="stageEncounter";
+  if(staged){
+   positions=TownMotion.create(s.people,LOC);
+   cues.observe(s,s.tick-1,oldId,document.hidden);
+  }else if(seeking){
    // Align to the destination after the explicit jump. Show only its final
    // tick, never the intervening history or a closed-tab catch-up.
    positions=TownMotion.create(s.people,LOC);
@@ -76,7 +80,13 @@ function sandboxAction(type,fields={}){
   if(type==="reset"||s!==previous||s.tick-oldTick>8||(s.paused&&s.people.some((a,i)=>a.loc!==oldLoc[i])))positions=TownMotion.create(s.people,LOC);
   if(persistSandbox()){
    $("devStatus").textContent=seeking?(found?TownGuide.account(found,Town)+" · "+LOC[found.loc].name:"One town day passed without a pair encounter."):"Applied: "+type;
-   if(found){
+   if(staged){
+    const entry=fields.kind==="chat"?s.chats.at(-1):s.social.at(-1);
+    $("devStatus").textContent="Sandbox test · "+TownGuide.account(entry,Town);
+    desktopPanels.aroundBody=true;refreshDashboardPanels();
+    $("encounters").scrollTop=0;
+   }
+   if(found||staged){
     if(isResidentMobile())setMobileView("town");else jumpDesktopSection("town");
    }
   }
@@ -183,7 +193,7 @@ function selectResident(i,toggle=false){
  else if(!isResidentMobile())revealDesktopResident(i);
 }
 function initResidentCards(){
- $("people").innerHTML=PEOPLE.map((p,i)=>'<button type="button" class="person" id="residentButton'+i+'" data-person="'+i+'"><span class="portrait" style="background:'+p.color+'">'+p.icon+'</span><span><b>'+escape(p.name)+' &middot; '+escape(p.role)+'</b><small id="residentActivity'+i+'"></small></span><span class="mood" id="residentMood'+i+'"></span><span class="resident-chevron" aria-hidden="true"></span></button><div class="resident-slot" id="residentSlot'+i+'"></div>').join("");
+ $("people").innerHTML=PEOPLE.map((p,i)=>'<button type="button" class="person" id="residentButton'+i+'" data-person="'+i+'"><span class="portrait" style="background:'+p.color+'">'+p.icon+'</span><span class="person-copy"><b>'+escape(p.name)+'<span class="resident-role"> &middot; '+escape(p.role)+'</span></b><small id="residentActivity'+i+'"></small></span><span class="mood" id="residentMood'+i+'"></span><span class="resident-chevron" aria-hidden="true"></span></button><div class="resident-slot" id="residentSlot'+i+'"></div>').join("");
  PEOPLE.forEach((p,i)=>{$("residentButton"+i).onclick=()=>selectResident(i,true);});
  residentMobileMedia?.addEventListener?.("change",()=>{refresh();refreshDashboardPanels();});
 }
@@ -213,16 +223,18 @@ function setMobileView(view){
  if(view!=="town")$(mobileViews[view]).focus?.({preventScroll:true});
  return true;
 }
-const desktopPanels={residentsBody:true,traditionsBody:true,newsBody:true};
+const desktopPanels={aroundBody:true,residentsBody:true,traditionsBody:true,newsBody:true};
 function refreshDashboardPanels(){
  document.querySelectorAll("[data-panel-toggle]").forEach(button=>{
-  const id=button.dataset.panelToggle,open=isResidentMobile()||desktopPanels[id];
+  const id=button.dataset.panelToggle,open=(id!=="aroundBody"&&isResidentMobile())||desktopPanels[id];
   $(id).hidden=!open;button.textContent=open?"Hide":"Show";button.setAttribute("aria-expanded",String(open));
  });
 }
 function showDesktopResident(){
  desktopPanels.residentsBody=true;refreshDashboardPanels();
- window.scrollTo(0,0);
+ // Allow room for the dock even when the jump starts at the full map.
+ const top=$("residentsPanel").getBoundingClientRect().top+window.scrollY;
+ window.scrollTo(0,Math.max(0,top-Math.min(355,window.innerHeight*.30+28)));
  revealDesktopResident(selected);
  $("residentButton"+selected).focus?.({preventScroll:true});
 }
@@ -240,8 +252,8 @@ function jumpDesktopSection(view){
 }
 function initDesktopScroll(){
  if(typeof window.ResizeObserver!=="function")return;
- const canvas=$("map"),wrap=canvas.closest(".mapwrap"),slot=$("mapSlot"),root=document.documentElement,residents=$("residentsBody"),stories=$("newsStories"),aside=$("residentsPanel").parentElement;
- let docked=false,pending=false,resizePending=false;
+ const canvas=$("map"),wrap=canvas.closest(".mapwrap"),slot=$("mapSlot"),root=document.documentElement,residents=$("residentsBody"),stories=$("newsStories"),aside=$("aroundPanel");
+ let docked=false,pending=false,resizePending=false,threshold=0;
  function undock(){
   if(!docked)return;
   docked=false;document.body.classList.remove("desktop-map-docked");
@@ -254,11 +266,7 @@ function initDesktopScroll(){
   // The slot's document position is stable regardless of the banner's
   // placement. Move the notice below only after the clock row leaves view.
   document.body.classList.toggle("desktop-event-below",desktop&&slot.getBoundingClientRect().top<=-32);
-  // Use the full remaining viewport at the top of the dashboard, rather
-  // than an arbitrarily short fixed panel or a panel extending offscreen.
   if(desktop){
-   const room=Math.max(180,Math.floor(window.innerHeight-aside.getBoundingClientRect().top-window.scrollY-12))+"px";
-   if(root.style.getPropertyValue("--resident-room")!==room)root.style.setProperty("--resident-room",room);
    // Preserve the map's native aspect ratio; use the full column unless
    // its bottom would be below the initial desktop viewport. Use document
    // coordinates so scrolling never changes the size of the undocked map.
@@ -268,16 +276,20 @@ function initDesktopScroll(){
     if(root.style.getPropertyValue("--overview-map-width")!==width)root.style.setProperty("--overview-map-width",width);
    }
   }else{
-   root.style.removeProperty("--resident-room");
+
    root.style.removeProperty("--overview-map-width");
   }
   residents.classList.toggle("resident-overflow",desktop&&residents.scrollHeight>residents.clientHeight+1);
   stories.classList.toggle("news-overflow",desktop&&stories.scrollHeight>stories.clientHeight+1);
   if(!desktop){undock();return;}
   // The boundary belongs to the original, in-flow map, never the dock.
-  // Its entire height must have scrolled past before the compact layout begins.
+  // Measure Whisperbank against the full canvas, never the resized dock.
   const box=slot.getBoundingClientRect();
-  if(box.bottom>0){undock();return;}
+  if(!docked){
+   const map=canvas.getBoundingClientRect();
+   threshold=map.top-box.top+map.height*.78;
+  }
+  if(box.top+threshold>0){undock();return;}
   if(!docked){
    slot.style.height=box.height+"px";
    docked=true;document.body.classList.add("desktop-map-docked");
@@ -287,7 +299,11 @@ function initDesktopScroll(){
  function schedule(){if(!pending){pending=true;requestAnimationFrame(update);}}
  window.addEventListener("scroll",schedule,{passive:true});
  window.addEventListener("resize",()=>{resizePending=true;schedule();},{passive:true});
- const observer=new window.ResizeObserver(schedule);observer.observe(wrap);observer.observe(residents);observer.observe($("people"));observer.observe(stories);observer.observe($("headline"));observer.observe($("articles"));observer.observe(aside);observer.observe(document.querySelector("body>header"));observer.observe(document.querySelector(".maphead"));
+ const observer=new window.ResizeObserver(()=>{
+  const feed=$("encounters");
+  feed.classList.toggle("has-overflow",feed.scrollHeight>feed.clientHeight+1);
+  schedule();
+ });observer.observe($("encounters"));observer.observe(wrap);observer.observe(residents);observer.observe($("people"));observer.observe(stories);observer.observe($("headline"));observer.observe($("articles"));observer.observe(aside);observer.observe(document.querySelector("body>header"));observer.observe(document.querySelector(".maphead"));
  new window.MutationObserver(schedule).observe(document.body,{attributes:true,attributeFilter:["class"]});
  schedule();
 }
@@ -336,19 +352,51 @@ function refreshQuickResident(p,a){
  $("quickMood").innerHTML=TownGuide.chip(mood(a));
  $("quickEnergy").innerHTML='Energy: '+TownGuide.energyChip(a.energy);
  $("quickGoal").textContent=p.goal;
- $("quickProgress").textContent=Math.round(a.progress)+"%";
+ $("quickProgress").textContent="Chapter "+(a.accomplished+1);
  $("quickMeter").innerHTML=TownGuide.track(a.progress,"Ambition progress");
+}
+let memoryLimit=3;
+function memories(a){
+ const items=a.mem.slice(0,memoryLimit).map(m=>{
+  const row=m.socialId&&s.social?.find(e=>e.id===m.socialId);
+  const when=row?stamp(row):"Day "+m.day;
+  const copy=row&&Town.isEncounter(row)?TownGuide.account(row,Town):m.text;
+  return '<li><span class="memory-day">'+escape(when)+'</span>'+escape(copy)+' '+TownGuide.linkedHistory(s,Town,time,m)+'</li>';
+ }).join("");
+ const more=a.mem.length>3?'<button type="button" class="history-more" id="moreMemories">'+(memoryLimit===3?"Show older memories":"Show fewer memories")+'</button>':"";
+ return '<div class="profile-detail-head"><b>Personal memories</b></div>'+(items?'<ul class="memory-list">'+items+'</ul>'+more:'<p>Memories will appear here.</p>');
 }
 function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("mapClockDay").textContent=$("date").textContent;$("mapClockTime").textContent=$("time").textContent;$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=s.traditions.length+" tradition"+(s.traditions.length===1?"":"s");$("historyCount").textContent=s.news.length+" stories";
  refreshResidentCards();
 
  let p=PEOPLE[selected], a=s.people[selected];refreshQuickResident(p,a);const sameProfile=renderedResident===selected;
- const oldOpen=sameProfile?[...$("profile").querySelectorAll(".profile>details")].map(x=>x.open):[];
- const opened=sameProfile?new Set([...$("profile").querySelectorAll(".evidence[open]")].map(x=>x.dataset.evidence)):new Set();
+ if(!sameProfile)memoryLimit=3;
+ const activeControl=document.activeElement;
+ const oldHistory=activeControl?.dataset?.history;
+ const selectedPair=sameProfile?$("profile").querySelector?.("[data-history][aria-expanded=true]")?.dataset.history:null;
  renderedResident=selected;
  const info=TownGuide.help;
- $("profile").innerHTML='<div class="profile"><div class="profile-heading"><span class="profile-portrait" style="background:'+p.color+'">'+p.icon+'</span><div><h4>'+p.name+'</h4><div class="tag">'+p.role+' · '+p.trait+'</div></div></div><p class="profile-bio">'+p.bio+'</p><div class="profile-current"><div class="tag">CURRENT ACTIVITY</div><strong>'+escape(a.activity)+'</strong><div class="tag">'+escape(LOC[a.loc].name)+'</div></div><div class="profile-metrics"><div class="metric-row"><b>Mood '+info("wellbeing","What mood means")+'</b>'+TownGuide.chip(mood(a))+'</div>'+TownGuide.track(a.mood,mood(a))+'<div class="metric-row"><b>Energy '+info("wellbeing","What energy means")+'</b>'+TownGuide.energyChip(a.energy)+'</div>'+TownGuide.energyTrack(a.energy)+'<div class="metric-row"><b>Personal journey '+info("wellbeing","How ambition chapters and achievements work")+'</b></div>'+TownGuide.chapter(a,p)+'</div><div class="profile-detail-head"><b>Connections</b>'+info("relationships","What relationship scores mean")+'</div><details '+(oldOpen[0]?"open":"")+'><summary>Relationships</summary>'+PEOPLE.map((x,j)=>{if(j===selected)return "";const score=s.rel[pair(j,selected)],label=relation(score);return '<div class="rel-card"><div class="rel"><span><span aria-hidden="true">'+x.icon+'</span> '+x.name+'</span>'+TownGuide.chip(label)+'</div>'+TownGuide.track(score,label,-100,100)+TownGuide.pairHistory(s,Town,time,selected,j,opened.has(pair(selected,j)))+'</div>';}).join("")+'</details><details '+(oldOpen[1]?"open":"")+'><summary>Personal memories ('+a.mem.length+')</summary>'+(a.mem.length?'<ul class="memory-list">'+a.mem.map(m=>'<li><span class="memory-day">Day '+m.day+'</span>'+escape(m.text)+TownGuide.linkedHistory(s,Town,time,m,opened.has(String(m.socialId)))+'</li>').join("")+'</ul>':'<div class="tag">A new chapter. Memories will accumulate.</div>')+'</details></div>';
-
+ $("profile").innerHTML='<div class="profile"><div class="profile-heading"><span class="profile-portrait" style="background:'+p.color+'">'+p.icon+'</span><div><h4>'+p.name+'</h4><div class="tag">'+p.role+' · '+p.trait+'</div></div></div><p class="profile-bio">'+p.bio+'</p><div class="profile-current"><div class="tag">CURRENT ACTIVITY</div><strong>'+escape(a.activity)+'</strong><div class="tag">'+escape(LOC[a.loc].name)+'</div></div><div class="profile-metrics"><div class="metric-row"><b>Mood '+info("wellbeing","What mood means")+'</b>'+TownGuide.chip(mood(a))+'</div>'+TownGuide.track(a.mood,mood(a))+'<div class="metric-row"><b>Energy '+info("wellbeing","What energy means")+'</b>'+TownGuide.energyChip(a.energy)+'</div>'+TownGuide.energyTrack(a.energy)+'<div class="metric-row"><b>Personal journey '+info("wellbeing","How ambition chapters and achievements work")+'</b></div>'+TownGuide.chapter(a,p)+'</div><div class="profile-detail-head"><b>Relationships</b>'+info("relationships","How relationships change")+'</div>'+PEOPLE.map((x,j)=>{
+  if(j===selected)return "";
+  const key=pair(j,selected),score=s.rel[key],label=relation(score),open=key===selectedPair;
+  const history=TownGuide.pairHistory(s,Town,time,selected,j);
+  return '<div class="rel-card"><button type="button" class="rel pair-toggle" data-history="'+key+'" aria-controls="history-'+key+'" aria-expanded="'+open+'"><span>'+x.icon+' '+x.name+'</span>'+TownGuide.chip(label)+'<span class="history-label">Shared history</span></button>'+TownGuide.track(score,label,-100,100)+'<div id="history-'+key+'" '+(open?'':'hidden')+'>'+history+'</div></div>';
+ }).join("")+memories(a)+'</div>';
+ for(const b of $("profile").querySelectorAll("[data-history]")){
+  b.onclick=()=>{
+   const expand=b.getAttribute("aria-expanded")!=="true";
+   for(const other of $("profile").querySelectorAll("[data-history]")){
+    other.setAttribute("aria-expanded",String(other===b&&expand));
+    $("history-"+other.dataset.history).hidden=other!==b||!expand;
+   }
+  };
+  if(oldHistory===b.dataset.history&&sameProfile)b.focus({preventScroll:true});
+ }
+ if($("moreMemories")){
+  $("moreMemories").onclick=()=>{memoryLimit=memoryLimit===3?35:3;refresh();};
+  if(activeControl?.id==="moreMemories")$("moreMemories").focus({preventScroll:true});
+ }
+ updateFeed();
  $("eventOptions").innerHTML=EVENTS.map(e=>'<button class="event" data-event="'+e.id+'" '+(!sandboxMode&&s.lastEvent===d?"disabled":"")+'><span>'+e.icon+'</span><span class="event-copy"><b>'+escape(e.name)+'</b><small>'+escape(e.desc)+'</small></span></button>').join("");document.querySelectorAll("[data-event]").forEach(b=>b.onclick=()=>{edition=null;action("event",{event:b.dataset.event});});
  const activeEvent=Town.eventById(s.event?.id);
  updateEventNotice(activeEvent);
@@ -358,6 +406,7 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
   const chat=s.chats?.at(-1);
   $("devChat").textContent=chat?"Latest chat · Day "+day(chat)+" · "+time(hour(chat))+" · "+LOC[chat.loc].name+" — "+TownGuide.account(chat,Town):"";
   $("devChat").hidden=!chat;
+  $("devScores").textContent=p.name+" · Mood "+Math.round(a.mood)+" · Energy "+Math.round(a.energy)+" · Ambition "+Math.round(a.progress)+"% · Bonds: "+PEOPLE.flatMap((other,j)=>j===selected?[]:[other.name+" "+s.rel[pair(j,selected)]]).join(", ");
   $("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
  newspaper();$("mapHint").textContent="Following "+PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
 }
@@ -368,8 +417,7 @@ function newspaper(){
  $("older").disabled=index<0||index>=days.length-1;$("newer").disabled=index<=0;
  $("older").onclick=()=>{if(index>=0&&index<days.length-1){edition=days[index+1];newspaper();$("newsStories").scrollTop=0;}};
  $("newer").onclick=()=>{if(index>0){edition=index===1?null:days[index-1];newspaper();$("newsStories").scrollTop=0;}};
- const openNews=new Set([...$("newsStories").querySelectorAll(".evidence[open]")].map(x=>x.dataset.evidence));
- const article=(n,heading)=>'<div class="'+(heading?"headline":"article")+'"><div class="kicker">'+escape(n.kind).toUpperCase()+' · '+time(n.hour)+'</div><'+(heading?"h3":"h4")+'>'+escape(n.title)+'</'+(heading?"h3":"h4")+'><p>'+escape(n.body)+'</p>'+TownGuide.linkedHistory(s,Town,time,n,openNews.has(String(n.socialId)))+'</div>';
+ const article=(n,heading)=>'<div class="'+(heading?"headline":"article")+'"><div class="kicker">'+escape(n.kind).toUpperCase()+' · '+time(n.hour)+'</div><'+(heading?"h3":"h4")+'>'+escape(n.title)+'</'+(heading?"h3":"h4")+'><p>'+escape(n.body)+' '+TownGuide.linkedHistory(s,Town,time,n)+'</p></div>';
  $("headline").innerHTML=stories[0]?article(stories[0],true):"No news yet.";
  $("articles").innerHTML=stories.slice(1,expanded?undefined:8).map(n=>article(n,false)).join("");
  if(stories.length>8){const b=document.createElement("button");b.textContent=expanded?"Show fewer stories":"Read "+(stories.length-8)+" more stories";b.className="event";b.style.marginTop="12px";b.onclick=()=>{expandedEdition=expanded?null:current;newspaper();};$("articles").append(b);}
@@ -460,49 +508,133 @@ function drawResident(c,x,y,i,t){let p=PEOPLE[i],a=s.people[i],moving=positions[
  activityProp(c,x,y,i,t);
  if(i===selected||i===hover){let w=42;round(c,x-w/2,yy-59,w,17,6,"#2f4839","#f8f0d3");text(c,p.name,x,yy-50,"bold 11px Arial","#fff6df");}
 }
-// Keep headcounts separate from live bubbles and from the event banner.
-function drawGroupMarkers(c,active){
- const recent=cues.recent(s);
- for(const [loc,ids] of TownMotion.neighborsAt(s,positions)){
-  if(active.some(e=>e.loc===loc))continue;
-  const {x,y}=LOC[loc],top=y-103;
-  const seen=recent.find(e=>e.loc===loc&&e.ids.every(i=>ids.includes(i)));
-  if(seen){
-   const [mark,fill,ink]=cueStyle(seen);
-   round(c,x-44,top,88,24,12,fill,ink,1.5);
-   text(c,mark,x-31,top+11,"bold 17px Arial",ink);
-   text(c,time(hour(seen)),x+9,top+12,"bold 13px Arial",ink);
-  }else{
-   round(c,x-22,top,44,23,11,"#345044","#fff6db",1.4);
-   for(const dx of [-13,-6]){
-    ellipse(c,x+dx,top+9,2.6,2.6,"#fff6db");
-    ellipse(c,x+dx,top+15,3.7,2.8,"#fff6db");
-   }
-   text(c,String(ids.length),x+9,top+12,"bold 15px Arial","#fff6db");
-  }
+// Share the same expression and accessible name between map and feed.
+const symbols={
+ chat:["•••","Conversation","#fff9de","#37583f"],moment:["😊","Friendly moment","#fff0bd","#775011"],
+ dispute:["😠","Argument","#ffe1d2","#913b30"],repair:["♥","Reconciliation","#ffe6e7","#973957"],
+ apology:["♥","Apology","#ffe6e7","#973957"],gathering:["✿","Gathering","#e1efd9","#426348"],
+ space:["↝","Giving space","#e7e8f2","#565977"]
+};
+function speaker(i){
+ return '<button type="button" class="speaker" data-speaker="'+i+'">'+escape(PEOPLE[i].name)+'</button>';
+}
+function stamp(e){
+ return "Day "+day(e)+" · "+time(hour(e))+" · "+LOC[e.loc].name;
+}
+const residentNames=new RegExp("\\b("+PEOPLE.map(p=>p.name).join("|")+")\\b","g");
+function entryMarkup(e){
+ const [mark,label,paper,ink]=symbols[e.kind];
+ const test=sandboxMode&&Array.isArray(s.sandboxTests)&&s.sandboxTests.includes(e.id);
+ const heading='<div class="stamp"><span class="symbol" title="'+label+'" aria-label="'+label+'" style="--cue-paper:'+paper+';--cue-ink:'+ink+'">'+mark+'</span>'+
+  '<span>'+escape(stamp(e))+'</span>'+(test?'<b>Sandbox test</b>':'')+'<span class="now">Recent</span></div>';
+ let body;
+ if(e.kind==="chat"){
+  body=Town.dialogue(e).map(line=>'<p>'+speaker(line.id)+' “'+escape(line.text)+'”</p>').join("");
+ }else{
+  // Only resident names from the record become links, never imported HTML.
+  const copy=TownGuide.account(e,Town),linked=escape(copy).replace(residentNames,name=>{
+   const i=e.ids.find(id=>PEOPLE[id].name===name);
+   return i===undefined?name:speaker(i);
+  });
+  body='<p>'+(e.kind==="gathering"?e.ids.map(speaker).join(", ")+" · ":"")+linked+'</p>';
+  const effects=TownGuide.effects(e,Town);
+  if(effects)body+='<p class="outcome">'+escape(effects)+'</p>';
+ }
+ return heading+body;
+}
+let feedSignature="",highlighted=null;
+function updateFeed(){
+ const list=$("encounters");
+ const rows=[...(s.chats||[]),...(s.social||[]).filter(e=>e.kind!=="drift")].reverse().sort((a,b)=>b.tick-a.tick);
+ const signature=JSON.stringify([rows,s.sandboxTests,rows.length?null:s.people.map(a=>[a.loc,a.activity])]);
+ if(signature===feedSignature)return;
+ feedSignature=signature;
+ const pinned=list.scrollTop>4;
+ const top=list.getBoundingClientRect().top;
+ const old=[...list.querySelectorAll(".exchange")];
+ const anchor=pinned&&old.find(el=>el.getBoundingClientRect().bottom>top);
+ const offset=anchor&&anchor.getBoundingClientRect().top-top;
+ const active=document.activeElement?.closest?.(".exchange");
+ const focused=active&&document.activeElement.dataset.speaker;
+ const first=old[0]?.id;
+ list.innerHTML=rows.length?rows.map(e=>'<article tabindex="-1" class="exchange" id="exchange-'+e.id+'">'+entryMarkup(e)+'</article>').join(""):
+
+  '<div class="quiet-town"><strong>A quiet moment</strong>Conversations will appear here. In the meantime, follow a neighbor.</div>'+
+  s.people.map((a,i)=>'<div class="quiet-activity"><span aria-hidden="true">'+PEOPLE[i].icon+'</span><div>'+speaker(i)+' · '+escape(LOC[a.loc].name)+'<br>'+escape(a.activity)+'</div></div>').join("");
+ if(anchor&&$(anchor.id)){
+  list.scrollTop+=$(anchor.id).getBoundingClientRect().top-top-offset;
+  if(first!==list.firstElementChild.id)$("newEntries").hidden=false;
+ }else{list.scrollTop=0;$("newEntries").hidden=true;}
+ if(active&&$(active.id)){
+  const target=focused?$(active.id).querySelector('[data-speaker="'+focused+'"]'):$(active.id);
+  target?.focus({preventScroll:true});
+ }
+ list.classList.toggle("has-overflow",list.scrollHeight>list.clientHeight+1);
+ markLive();
+}
+function markLive(){
+ for(const el of $("encounters").querySelectorAll(".exchange .now")){
+  const live=spokenCues.split(",").some(id=>el.closest(".exchange").id==="exchange-"+id);
+  el.textContent=live?"Now":"Recent";
  }
 }
-function cueStyle(e){
- return e.kind==="moment"||e.kind==="chat"?["…","#fff8df","#385740"]:e.kind==="dispute"?["!","#ffe1ce","#983e2c"]:["♥","#e1f1d9","#38734b"];
+function openExchange(id){
+ const row=$("exchange-"+id);
+ if(!row)return;
+ if(isResidentMobile()&&mobileView!=="town")setMobileView("town");
+ desktopPanels.aroundBody=true;refreshDashboardPanels();
+ const list=$("encounters");
+ if(isResidentMobile())$("aroundPanel").scrollIntoView({block:"start"});
+ else window.scrollTo(0,0);
+ highlighted?.classList.remove("chosen");highlighted=row;row.classList.add("chosen");
+ list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top;
+ row.focus({preventScroll:true});
+}
+function initFeed(){
+ $("encounters").addEventListener("scroll",()=>{if($("encounters").scrollTop<5)$("newEntries").hidden=true;});
+ $("newEntries").onclick=()=>{$("encounters").scrollTop=0;$("newEntries").hidden=true;$("encounters").focus();};
+ $("encounters").onclick=event=>{
+  const button=event.target.closest("[data-speaker]");
+  if(!button)return;
+  followNeighbor(Number(button.dataset.speaker));
+ };
+ $("mapCues").onclick=event=>{
+  const cue=event.target.closest("[data-exchange]");
+  if(cue)openExchange(cue.dataset.exchange);
+ };
+}
+function followNeighbor(id){
+ if(isResidentMobile())setMobileView("residents");
+ selectResident(id);
+ if(!isResidentMobile())showDesktopResident();
+ else $("residentButton"+id).focus?.({preventScroll:true});
 }
 let spokenCues="";
-function drawEncounters(c){
+function drawEncounters(){
  const active=cues.visible(s,positions,LOC,performance.now());
  const ids=active.map(e=>e.id).join(",");
- if(ids!==spokenCues){
-  spokenCues=ids;$("encounterStatus").textContent=active.map(e=>TownGuide.account(e,Town)).join(" ");
- }
- drawGroupMarkers(c,active);
- const lanes=new Map();
+ if(ids===spokenCues)return;
+ spokenCues=ids;
+ $("encounterStatus").textContent=active.map(e=>TownGuide.account(e,Town)).join(" ");
+ const bubbles=$("mapCues");
+ const seen=new Set();
  for(const e of active){
-  const [a,b]=e.ids.map(i=>positions[i]);
-  const lane=lanes.get(e.loc)||0;lanes.set(e.loc,lane+1);
-  const x=(a.x+b.x)/2+(lane===1?54:lane===2?-54:0),y=Math.max(20,Math.min(a.y,b.y)-84);
-  const [mark,fill,ink]=cueStyle(e);
-  path(c,[[x-7,y+12],[x,y+22],[x+7,y+12]],fill,ink,2);
-  round(c,x-22,y-16,44,32,12,fill,ink,2);
-  text(c,mark,x,y+(mark==="…"?-4:0),"bold 25px Arial",ink);
+  const [mark,label,paper,ink]=symbols[e.kind];
+  const site=LOC[e.loc],group=active.filter(other=>other.loc===e.loc);
+  const offset=group.indexOf(e)-(group.length-1)/2;
+  const description=label+" · "+e.ids.map(i=>PEOPLE[i].name).join(" & ")+" · "+stamp(e)+" — "+TownGuide.account(e,Town)+" "+TownGuide.effects(e,Town);
+  const id="cue-"+e.id;
+  seen.add(id);
+  if($(id))continue;
+  const button=document.createElement("button");
+  button.type="button";button.className="map-cue";button.id=id;
+  button.setAttribute("data-exchange",e.id);
+  button.setAttribute("aria-label",description);button.title=description;
+  button.style.cssText="--cue-ink:"+ink+";--cue-paper:"+paper+";left:calc("+site.x/10+"% + "+offset*47+"px);top:"+Math.max(11,(site.y-88)/6.6)+"%";
+  button.textContent=mark;bubbles.append(button);
  }
+ for(const button of bubbles.querySelectorAll("button"))if(!seen.has(button.id))button.remove();
+ markLive();
 }
 function draw(t,dt){
  const reduced=reducedMotion.matches;
@@ -521,10 +653,10 @@ function draw(t,dt){
  }
  if(sandboxMode){const moving=positions.filter(p=>p.moving).length;const status="Tick "+s.tick+" · "+moving+" of "+positions.length+" moving";if($("devInspector").textContent!==status)$("devInspector").textContent=status;}
  displayPos.sort((a,b)=>a.y-b.y).forEach(p=>drawResident(ctx,p.x,p.y,p.i,vt));
- drawEncounters(ctx);
+ drawEncounters();
 }
 function hit(e){let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;return displayPos.slice().reverse().find(p=>Math.hypot(p.x-x,p.y-17-y)<28)?.i??-1;}
-canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0){selectResident(i);if(!isResidentMobile())showDesktopResident();}});
+canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";canvas.title=hover<0?"":PEOPLE[hover].name+" · "+s.people[hover].activity+" · "+LOC[s.people[hover].loc].name;});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0)followNeighbor(i);});
 function frame(t){const dt=Math.max(0,t-last);last=t;draw(t,Math.min(dt,80));requestAnimationFrame(frame);}
 document.addEventListener("visibilitychange",()=>{if(document.hidden){stopEventPulse();cues.clear();}if(!document.hidden){if(sandboxMode)advanceSandbox(true);else if(accessKey)enqueue().then(schedulePoll);}});
 function initSandbox(){
@@ -545,12 +677,23 @@ function initSandbox(){
  $("devWeather").onchange=()=>action("weather",{weather:$("devWeather").value});
  $("devMove").onclick=()=>action("move",{person:selected,loc:$("devLocation").value});
  $("devGather").onclick=()=>action("gather");
+ const peopleOptions=PEOPLE.map((p,i)=>'<option value="'+i+'">'+escape(p.name)+'</option>').join("");
+ $("devFirst").innerHTML=$("devSecond").innerHTML=peopleOptions;
+ $("devSecond").value="1";
+ $("devRandom").onchange=()=>{$("devPair").hidden=$("devRandom").checked;};
+ $("devPlace").innerHTML=Object.entries(LOC).filter(([id])=>!id.startsWith("home")).map(([id,l])=>'<option value="'+id+'">'+escape(l.name)+'</option>').join("");
+ $("devStage").onclick=()=>action("stageEncounter",{
+  first:$("devRandom").checked?null:Number($("devFirst").value),
+  second:$("devRandom").checked?null:Number($("devSecond").value),
+  loc:$("devPlace").value,kind:$("devKind").value
+ });
  $("devNextEncounter").onclick=()=>action("nextEncounter");
  $("devForceEvent").onclick=()=>action("forceEvent",{event:$("devEvent").value});
  $("devReset").onclick=()=>$("reset").onclick();
  persistSandbox();if(loaded.status==="invalid")$("devStatus").textContent="Local save was unreadable. Started a fresh sandbox.";sandboxClock();
 }
 initEventPulse();
+initFeed();
 initMobileNavigation();
 if(sandboxMode)initSandbox();
 refresh();requestAnimationFrame(frame);if(!sandboxMode&&accessKey){enqueue().then(ok=>{if(ok)schedulePoll();});}

@@ -86,7 +86,7 @@ function advance(positions,residents,locations,dt,speed,paused,reduced=false,mee
    return;
   }
   // During an actual recorded meeting, return from any decorative outing
-  // and stay nearby until the cue finishes. Authoritative route changes win.
+  // to meet the other resident. Release both as soon as the cue begins.
   if(meetingResidents?.has(i)){
    if(!p.meeting){
     p.meeting=true;
@@ -129,7 +129,7 @@ function encounterCues(){
  }
  function participants(town){
   if(town.paused||!pending.length)return null;
-  return new Set(pending.filter(cue=>current(cue,town)).flatMap(cue=>cue.e.ids));
+  return new Set(pending.filter(cue=>cue.started===null&&current(cue,town)).flatMap(cue=>cue.e.ids));
  }
  function visible(town,positions,locations,now){
   const result=[];
@@ -140,10 +140,11 @@ function encounterCues(){
    const site=locations[e.loc];
    if(!e.ids.every(i=>{
     const p=positions[i];
-    return p.arrived&&p.loc===e.loc&&Math.hypot(p.x-site.x,p.y-site.y)<=40;
+    // A decorative stroll within the location is not a departure.
+    return p.arrived&&p.loc===e.loc&&Math.hypot(p.x-site.x,p.y-site.y)<=(cue.started===null?40:80);
    }))return cue.started===null;
    if(cue.started===null){cue.started=now;observed.push(e);}
-   if(now-cue.started>=8000)return false;
+   if(now-cue.started>=30000)return false;
    result.push(e);return true;
   });
   return result;

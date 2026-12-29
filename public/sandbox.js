@@ -15,13 +15,29 @@ function apply(town,action,now){
  const T=root.Town;
  // Reject before advancing if a single batch cannot clear elapsed time.
  // Otherwise the jump would reset lastReal and erase the remaining debt.
- if(action.type==="nextEncounter"&&pendingTicks(town,now)>MAX_BATCH)throw Error("Town catching up. Try again when caught up.");
+ if(["nextEncounter","stageEncounter"].includes(action.type)&&pendingTicks(town,now)>MAX_BATCH)throw Error("Town catching up. Try again when caught up.");
  advanceClock(town,now);
  switch(action.type){
  case "reset":if(action.confirm!==true)throw Error("Confirmation required.");town=T.fresh();town.lastReal=now;break;
  case "speed":if(![1,3,12].includes(action.speed))throw Error("Invalid speed.");if(!town.paused){const fraction=Math.max(0,Math.min(.999,(now-town.lastReal)/(BASE_MS/town.speed)));town.lastReal=now-fraction*(BASE_MS/action.speed);}town.speed=action.speed;break;
  case "pause":if(typeof action.paused!=="boolean")throw Error("Invalid pause state.");if(town.paused!==action.paused){town.paused=action.paused;town.lastReal=now;}break;
  case "step":T.tick(town);break;
+ case "stageEncounter":{
+  if(town.paused)throw Error("Resume the sandbox before staging an encounter.");
+  const {first,second,kind,loc}=action;
+  const valid=id=>Number.isInteger(id)&&id>=0&&id<T.PEOPLE.length;
+  if(!["chat","moment","dispute","repair"].includes(kind)||typeof loc!=="string"||
+     !Object.hasOwn(T.LOC,loc)||loc.startsWith("home"))throw Error("Choose an encounter and a public location.");
+  let ids=[first,second];
+  if(first===null&&second===null){
+   const pool=T.PEOPLE.map((_,i)=>i);
+   ids=[pool.splice(Math.floor(Math.random()*pool.length),1)[0],pool[Math.floor(Math.random()*pool.length)]];
+  }
+  if(!ids.every(valid)||ids[0]===ids[1])throw Error("Choose two different neighbors.");
+  T.tick(town,{ids,kind,loc});
+  town.lastReal=now;
+  break;
+ }
  case "nextEncounter":{
   if(town.paused)throw Error("Resume the sandbox to watch an encounter.");
   // Stop on the first matching tick, without changing anyone's destination,
