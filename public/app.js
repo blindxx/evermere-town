@@ -235,9 +235,18 @@ function refreshDashboardPanels(){
 }
 let docked=false,toolsHidden=false,updateLayout=()=>{};
 function placeNotices(){
- const mini=docked||mobileView==="news"||isResidentMobile()&&mobileView!=="town";
- const home=$(mini?"mapStatus":"eventHome");
- if($("mapEvent").parentElement!==home)home.prepend?.($("mapEvent"));
+ const mobile=isResidentMobile(),header=document.querySelector("body>header");
+ const banner=$("mapEvent");
+ const away=!mobile&&header.getBoundingClientRect().bottom<=0;
+ const below=docked||mobileView==="news"||(mobile&&mobileView!=="town")||away;
+ const home=$(below?"mapStatus":"eventHome");
+ // Keep the masthead's original height when its active notice moves.
+ // The map's document position and docking threshold must not shift.
+ if(!mobile&&below&&mobileView!=="news"&&banner.parentElement===$("eventHome")&&!banner.hidden){
+  header.style.minHeight=header.getBoundingClientRect().height+"px";
+ }
+ if(mobile||!below||mobileView==="news")header.style.minHeight="";
+ if(banner.parentElement!==home)home.prepend(banner);
  const dockTools=docked&&!isResidentMobile();
  const host=$(dockTools?"dockTools":"toolHome");
  if(sandboxMode&&$("toolStrip").parentElement!==host)host.append($("toolStrip"));
@@ -297,7 +306,14 @@ function initDesktopScroll(){
   pending=false;
   const desktop=!isResidentMobile()&&!document.body.classList.contains("locked");
   const paper=mobileView==="news";
-  if(resizePending||!desktop||paper){resizePending=false;undock();}
+  if(resizePending||!desktop||paper){
+   if(resizePending&&desktop&&!paper){
+    const header=document.querySelector("body>header");
+    header.style.minHeight="";
+    $("eventHome").append($("mapEvent"));
+   }
+   resizePending=false;undock();
+  }
   placeNotices();
   for(const [id,cls] of [["residentsBody","resident-overflow"],["newsStories","news-overflow"]]){
    const el=$(id);el.classList.toggle(cls,desktop&&el.scrollHeight>el.clientHeight+1);

@@ -243,22 +243,39 @@ async function checkView(browser,base,width,height,scope){
     const r=el.getBoundingClientRect();return [r.width,r.height,r.top+scrollY];
    });
    assert(!(await page.evaluate(()=>document.body.classList.contains("desktop-map-docked"))));
-   const initial=await mapGeometry();
-   await page.evaluate(()=>scrollTo(0,document.querySelector("#mapSlot").getBoundingClientRect().top+50));
-   await page.waitForTimeout(120);
-   const after=await mapGeometry();
-   assert(initial.every((v,i)=>Math.abs(v-after[i])<1),"Moving the banner resized or shifted the map: "+initial+" vs "+after);
+   const verifyMidEvent=async()=>page.waitForFunction(()=>{
+    const e=document.querySelector("#mapEvent"),r=e.getBoundingClientRect(),m=document.querySelector("#map").getBoundingClientRect();
+    return document.querySelector("body>header").getBoundingClientRect().bottom<=0&&
+     !document.body.classList.contains("desktop-map-docked")&&e.parentElement.id==="mapStatus"&&
+     !e.hidden&&r.top>=m.bottom-1&&r.bottom<=innerHeight&&r.height>0;
+   });
+   const checkMiddle=async()=>{
+    const initial=await mapGeometry();
+    await page.evaluate(()=>scrollTo(0,Math.ceil(document.querySelector("#mapSlot").getBoundingClientRect().top+scrollY+50)));
+    await verifyMidEvent();
+    const after=await mapGeometry();
+    assert(initial.every((v,i)=>Math.abs(v-after[i])<1),"Moving the banner resized or shifted the map: "+initial+" vs "+after);
+    return initial;
+   };
+   await checkMiddle();
    await page.evaluate(()=>scrollTo(0,0));await verifyTopEvent();
    await page.setViewportSize({width,height});await verifyTopEvent();
+   const geometry=await checkMiddle();
+   await page.screenshot({path:path.join(screenshots,width+"-active-event-middle.png")});
+   await page.evaluate(()=>scrollTo(0,0));await verifyTopEvent();
    // A fresh edition may be too short to scroll the entire map out of view.
    await tools.evaluate(el=>el.open=true);
    await page.evaluate(()=>{const s=document.querySelector("#mapSlot").getBoundingClientRect();scrollTo(0,Math.ceil(s.top+scrollY+50));});
-   await page.waitForFunction(()=>!document.body.classList.contains("desktop-map-docked"));
+   await verifyMidEvent();
+   const midY=await page.evaluate(()=>scrollY);
    await page.evaluate(()=>{const s=document.querySelector("#mapSlot").getBoundingClientRect();scrollTo(0,Math.ceil(s.bottom+scrollY+5));});
    await dockReady();
    assert(await eventBanner.isVisible());
    assert(await eventBanner.evaluate(el=>el.getBoundingClientRect().top>=0&&el.getBoundingClientRect().bottom<=innerHeight));
    await page.screenshot({path:path.join(screenshots,width+"-active-event-docked.png")});
+   await page.evaluate(y=>scrollTo(0,y),midY);await verifyMidEvent();
+   const returned=await mapGeometry();
+   assert(geometry.every((v,i)=>Math.abs(v-returned[i])<1),"Undocking shifted the full map");
    await page.evaluate(()=>scrollTo(0,0));await verifyTopEvent();
    assert.deepEqual(await state(),before,"Banner relocation never changes town history");
   }else{
