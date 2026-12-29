@@ -93,6 +93,7 @@ async function checkView(browser,base,width,height,scope){
    await page.screenshot({path:path.join(screenshots,width+"-wide-short.png")});
    await page.setViewportSize({width,height});await fit();
   }
+  assert(await page.locator("#mobileMode").isVisible());
   await page.screenshot({path:path.join(screenshots,width+"-town.png")});
   if(width<781){
    assert(await page.locator(".desktop-nav").isVisible());
@@ -108,8 +109,6 @@ async function checkView(browser,base,width,height,scope){
    assert(!(await page.locator("#newsPanel").isVisible()));
    await page.screenshot({path:path.join(screenshots,width+"-residents.png")});
    await page.locator('[data-mobile-tab="events"]').click();
-   assert.equal(await page.locator("#townTitle").innerText(),"Evermere");
-   assert(await page.locator("#mobileMode").isVisible());
    assert(await page.locator("#eventsPanel").isVisible());assert(await page.locator("#interventionBody").isVisible());
    assert(!(await page.locator("#residentsPanel").isVisible()));assert(!(await page.locator("#newsPanel").isVisible()));
    await page.locator('[data-mobile-tab="news"]').click();
@@ -134,7 +133,10 @@ async function checkView(browser,base,width,height,scope){
    assert(!(await page.locator(".desktop-nav").isVisible()));
    assert(!(await page.locator("#sandboxPanel").isVisible()));
    assert.equal(await page.locator("#townTitle").innerText(),"Evermere");
+   assert(!(await page.locator("#mobileMode").isVisible()));
    await page.locator("#toolToggle").click();
+   assert.equal(await page.locator("#townTitle").innerText(),"Evermere");
+   assert(await page.locator("#mobileMode").isVisible());
    assert(await page.locator("#eventsPanel").isVisible());
    assert(await page.locator("#sandboxPanel").isVisible());
    assert(await page.locator("#interventionBody").isVisible());
@@ -283,6 +285,8 @@ async function checkView(browser,base,width,height,scope){
    assert(await eventBanner.isVisible());
    assert(await eventBanner.evaluate(el=>el.getBoundingClientRect().top>=0&&el.getBoundingClientRect().bottom<=innerHeight));
    await page.screenshot({path:path.join(screenshots,width+"-active-event-docked.png")});
+   await read.click();assert(await letter.isVisible());
+   await letter.getByRole("button",{name:"Close letter"}).click();
    await page.evaluate(y=>scrollTo(0,y),midY);await verifyMidEvent();
    const returned=await mapGeometry();
    assert(geometry.every((v,i)=>Math.abs(v-returned[i])<1),"Undocking shifted the full map");
@@ -290,6 +294,15 @@ async function checkView(browser,base,width,height,scope){
    assert.deepEqual(await state(),before,"Banner relocation never changes town history");
   }else{
    assert(await eventBanner.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector("#map").getBoundingClientRect().top));
+  }
+  if(width<781){
+   await page.locator('[data-mobile-tab="events"]').click();
+   await eventBanner.getByRole("button",{name:"Read mysterious letter"}).click();
+   assert(await page.locator("#letterDialog").isVisible());
+   await page.screenshot({path:path.join(screenshots,width+"-letter.png")});
+   await page.getByRole("button",{name:"Close letter"}).click();
+   await page.locator('[data-mobile-tab="town"]').click();
+   assert.deepEqual(await state(),before);
   }
   // Backdate only this disposable browser's save, emulating a closed browser.
   await page.evaluate(key=>{const s=JSON.parse(localStorage.getItem(key));s.lastReal-=300001;localStorage.setItem(key,JSON.stringify(s));},key);
@@ -354,6 +367,9 @@ async function checkView(browser,base,width,height,scope){
    await page.evaluate(()=>scrollBy(0,65));
    await framed("#residentsPanel");
    await page.screenshot({path:path.join(screenshots,width+"-partial-scroll.png")});
+   const fontSize=selector=>page.locator(selector).first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+   assert(await fontSize("#eventsPanel .event")>=16);
+   assert(await fontSize("#eventsPanel .event-copy small")>=15);
    await page.locator('[data-desktop-jump="events"]').click();
    assert.equal(await page.locator("#eventsHeading").evaluate(el=>el===document.activeElement),true);
    await page.evaluate(y=>scrollTo(0,y),Math.ceil(initialMapSize.y+initialMapSize.height*.81));
@@ -362,6 +378,10 @@ async function checkView(browser,base,width,height,scope){
    assert.equal(await page.locator("#newsHeading").evaluate(el=>el===document.activeElement),true);
    assert(await page.locator("#newsBody").isVisible());
    assert(await page.locator("#map").isVisible());
+   assert((await page.locator("#map").boundingBox()).width>=Math.min(height*.54,width*.49,710));
+   await eventBanner.getByRole("button",{name:"Read mysterious letter"}).click();
+   assert(await page.locator("#letterDialog").isVisible());
+   await page.keyboard.press("Escape");
    const cards=page.locator("#articles .article");
    const first=await cards.nth(0).boundingBox(),second=await cards.nth(1).boundingBox();
    assert(second.x>first.x+first.width-1&&Math.abs(second.y-first.y)<2,"Newspaper uses two readable columns");

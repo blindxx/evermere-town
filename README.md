@@ -64,7 +64,7 @@ Vercel preview deployments open sandbox mode at the root automatically. The buil
 
 **Around Evermere** combines recent conversations and social encounters. Select a bubble on the map to read that exchange or a resident’s name to follow them and open their profile. The log follows new exchanges at the bottom and keeps your place while you read older ones. Choose **↓ New activity** below the log to catch up. A map bubble briefly highlights the matching exchange. Only active exchanges carry the Now label.
 
-A speech bubble marks a conversation, a smile a friendly moment, an angry face an argument and a heart an apology. A cue starts when the pair arrives and lasts up to 30 real seconds. A new tick, departure or pause can end it sooner. Opening a save and catching up never replay old meetings. Neighbors can share a location without talking.
+A speech bubble marks a conversation, a smile a friendly moment, an angry face an argument and a heart an apology. The pair meets face to face and stays together while the cue is visible. Friends bounce, arguments end with a step apart, and neighbors move closer for an apology. A cue starts when both reach their spots and lasts up to 30 real seconds. A new tick, departure or pause can end it sooner. Opening a save and catching up never replay old meetings. Neighbors can share a location without talking.
 
 Open a profile and select **Shared history** beside another resident to trace their relationship. A disagreement can affect a later free-time choice for up to one town day. Choosing another destination leaves the bond unchanged. An apology may ease tension while the pair remain rivals. **Personal memories** is a separate section with three recent entries and a button for older memories. Memories and the Evening Post include recorded effects in the account itself. Exact scores stay in the sandbox Inspector.
 
@@ -76,19 +76,36 @@ Version 1 saves gain optional `social` and `socialSeq` fields on the first recor
 
 ### Phase 3B.2A — everyday conversations
 
-Open **Sandbox developer tools → Inspector** to read the latest chat. Step the clock or advance a town day to sample one. The … cue can now signal a casual chat as well as a shared moment. At 1× each tick takes five real minutes, at 3× it takes 100 seconds, and at 12× it takes 25 seconds. A chat needs two available neighbors in the same public place. There may be quiet stretches, especially at night. Paused towns, reloads and catch-up do not replay the chat as live.
+Open **Sandbox developer tools → Inspector** to read the latest chat. Step the clock or advance a town day to sample one. The two speech bubbles mark a casual chat. At 1× each tick takes five real minutes, at 3× it takes 100 seconds, and at 12× it takes 25 seconds. A chat needs two available neighbors in the same public place. There may be quiet stretches, especially at night. Paused towns, reloads and catch-up do not replay the chat as live.
 
 The engine records at most one casual exchange per tick. It skips people involved in a consequential record that tick, waits at least three ticks before reusing a pair, and favors pairs who have waited longest. Speakers trade turns. Place, activity, recent disagreements, weather, energy, mood and relationships help select a topic. The optional version 1 `chats` array keeps the last 48 exchanges in tick order, each with a stable ID, tick, speaker IDs, location, kind and template key. `Town.dialogue` resolves that key to two speaker-specific lines. Keep published template keys and their lines stable for old saves. No additional random draws, mood or relationship rewards, permanent memories, headlines or cloud requests come from small talk.
 
 Scored encounters now limit how much an existing bond biases conflict. Positive moments give smaller gains for close friends and disputes do less damage in deep rivalries. Existing scores, thresholds and apology effects are preserved. New natural and manual stray visits feature a puppy in Sunpatch Garden. Old kitten visits can finish and historical kitten records remain readable.
 
-Run `node scripts/social-sample.cjs` to simulate 100 seeded towns over 30 days. Across 96,000 waking ticks, 77,369 had a chat or a scored meeting (80.6%, compared with 43.0% for meetings in 3B.1). The median first exchange came after three ticks, compared with eight for a scored meeting. All 15 pairings chatted. The sample produced 67,601 scored meetings, 21,280 disputes, 7,438 decisions to give space and 4,888 linked repairs. Endings in Dear friends or Rivals fell from 1,184 to 830 of 1,500 pairings. The median import request used 180,880 characters (19,056 bytes gzipped). A stress fixture with full chat history, 600 padded stories, 35 memories per resident and 128 six-person gatherings used 362,356 characters (138,995 bytes gzipped) against the 500,000-character limit. Actual sizes vary with imported prose.
+Run `node scripts/social-sample.cjs` to simulate 100 seeded towns over 30 days. Across 96,000 waking ticks, 75,220 had a chat or a scored meeting (78.4%, compared with 43.0% for meetings in 3B.1). The median first exchange came after three ticks, compared with eight for a scored meeting. All 15 pairings chatted. The median first resident tradition was on Day 3, with 78 towns starting one by Day 4. The sample produced 62,151 scored meetings, 19,386 disputes, 6,884 decisions to give space and 4,124 linked repairs. Endings in Dear friends or Rivals fell from 1,184 to 823 of 1,500 pairings. The median import request used 172,398 characters (19,150 bytes gzipped). A stress fixture with full chat history, 600 padded stories, 35 memories per resident and 128 six-person gatherings used 362,433 characters (138,991 bytes gzipped) against the 500,000-character limit. Actual sizes vary with imported prose.
+
+### Small interventions
+
+Each town tick advances half an hour. Natural and visitor events use the same durations.
+
+| Event | Town hours |
+| --- | --- |
+| Sudden rainstorm | 1.5 |
+| Traveling market | 5 |
+| Mysterious letter | 3 |
+| Firefly night | 2.5 |
+| Lights go out | 2 |
+| Stray puppy | 3 |
+
+The daily 45% roll at midnight schedules a possible visit for 8 AM, or 7 PM for Firefly night and Lights go out. If another event is still active at that time, it keeps its remaining time and the scheduled visit is skipped. Saves retain the scheduled event and any existing deadline. A rainstorm temporarily overrides the weather. Expiry clears the notice and releases event activities without announcing an invented outcome.
+
+Select **Read** on the active Mysterious letter notice to view one sample note. Opening it has no effect on the clock or residents. Close with ×, Escape or a click outside. Resident investigation and outcomes are planned.
 
 ## Desktop and mobile navigation
 
 On phones, Town shows the map, Around Evermere and a quick profile selector. The bottom bar also opens Residents, Events (including traditions), News and Guide. Secondary panes keep the same canvas, clock and active-event notice pinned. Select a neighbor to expand one profile inline. The followed resident persists across panes and screen sizes.
 
-On desktop, Around Evermere ends at the lower edge of the map. Scroll within a panel to keep its title in place. The active event notice moves from the header to below the map when the header leaves view, then beside the compact map. After about 28% of the map scrolls past, a centered live map without the compass stays in view. Meet the neighbors spans the page above Town traditions and Small interventions. Sandbox shortcuts can be hidden to preview the visitor layout. Open the Evening Post from the header or compact map to read earlier editions alongside the town. New marks an unread headline in this browser. On phones, use News.
+On desktop, Around Evermere ends at the lower edge of the map. Scroll within a panel to keep its title in place. The active event notice moves from the header to below the map when the header leaves view, then beside the compact map. After about 28% of the map scrolls past, a centered live map without the compass stays in view. Meet the neighbors spans the page above Town traditions and Small interventions. The map eases between sizes unless reduced motion is enabled. Hide tools to remove the Sandbox badge and shortcuts while keeping the Evermere title. Open the Evening Post from the header or compact map to read earlier editions alongside the town. New marks an unread headline in this browser. On phones, use News.
 
 Founders’ Day falls on Day 1 at 5:30 PM in Bellflower Square and repeats every 80 days. Existing saves get the calendar entry without invented attendance. It is separate from resident traditions. For those, qualifying encounters now need a bond above 35 and have a 25% chance to start a tradition.
 
