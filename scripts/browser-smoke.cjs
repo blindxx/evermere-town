@@ -45,8 +45,9 @@ async function denied(base){
 }
 async function checkView(browser,base,width,height,scope){
  const context=await browser.newContext({viewport:{width,height},reducedMotion:"reduce"});
+ const page=await context.newPage(),apiCalls=[],errors=[];
+ page.setDefaultTimeout(6500);
  try{
-  const page=await context.newPage(),apiCalls=[],errors=[];
   const key="evermere.sandbox.v1:"+scope,prior="evermere.sandbox.v1:preview:qa-previous-phase";
   await page.addInitScript(({prior})=>{
    const get=Storage.prototype.getItem;
@@ -566,7 +567,7 @@ async function checkView(browser,base,width,height,scope){
   console.log(width+"x"+height+": sandbox, layout, profile, guide, reload, catch-up, pause and reset passed.");
  }catch(error){
   await page.screenshot({path:path.join(screenshots,width+"-failure.png")});
-  console.error(errors.map(e=>e.message));throw error;
+  console.error(width,errors.slice(0,5));throw error;
  }finally{await context.close();}
 }
 (async()=>{
@@ -585,9 +586,9 @@ async function checkView(browser,base,width,height,scope){
   const scope=JSON.parse(match[1]);if(process.env.PREVIEW_URL)assert.equal(scope,"preview:"+process.env.EXPECTED_PREVIEW_BRANCH);
   await denied(base);
   browser=await chromium.launch();
-  await checkView(browser,base,1360,900,scope);
-  await checkView(browser,base,1024,768,scope);
-  await checkView(browser,base,390,844,scope);
+  const runs=await Promise.allSettled([[1360,900],[1024,768],[390,844]].map(([w,h])=>checkView(browser,base,w,h,scope)));
+  for(const run of runs)if(run.status==="rejected")console.error(run.reason);
+  assert(runs.every(run=>run.status==="fulfilled"),"One or more browser layouts failed");
   console.log("Preview browser checks passed; both APIs denied GET and POST.");
  }finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});
