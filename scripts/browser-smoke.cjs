@@ -561,7 +561,13 @@ async function checkView(browser,base,width,height,scope){
   assert.match(await page.locator("#profile .memory-list").innerText(),/Mara and Pip argued/);
   assert.doesNotMatch(await page.locator("#profile").innerText(),/What changed|→/);
   await page.reload();await ready();
-  assert.equal(await bubble.count(),0);assert.doesNotMatch(await row.innerText(),/Recent|Now/);
+  // A reload can restore the document at the resident panel. A row inside
+  // a hidden feed returns textContent, including the hidden Now label.
+  assert.equal(await bubble.count(),0);
+  assert(await row.locator(".now").evaluate(el=>el.hidden));
+  await page.evaluate(()=>scrollTo(0,0));
+  await row.waitFor({state:"visible"});
+  assert.doesNotMatch(await row.innerText(),/Recent|Now/);
   assert.equal(await page.evaluate(()=>window.qaLiveKeyReads),0);
   assert.deepEqual(apiCalls,[]);assert.deepEqual(errors,[]);
   console.log(width+"x"+height+": sandbox, layout, profile, guide, reload, catch-up, pause and reset passed.");
