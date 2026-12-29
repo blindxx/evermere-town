@@ -440,7 +440,7 @@ async function checkView(browser,base,width,height,scope){
     Date.now=()=>clock()+300000;
    },seed);
    const hasCue=()=>document.querySelector("#encounterStatus").textContent.length>0;
-   await page.waitForFunction(hasCue,null,{timeout:12000});
+   await page.waitForFunction(()=>document.querySelector("#encounterStatus").textContent.includes("Finn and Pip"),null,{timeout:12000});
    assert.match(await page.locator("#encounterStatus").textContent(),/Finn and Pip/);
    assert.equal((await state()).tick,21);
    await page.screenshot({path:path.join(screenshots,width+"-natural.png")});
@@ -461,6 +461,31 @@ async function checkView(browser,base,width,height,scope){
    await page.reload();await ready();
    assert.equal((await state()).tick,jumped.tick);
    assert.equal(await page.locator("#encounterStatus").textContent(),"");
+
+   // One ordinary garden chat, with no consequential meeting on the tick.
+   await page.evaluate(key=>{
+    const town=Town.fresh();town.people[0].loc="garden";
+    localStorage.setItem(key,JSON.stringify(town));
+   },key);
+   await page.reload();await ready();
+   await page.evaluate(()=>{
+    const random=Math.random;
+    try{Math.random=()=>.99;document.querySelector("#step").click();}
+    finally{Math.random=random;}
+   });
+   await page.waitForFunction(hasCue,null,{timeout:8000});
+   const chat=await page.locator("#devChat").textContent();
+   assert.match(chat,/Sunpatch Garden.*Mara.*Juniper/);
+   assert(chat.includes(await page.locator("#encounterStatus").textContent()));
+   assert.equal((await state()).socialSeq,undefined);
+   assert.equal(await page.locator('[data-event="puppy"]').count(),1);
+   assert.equal(await page.locator('[data-event="kitten"]').count(),0);
+   await page.reload();await ready();
+   assert.equal(await page.locator("#devChat").textContent(),chat);
+   assert.equal(await page.locator("#encounterStatus").textContent(),"");
+   await tools.evaluate(el=>el.open=true);
+   await page.locator("#devChat").evaluate(el=>el.scrollIntoView({block:"center"}));
+   await page.screenshot({path:path.join(screenshots,width+"-chat.png")});
   }
   assert.equal(await page.evaluate(()=>window.qaLiveKeyReads),0);
   assert.deepEqual(apiCalls,[]);assert.deepEqual(errors,[]);

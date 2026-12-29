@@ -350,11 +350,15 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
  $("profile").innerHTML='<div class="profile"><div class="profile-heading"><span class="profile-portrait" style="background:'+p.color+'">'+p.icon+'</span><div><h4>'+p.name+'</h4><div class="tag">'+p.role+' · '+p.trait+'</div></div></div><p class="profile-bio">'+p.bio+'</p><div class="profile-current"><div class="tag">CURRENT ACTIVITY</div><strong>'+escape(a.activity)+'</strong><div class="tag">'+escape(LOC[a.loc].name)+'</div></div><div class="profile-metrics"><div class="metric-row"><b>Mood '+info("wellbeing","What mood means")+'</b>'+TownGuide.chip(mood(a))+'</div>'+TownGuide.track(a.mood,mood(a))+'<div class="metric-row"><b>Energy '+info("wellbeing","What energy means")+'</b>'+TownGuide.energyChip(a.energy)+'</div>'+TownGuide.energyTrack(a.energy)+'<div class="metric-row"><b>Personal journey '+info("wellbeing","How ambition chapters and achievements work")+'</b></div>'+TownGuide.chapter(a,p)+'</div><div class="profile-detail-head"><b>Connections</b>'+info("relationships","What relationship scores mean")+'</div><details '+(oldOpen[0]?"open":"")+'><summary>Relationships</summary>'+PEOPLE.map((x,j)=>{if(j===selected)return "";const score=s.rel[pair(j,selected)],label=relation(score);return '<div class="rel-card"><div class="rel"><span><span aria-hidden="true">'+x.icon+'</span> '+x.name+'</span>'+TownGuide.chip(label)+'</div>'+TownGuide.track(score,label,-100,100)+TownGuide.pairHistory(s,Town,time,selected,j,opened.has(pair(selected,j)))+'</div>';}).join("")+'</details><details '+(oldOpen[1]?"open":"")+'><summary>Personal memories ('+a.mem.length+')</summary>'+(a.mem.length?'<ul class="memory-list">'+a.mem.map(m=>'<li><span class="memory-day">Day '+m.day+'</span>'+escape(m.text)+TownGuide.linkedHistory(s,Town,time,m,opened.has(String(m.socialId)))+'</li>').join("")+'</ul>':'<div class="tag">A new chapter. Memories will accumulate.</div>')+'</details></div>';
 
  $("eventOptions").innerHTML=EVENTS.map(e=>'<button class="event" data-event="'+e.id+'" '+(!sandboxMode&&s.lastEvent===d?"disabled":"")+'><span>'+e.icon+'</span><span class="event-copy"><b>'+escape(e.name)+'</b><small>'+escape(e.desc)+'</small></span></button>').join("");document.querySelectorAll("[data-event]").forEach(b=>b.onclick=()=>{edition=null;action("event",{event:b.dataset.event});});
- const activeEvent=EVENTS.find(e=>e.id===s.event?.id);
+ const activeEvent=Town.eventById(s.event?.id);
  updateEventNotice(activeEvent);
  $("eventStatus").textContent=sandboxMode?"Sandbox: introduce another event anytime. It replaces the current one.":s.lastEvent===d?"Today’s intervention has been used. Come back tomorrow.":"You may introduce one event per town day.";
  refreshInterventions();refreshTraditions(d,h);
- if(sandboxMode){refreshEncounterControl();$("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
+ if(sandboxMode){refreshEncounterControl();
+  const chat=s.chats?.at(-1);
+  $("devChat").textContent=chat?"Latest chat · Day "+day(chat)+" · "+time(hour(chat))+" · "+LOC[chat.loc].name+" — "+TownGuide.account(chat,Town):"";
+  $("devChat").hidden=!chat;
+  $("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
  newspaper();$("mapHint").textContent="Following "+PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
 }
 function newspaper(){
@@ -479,7 +483,7 @@ function drawGroupMarkers(c,active){
  }
 }
 function cueStyle(e){
- return e.kind==="moment"?["…","#fff8df","#385740"]:e.kind==="dispute"?["!","#ffe1ce","#983e2c"]:["♥","#e1f1d9","#38734b"];
+ return e.kind==="moment"||e.kind==="chat"?["…","#fff8df","#385740"]:e.kind==="dispute"?["!","#ffe1ce","#983e2c"]:["♥","#e1f1d9","#38734b"];
 }
 let spokenCues="";
 function drawEncounters(c){

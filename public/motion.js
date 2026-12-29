@@ -113,9 +113,12 @@ function encounterCues(){
  function observe(town,previousTick,previousId,skip=false){
   if(skip||town.paused||town.tick!==previousTick+1){clear();return;}
   observed=[];
-  const priority={dispute:3,repair:2,apology:2,moment:1};
+  const priority={dispute:3,repair:2,apology:2,moment:1,chat:0};
   const used=new Set();
-  pending=(town.social||[]).filter(e=>e.id>previousId&&e.tick===town.tick&&priority[e.kind])
+  const chat=town.chats?.at(-1);
+  const candidates=(town.social||[]).filter(e=>e.id>previousId&&e.tick===town.tick&&priority[e.kind]);
+  if(chat?.tick===town.tick)candidates.push(chat);
+  pending=candidates
    .sort((a,b)=>priority[b.kind]-priority[a.kind]).filter(e=>{
     if(e.ids.some(id=>used.has(id)))return false;
     e.ids.forEach(id=>used.add(id));return true;

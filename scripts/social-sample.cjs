@@ -4,7 +4,9 @@ const assert=require("node:assert/strict");
 const {validImport}=require("../lib/cloud-town");
 const T=globalThis.Town;
 const stats={encounters:0,disputes:0,space:0,repairs:0,extremes:0,opportunities:Array(6).fill(0)};
-const sizes=[];
+const sizes=[],first=[],firstMeeting=[],chatPairs=new Set();
+const pacing={awakeTicks:0,meetingTicks:0,chatTicks:0,either:0,chats:Array(6).fill(0),endBands:{}};
+
 function size(s){
  const json=JSON.stringify({type:"import",id:"x".repeat(100),confirm:true,town:s});
  return {chars:json.length,gzip:gzipSync(json).length};
@@ -13,9 +15,24 @@ let example;
 for(let seed=1;seed<=100;seed++){
  let n=seed;
  Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
- const s=T.fresh();
+ const s=T.fresh();let firstSeen=false,met=false;
  for(let i=0;i<1440;i++){
   T.tick(s);
+  const chat=s.chats?.at(-1)?.tick===s.tick?s.chats.at(-1):null;
+  const meeting=s.social?.some(e=>e.tick===s.tick&&T.isEncounter(e));
+  if(meeting&&!met){firstMeeting.push(i+1);met=true;}
+  if((chat||meeting)&&!firstSeen){first.push(i+1);firstSeen=true;}
+  if(T.hour(s)>=6.5&&T.hour(s)<22.5){
+   pacing.awakeTicks++;
+   if(meeting)pacing.meetingTicks++;
+   if(chat)pacing.chatTicks++;
+   if(meeting||chat)pacing.either++;
+  }
+  if(chat){
+   chat.ids.forEach(id=>pacing.chats[id]++);
+   chatPairs.add(T.pair(...chat.ids));
+   assert(chat.ids.every(id=>s.people[id].loc===chat.loc));
+  }
   for(let j=(s.social?.length||0)-1;j>=0&&s.social[j].tick===s.tick;j--){
    const e=s.social[j];
    if(e.kind==="space"){stats.space++;continue;}
@@ -28,8 +45,13 @@ for(let seed=1;seed<=100;seed++){
  }
  assert(validImport(s));
  stats.extremes+=Object.values(s.rel).filter(x=>x>=65||x< -35).length;
+ for(const score of Object.values(s.rel)){
+  const band=T.relation(score);
+  pacing.endBands[band]=(pacing.endBands[band]||0)+1;
+ }
  sizes.push(size(s));example=s;
 }
+console.log(pacing,"Pairs chatting",chatPairs.size,"Median ticks to first exchange / scored meeting",first.sort((a,b)=>a-b)[50],firstMeeting.sort((a,b)=>a-b)[50]);
 console.log(stats,"Median",sizes.sort((a,b)=>a.chars-b.chars)[50],"Largest sampled",sizes.at(-1));
 // Stress the serialization envelope with full history and padded prose,
 // including a maximum-size, six-person gathering on each retained row.
