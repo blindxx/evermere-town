@@ -74,12 +74,15 @@ async function checkView(browser,base,width,height,scope){
   assert.equal((await state()).tick,16);assert.equal((await state()).people.length,6);assert.equal((await state()).news.length,1);
   assert(await page.locator("#map").isVisible());assert.equal(await page.locator("#map").count(),1);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+  assert.match(await page.locator("#encounters").innerText(),/Waiting for the first conversation/);
+  assert.equal(await page.locator("#encounters button").count(),0,"Activities belong in resident cards");
   if(width>=781){
    const fit=async()=>page.waitForFunction(()=>{
     const map=document.querySelector("#map").getBoundingClientRect();
     const column=document.querySelector(".mapwrap").getBoundingClientRect();
     const expected=Math.min(column.width,Math.floor(Math.max(160,innerHeight-map.top-12)*1000/660));
-    return scrollY===0&&map.top>=0&&map.bottom<=innerHeight-8&&Math.abs(map.width/map.height-1000/660)<.01&&Math.abs(map.width-expected)<2;
+    const feed=document.querySelector("#aroundPanel").getBoundingClientRect();
+    return Math.abs(feed.bottom-map.bottom)<2&&scrollY===0&&map.top>=0&&map.bottom<=innerHeight-8&&Math.abs(map.width/map.height-1000/660)<.01&&Math.abs(map.width-expected)<2;
    });
    await fit();
    // A wide, short window is the worst case for the initial map height.
@@ -148,6 +151,13 @@ async function checkView(browser,base,width,height,scope){
    assert.equal(await page.locator("#profile .memory-list li").count(),35);
    await page.locator("#residentsPanel").evaluate(el=>scrollTo(0,el.getBoundingClientRect().top+scrollY-innerHeight*.17));
    await dockReady();
+   await page.waitForFunction(()=>["#residentsPanel","#traditionsPanel"].every(id=>{
+    const title=document.querySelector(id+" .sectionhead").getBoundingClientRect();
+    const dock=document.querySelector(".mapwrap").getBoundingClientRect();
+    return title.top>=dock.bottom-1&&title.bottom<innerHeight;
+   }));
+   assert(await page.locator("#profile .memory-list li").first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=16));
+   await page.screenshot({path:path.join(screenshots,width+"-sticky-titles.png")});
    await residentBody.evaluate(el=>el.scrollTop=0);
    await page.waitForFunction(()=>document.querySelector("#residentsBody").classList.contains("resident-overflow"));
    assert(await residentBody.evaluate(el=>el.scrollHeight>el.clientHeight),"Long memories overflow only the resident body");
@@ -298,7 +308,7 @@ async function checkView(browser,base,width,height,scope){
     const mapRect=await page.locator("#map").boundingBox(),dock=await pin.boundingBox(),viewport=await page.evaluate(()=>innerHeight);
     assert(mapRect.y>=0&&mapRect.y+mapRect.height<=viewport);
     assert(mapRect.width<initialMapSize.width*.8,"Dock map is meaningfully smaller");
-    assert(dock.height<viewport*.36,"Dock leaves most of the screen for reading");
+    assert(dock.height<viewport*.33,"Dock leaves most of the screen for reading");
     assert(mapRect.width>=viewport*.4,"Dock uses extra space");
     assert(await page.locator(".mobile-map-clock").isVisible());
     assert(await page.locator(".desktop-nav").isVisible());
@@ -320,6 +330,9 @@ async function checkView(browser,base,width,height,scope){
    const first=await cards.nth(0).boundingBox(),second=await cards.nth(1).boundingBox();
    assert(second.x>first.x+first.width-1&&Math.abs(second.y-first.y)<2,"Newspaper uses two readable columns");
    await page.screenshot({path:path.join(screenshots,width+"-dashboard.png")});
+   await page.evaluate(()=>scrollBy(0,70));
+   await page.waitForFunction(()=>Math.abs(document.querySelector(".masthead").getBoundingClientRect().top-document.querySelector(".mapwrap").getBoundingClientRect().bottom)<2);
+   await page.locator('[data-desktop-jump="news"]').click();
    const paperStories=page.locator("#newsStories");
    await page.waitForFunction(()=>document.querySelector("#newsStories").classList.contains("news-overflow"));
    const newsY=await page.evaluate(()=>scrollY),mastheadY=(await page.locator("#newsHeading").boundingBox()).y,footerY=(await page.locator(".paperfooter").boundingBox()).y;
@@ -418,8 +431,10 @@ async function checkView(browser,base,width,height,scope){
    await page.reload();await ready();await page.waitForTimeout(120);
    assert.equal(await page.locator("#encounterStatus").textContent(),"");
    assert.equal((await state()).social.length,15);
-   // Read an older entry while a deterministic ordinary chat arrives above it.
+   // Read an older entry while a deterministic ordinary chat arrives below it.
    const feed=page.locator("#encounters");
+   const atEnd=el=>el.scrollHeight-el.scrollTop-el.clientHeight<2;
+   assert(await feed.evaluate(atEnd),"Reload opens the newest exchanges");
    const anchor=await feed.evaluate(list=>{
     list.scrollTop=300;
     const top=list.getBoundingClientRect().top;
@@ -433,8 +448,18 @@ async function checkView(browser,base,width,height,scope){
    });
    const offset=await feed.evaluate((list,id)=>document.getElementById(id).getBoundingClientRect().top-list.getBoundingClientRect().top,anchor.id);
    assert(Math.abs(offset-anchor.offset)<2,"An incoming exchange must preserve the reading position");
+   assert.equal(await page.locator("#newEntries").innerText(),"↓ New activity");
+   assert(await page.locator("#newEntries").evaluate(el=>el.getBoundingClientRect().top>=document.querySelector("#encounters").getBoundingClientRect().bottom-1));
    await page.locator("#newEntries").click();
-   assert.equal(await feed.evaluate(el=>el.scrollTop),0);
+   assert(await feed.evaluate(atEnd));
+   assert(!(await page.locator("#newEntries").isVisible()));
+   await page.evaluate(()=>{
+    const random=Math.random;
+    try{Math.random=()=>.99;document.querySelector("#step").click();}
+    finally{Math.random=random;}
+   });
+   assert(await feed.evaluate(atEnd),"Follow newly appended activity");
+   assert.doesNotMatch(await feed.innerText(),/Recent/);
    const toggle=page.locator('[data-panel-toggle="aroundBody"]');
    await toggle.click();assert(!(await feed.isVisible()));
    await toggle.click();assert(await feed.isVisible());
@@ -519,12 +544,16 @@ async function checkView(browser,base,width,height,scope){
   const staged=(await state()).social.at(-1);
   assert.deepEqual(staged.ids,[0,5]);assert.equal(staged.kind,"dispute");
   const bubble=page.locator("#cue-"+staged.id),row=page.locator("#exchange-"+staged.id);
-  assert.equal(await page.locator("#encounters article").first().getAttribute("id"),"exchange-"+staged.id);
+  assert.equal(await page.locator("#encounters article").last().getAttribute("id"),"exchange-"+staged.id);
   assert.doesNotMatch(await page.locator("#mapHint").textContent(),/Sunpatch Garden.*Sunpatch Garden/);
   await bubble.waitFor({state:"visible",timeout:5000});
   await page.screenshot({path:path.join(screenshots,width+"-staged.png")});
   await bubble.focus();await bubble.press("Enter");
   assert(await row.evaluate(el=>el===document.activeElement));
+  assert(await row.evaluate(el=>el.classList.contains("chosen")));
+  await page.waitForFunction(()=>!document.querySelector(".exchange.chosen"),null,{timeout:3500});
+  await row.locator(".outcome").click();
+  assert(!(await row.evaluate(el=>el.classList.contains("chosen")||getComputedStyle(el).outlineStyle==="solid")));
   assert.match(await row.innerText(),/Sandbox test/);
   assert.match(await row.innerText(),/Mara and Pip argued/);
   await row.locator('[data-speaker="5"]').click();
@@ -532,7 +561,7 @@ async function checkView(browser,base,width,height,scope){
   assert.match(await page.locator("#profile .memory-list").innerText(),/Mara and Pip argued/);
   assert.doesNotMatch(await page.locator("#profile").innerText(),/What changed|→/);
   await page.reload();await ready();
-  assert.equal(await bubble.count(),0);assert.match(await row.innerText(),/Recent/);
+  assert.equal(await bubble.count(),0);assert.doesNotMatch(await row.innerText(),/Recent|Now/);
   assert.equal(await page.evaluate(()=>window.qaLiveKeyReads),0);
   assert.deepEqual(apiCalls,[]);assert.deepEqual(errors,[]);
   console.log(width+"x"+height+": sandbox, layout, profile, guide, reload, catch-up, pause and reset passed.");

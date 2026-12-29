@@ -83,3 +83,10 @@ test('reader summaries describe changed values only, including the mood cap',()=
  e.moods[1][0]=95;
  assert.equal(effects(e,T),'Pip felt happier.');
 });
+
+test('the guide describes the log direction, catch-up button and brief map highlight',()=>{
+ const help=content('relationships',T);
+ assert.match(help,/newest exchange at the bottom/);
+ assert.match(help,/↓ New activity/);
+ assert.match(help,/briefly highlights/);
+});

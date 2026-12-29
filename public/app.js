@@ -84,9 +84,9 @@ function sandboxAction(type,fields={}){
     const entry=fields.kind==="chat"?s.chats.at(-1):s.social.at(-1);
     $("devStatus").textContent="Sandbox test · "+TownGuide.account(entry,Town);
     desktopPanels.aroundBody=true;refreshDashboardPanels();
-    $("encounters").scrollTop=0;
    }
    if(found||staged){
+    showLatest();
     if(isResidentMobile())setMobileView("town");else jumpDesktopSection("town");
    }
   }
@@ -170,7 +170,7 @@ const residentMobileMedia=window.matchMedia?.("(max-width: 780px)");
 function isResidentMobile(){return !!residentMobileMedia?.matches;}
 function revealResident(i){
  const button=$("residentButton"+i),wrap=$("map").closest?.(".mapwrap");
- if(wrap)button.style.scrollMarginTop=(Math.ceil(wrap.getBoundingClientRect().height)+8)+"px";
+ if(wrap)button.style.scrollMarginTop=(Math.ceil(wrap.getBoundingClientRect().height+$("residentsHeading").parentElement.getBoundingClientRect().height)+24)+"px";
  button.scrollIntoView?.({block:"start"});
 }
 function revealDesktopResident(i){
@@ -278,6 +278,7 @@ function initDesktopScroll(){
   }else{
 
    root.style.removeProperty("--overview-map-width");
+   root.style.setProperty("--phone-map-height",Math.ceil(wrap.getBoundingClientRect().height)+"px");
   }
   residents.classList.toggle("resident-overflow",desktop&&residents.scrollHeight>residents.clientHeight+1);
   stories.classList.toggle("news-overflow",desktop&&stories.scrollHeight>stories.clientHeight+1);
@@ -288,22 +289,24 @@ function initDesktopScroll(){
   if(!docked){
    const map=canvas.getBoundingClientRect();
    threshold=map.top-box.top+map.height*.78;
+   // The status strip and save summary sit below the illustration.
+   const inset=$("worldSlot").getBoundingClientRect().bottom-map.bottom;
+   aside.style.setProperty("--feed-inset",Math.max(0,inset)+"px");
   }
   if(box.top+threshold>0){undock();return;}
   if(!docked){
    slot.style.height=box.height+"px";
    docked=true;document.body.classList.add("desktop-map-docked");
   }
-  root.style.setProperty("--desktop-dock-height",Math.ceil(wrap.getBoundingClientRect().height)+8+"px");
+  root.style.setProperty("--desktop-dock-height",Math.ceil(wrap.getBoundingClientRect().height)+"px");
  }
  function schedule(){if(!pending){pending=true;requestAnimationFrame(update);}}
  window.addEventListener("scroll",schedule,{passive:true});
  window.addEventListener("resize",()=>{resizePending=true;schedule();},{passive:true});
  const observer=new window.ResizeObserver(()=>{
-  const feed=$("encounters");
-  feed.classList.toggle("has-overflow",feed.scrollHeight>feed.clientHeight+1);
+  restoreFeedPosition();
   schedule();
- });observer.observe($("encounters"));observer.observe(wrap);observer.observe(residents);observer.observe($("people"));observer.observe(stories);observer.observe($("headline"));observer.observe($("articles"));observer.observe(aside);observer.observe(document.querySelector("body>header"));observer.observe(document.querySelector(".maphead"));
+ });observer.observe($("encounters"));observer.observe(wrap);observer.observe($("worldSlot"));observer.observe(residents);observer.observe($("people"));observer.observe(stories);observer.observe($("headline"));observer.observe($("articles"));observer.observe(aside);observer.observe(document.querySelector("body>header"));observer.observe(document.querySelector(".maphead"));
  new window.MutationObserver(schedule).observe(document.body,{attributes:true,attributeFilter:["class"]});
  schedule();
 }
@@ -528,7 +531,7 @@ function entryMarkup(e){
  const [mark,label,paper,ink]=symbols[e.kind];
  const test=sandboxMode&&Array.isArray(s.sandboxTests)&&s.sandboxTests.includes(e.id);
  const heading='<div class="stamp"><span class="symbol" title="'+label+'" aria-label="'+label+'" style="--cue-paper:'+paper+';--cue-ink:'+ink+'">'+mark+'</span>'+
-  '<span>'+escape(stamp(e))+'</span>'+(test?'<b>Sandbox test</b>':'')+'<span class="now">Recent</span></div>';
+  '<span>'+escape(stamp(e))+'</span>'+(test?'<b>Sandbox test</b>':'')+'<span class="now" hidden>Now</span></div>';
  let body;
  if(e.kind==="chat"){
   body=Town.dialogue(e).map(line=>'<p>'+speaker(line.id)+' “'+escape(line.text)+'”</p>').join("");
@@ -544,42 +547,64 @@ function entryMarkup(e){
  }
  return heading+body;
 }
-let feedSignature="",highlighted=null;
+let feedSignature="",reading=null,highlighted=null,highlightTimer;
+// Keep an entry and its offset, since the oldest stored rows can fall out
+// of either history while the reader is partway through the log.
+function rememberFeedPosition(){
+ const list=$("encounters");
+ if(!list.clientHeight)return;
+ if(list.scrollHeight-list.clientHeight-list.scrollTop<=5){
+  reading=null;$("newEntries").hidden=true;
+  return;
+ }
+ const top=list.getBoundingClientRect().top;
+ const row=[...list.children].find(el=>el.getBoundingClientRect().bottom>top);
+ if(row?.id)reading={id:row.id,offset:row.getBoundingClientRect().top-top};
+}
+function restoreFeedPosition(){
+ const list=$("encounters");
+ if(!list.clientHeight)return;
+ list.classList.toggle("has-overflow",list.scrollHeight>list.clientHeight+1);
+ if(reading){
+  const row=$(reading.id);
+  if(row)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top-reading.offset;
+  else list.scrollTop=0;
+ }else list.scrollTop=list.scrollHeight;
+ rememberFeedPosition();
+}
+function showLatest(){
+ reading=null;
+ $("newEntries").hidden=true;
+ restoreFeedPosition();
+}
 function updateFeed(){
  const list=$("encounters");
  const lastTest=sandboxMode&&Array.isArray(s.sandboxTests)?s.sandboxTests.at(-1):null;
- const rows=[...(s.chats||[]),...(s.social||[]).filter(e=>e.kind!=="drift")].reverse()
-  .sort((a,b)=>b.tick-a.tick||Number(b.id===lastTest)-Number(a.id===lastTest));
- const signature=JSON.stringify([rows,s.sandboxTests,rows.length?null:s.people.map(a=>[a.loc,a.activity])]);
+ const rows=[...(s.chats||[]),...(s.social||[]).filter(e=>e.kind!=="drift")]
+  .sort((a,b)=>a.tick-b.tick||Number(a.id===lastTest)-Number(b.id===lastTest));
+ const signature=JSON.stringify([rows,s.sandboxTests]);
  if(signature===feedSignature)return;
  feedSignature=signature;
- const pinned=list.scrollTop>4;
- const top=list.getBoundingClientRect().top;
- const old=[...list.querySelectorAll(".exchange")];
- const anchor=pinned&&old.find(el=>el.getBoundingClientRect().bottom>top);
- const offset=anchor&&anchor.getBoundingClientRect().top-top;
+ rememberFeedPosition();
  const active=document.activeElement?.closest?.(".exchange");
  const focused=active&&document.activeElement.dataset.speaker;
- const first=old[0]?.id;
+ const last=list.lastElementChild?.id;
  list.innerHTML=rows.length?rows.map(e=>'<article tabindex="-1" class="exchange" id="exchange-'+e.id+'">'+entryMarkup(e)+'</article>').join(""):
-  '<div class="quiet-town"><strong>A quiet moment</strong>Conversations will appear here. In the meantime, follow a neighbor.</div>'+
-  s.people.map((a,i)=>'<div class="quiet-activity"><span aria-hidden="true">'+PEOPLE[i].icon+'</span><div>'+speaker(i)+' · '+escape(LOC[a.loc].name)+'<br>'+escape(a.activity)+'</div></div>').join("");
- if(anchor&&$(anchor.id)){
-  list.scrollTop+=$(anchor.id).getBoundingClientRect().top-top-offset;
-  if(first!==list.firstElementChild.id)$("newEntries").hidden=false;
- }else{list.scrollTop=0;$("newEntries").hidden=true;}
+  '<p class="quiet-town">Waiting for the first conversation…</p>';
+ if(!rows.length)showLatest();
+ else if(reading&&last!==list.lastElementChild?.id)$("newEntries").hidden=false;
  if(active&&$(active.id)){
   const target=focused?$(active.id).querySelector('[data-speaker="'+focused+'"]'):$(active.id);
   target?.focus({preventScroll:true});
  }
- list.classList.toggle("has-overflow",list.scrollHeight>list.clientHeight+1);
  markLive();
 }
 function markLive(){
+ const live=new Set(spokenCues.split(",").map(id=>"exchange-"+id));
  for(const el of $("encounters").querySelectorAll(".exchange .now")){
-  const live=spokenCues.split(",").some(id=>el.closest(".exchange").id==="exchange-"+id);
-  el.textContent=live?"Now":"Recent";
+  el.hidden=!live.has(el.closest(".exchange").id);
  }
+ restoreFeedPosition();
 }
 function openExchange(id){
  const row=$("exchange-"+id);
@@ -589,13 +614,17 @@ function openExchange(id){
  const list=$("encounters");
  if(isResidentMobile())$("aroundPanel").scrollIntoView({block:"start"});
  else window.scrollTo(0,0);
- highlighted?.classList.remove("chosen");highlighted=row;row.classList.add("chosen");
+ clearTimeout(highlightTimer);
+ highlighted?.classList.remove("chosen");
+ highlighted=row;row.classList.add("chosen");
+ highlightTimer=setTimeout(()=>{row.classList.remove("chosen");highlighted=null;},1800);
  list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top;
+ rememberFeedPosition();
  row.focus({preventScroll:true});
 }
 function initFeed(){
- $("encounters").addEventListener("scroll",()=>{if($("encounters").scrollTop<5)$("newEntries").hidden=true;});
- $("newEntries").onclick=()=>{$("encounters").scrollTop=0;$("newEntries").hidden=true;$("encounters").focus();};
+ $("encounters").addEventListener("scroll",rememberFeedPosition);
+ $("newEntries").onclick=()=>{showLatest();$("encounters").focus({preventScroll:true});};
  $("encounters").onclick=event=>{
   const button=event.target.closest("[data-speaker]");
   if(!button)return;

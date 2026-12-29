@@ -62,7 +62,7 @@ Vercel preview deployments open sandbox mode at the root automatically. The buil
 
 ## Following a pair of residents
 
-**Around Evermere** combines recent conversations and social encounters. Select a bubble on the map to read that exchange or a resident’s name to follow them and open their profile. The feed keeps your place while you read. Choose **New encounters** to return to the latest entry.
+**Around Evermere** combines recent conversations and social encounters. Select a bubble on the map to read that exchange or a resident’s name to follow them and open their profile. The log follows new exchanges at the bottom and keeps your place while you read older ones. Choose **↓ New activity** below the log to catch up. A map bubble briefly highlights the matching exchange. Only active exchanges carry the Now label.
 
 A speech bubble marks a conversation, a smile a friendly moment, an angry face an argument and a heart an apology. A cue starts when the pair arrives and lasts up to 30 real seconds. A new tick, departure or pause can end it sooner. Opening a save and catching up never replay old meetings. Neighbors can share a location without talking.
 
@@ -88,7 +88,7 @@ Run `node scripts/social-sample.cjs` to simulate 100 seeded towns over 30 days. 
 
 On phones, Town shows the map, Around Evermere and a quick profile selector. The bottom bar also opens Residents, Events (including traditions), News and Guide. Secondary panes keep the same canvas, clock and active-event notice pinned. Select a neighbor to expand one profile inline. The followed resident persists across panes and screen sizes.
 
-On desktop the full map and independently scrollable feed share the first row. Meet the neighbors shows six mood cards in two or three columns beside Town traditions. The full-width Evening Post follows, with a scrolling two-column story area. Small interventions and sandbox tools appear farther down. A wider live map and shortcuts dock at the top once roughly 78% of the map has passed. Only the document scroll drives that transition. The same event notice moves below the clock row and into the dock as you scroll.
+On desktop the full map and independently scrollable feed share the first row. Meet the neighbors shows six mood cards in two or three columns beside Town traditions. The full-width Evening Post follows, with a scrolling two-column story area. Small interventions and sandbox tools appear farther down. A wider live map and shortcuts dock at the top once roughly 78% of the map has passed. The log ends at the lower edge of the illustration. Section titles stay below the dock while their panels pass through view. Only the document scroll drives the dock transition. The same event notice moves below the clock row and into the dock as you scroll.
 
 ## Town Guide and contextual help
 
