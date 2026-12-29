@@ -147,7 +147,7 @@ function initEventPulse(){
 
 function updateEventNotice(activeEvent){
  const banner=$("mapEvent");
- if(!activeEvent){if(lastEventNotice!==null){stopEventPulse();banner.textContent="";banner.title="";}banner.hidden=true;banner.closest?.(".mapwrap")?.removeAttribute("data-notice");lastEventNotice=null;return;}
+ if(!activeEvent){if(lastEventNotice!==null){stopEventPulse();banner.textContent="";banner.title="";}banner.hidden=true;lastEventNotice=null;return;}
  // A repeated sandbox intervention can have the same ID and expiration in the very same tick.
  // The newest matching recorded event story distinguishes those accepted occurrences.
  const story=s.news.find(n=>n.title===activeEvent.name&&(n.kind==="A little intervention"||n.kind==="Chance encounter"));
@@ -156,7 +156,7 @@ function updateEventNotice(activeEvent){
  banner.hidden=false;
  if(newOccurrence){
   banner.textContent="Happening now: "+activeEvent.icon+" "+activeEvent.name;
-  banner.closest?.(".mapwrap")?.setAttribute("data-notice",banner.textContent);
+
   banner.title=activeEvent.desc;
   startEventPulse();
  }
@@ -218,7 +218,10 @@ function setMobileView(view){
   if(button.dataset.mobileTab===view)button.setAttribute("aria-current","page");
   else button.removeAttribute("aria-current");
  });
+ document.body.classList.toggle("reading-post",view==="news");
+ placeNotices();
  window.scrollTo?.(0,0);
+ if(view==="news")newspaper();
  // Keep the selected tab focused if the Town heading is visually hidden on mobile.
  if(view!=="town")$(mobileViews[view]).focus?.({preventScroll:true});
  return true;
@@ -230,83 +233,104 @@ function refreshDashboardPanels(){
   $(id).hidden=!open;button.textContent=open?"Hide":"Show";button.setAttribute("aria-expanded",String(open));
  });
 }
+let docked=false,toolsHidden=false,updateLayout=()=>{};
+function placeNotices(){
+ const mini=docked||mobileView==="news"||isResidentMobile()&&mobileView!=="town";
+ const home=$(mini?"mapStatus":"eventHome");
+ if($("mapEvent").parentElement!==home)home.prepend?.($("mapEvent"));
+ const dockTools=docked&&!isResidentMobile();
+ const host=$(dockTools?"dockTools":"toolHome");
+ if(sandboxMode&&$("toolStrip").parentElement!==host)host.append($("toolStrip"));
+}
+function openPost(){
+ edition=null;expandedEdition=null;
+ setMobileView("news");
+ $("newsStories").scrollTop=0;
+ updateLayout();
+}
 function showDesktopResident(){
  desktopPanels.residentsBody=true;refreshDashboardPanels();
- // Allow room for the dock even when the jump starts at the full map.
- const top=$("residentsPanel").getBoundingClientRect().top+window.scrollY;
- window.scrollTo(0,Math.max(0,top-Math.min(355,window.innerHeight*.30+28)));
+ jumpToPanel($("residentsPanel"));
  revealDesktopResident(selected);
  $("residentButton"+selected).focus?.({preventScroll:true});
 }
-function jumpDesktopSection(view){
- if(view==="town"){window.scrollTo(0,0);$("townTitle").focus?.({preventScroll:true});return;}
- if(view==="residents"){showDesktopResident();return;}
- const sections={events:["eventsPanel","eventsHeading"],news:["newsPanel","newsHeading"],sandbox:["sandboxPanel",null]};
- if(!Object.hasOwn(sections,view)||view==="sandbox"&&!sandboxMode)return;
- const [id,heading]=sections[view],panel=$(id);
- if(view==="events"){interventionsOpen=true;desktopPanels.traditionsBody=true;refreshInterventions();refreshDashboardPanels();}
- if(view==="news"){desktopPanels.newsBody=true;refreshDashboardPanels();}
- if(view==="sandbox")panel.querySelector(".dev-disclosure").open=true;
+function jumpToPanel(panel){
+ // Measure again after switching to the compact layout.
  panel.scrollIntoView({block:"start",behavior:"instant"});
- (heading?$(heading):panel.querySelector("summary"))?.focus?.({preventScroll:true});
+ updateLayout();
+ panel.scrollIntoView({block:"start",behavior:"instant"});
+}
+function jumpDesktopSection(view){
+ if(view==="news"){openPost();return;}
+ if(mobileView==="news"||isResidentMobile())setMobileView("town");
+ if(isResidentMobile()&&["residents","events"].includes(view)){setMobileView(view);return;}
+ if(view==="town"||view==="chat"){
+  window.scrollTo(0,0);updateLayout();
+  if(view==="chat"){
+   desktopPanels.aroundBody=true;refreshDashboardPanels();
+   if(isResidentMobile())$("aroundPanel").scrollIntoView({block:"start"});
+   $("encounters").focus?.({preventScroll:true});
+  }else $("townTitle").focus?.({preventScroll:true});
+  return;
+ }
+ if(view==="residents"){showDesktopResident();return;}
+ if(view==="events"){
+  interventionsOpen=true;desktopPanels.traditionsBody=true;refreshInterventions();refreshDashboardPanels();
+  jumpToPanel($("eventsPanel"));$("eventsHeading").focus?.({preventScroll:true});
+ }
+ if(view==="sandbox"&&sandboxMode&&!toolsHidden){
+  $("sandboxPanel").querySelector("details").open=true;
+  jumpToPanel($("sandboxPanel"));$("sandboxPanel").querySelector("summary").focus({preventScroll:true});
+ }
 }
 function initDesktopScroll(){
  if(typeof window.ResizeObserver!=="function")return;
- const canvas=$("map"),wrap=canvas.closest(".mapwrap"),slot=$("mapSlot"),root=document.documentElement,residents=$("residentsBody"),stories=$("newsStories"),aside=$("aroundPanel");
- let docked=false,pending=false,resizePending=false,threshold=0;
+ const canvas=$("map"),wrap=canvas.closest(".mapwrap"),slot=$("mapSlot"),root=document.documentElement;
+ let threshold=0,pending=false,resizePending=false;
  function undock(){
   if(!docked)return;
   docked=false;document.body.classList.remove("desktop-map-docked");
   slot.style.height="";root.style.removeProperty("--desktop-dock-height");
+  placeNotices();
  }
  function update(){
   pending=false;
-  if(resizePending){resizePending=false;undock();}
   const desktop=!isResidentMobile()&&!document.body.classList.contains("locked");
-  // The slot's document position is stable regardless of the banner's
-  // placement. Move the notice below only after the clock row leaves view.
-  document.body.classList.toggle("desktop-event-below",desktop&&slot.getBoundingClientRect().top<=-32);
-  if(desktop){
-   // Preserve the map's native aspect ratio; use the full column unless
-   // its bottom would be below the initial desktop viewport. Use document
-   // coordinates so scrolling never changes the size of the undocked map.
-   if(!docked){
-    const available=Math.max(160,window.innerHeight-canvas.getBoundingClientRect().top-window.scrollY-12);
-    const width=Math.floor(available*1000/660)+"px";
-    if(root.style.getPropertyValue("--overview-map-width")!==width)root.style.setProperty("--overview-map-width",width);
-   }
-  }else{
-
+  const paper=mobileView==="news";
+  if(resizePending||!desktop||paper){resizePending=false;undock();}
+  placeNotices();
+  for(const [id,cls] of [["residentsBody","resident-overflow"],["newsStories","news-overflow"]]){
+   const el=$(id);el.classList.toggle(cls,desktop&&el.scrollHeight>el.clientHeight+1);
+  }
+  if(!desktop||paper){
    root.style.removeProperty("--overview-map-width");
    root.style.setProperty("--phone-map-height",Math.ceil(wrap.getBoundingClientRect().height)+"px");
+   return;
   }
-  residents.classList.toggle("resident-overflow",desktop&&residents.scrollHeight>residents.clientHeight+1);
-  stories.classList.toggle("news-overflow",desktop&&stories.scrollHeight>stories.clientHeight+1);
-  if(!desktop){undock();return;}
-  // The boundary belongs to the original, in-flow map, never the dock.
-  // Measure Whisperbank against the full canvas, never the resized dock.
   const box=slot.getBoundingClientRect();
+  if(docked&&box.top+threshold>0)undock();
   if(!docked){
+   const available=Math.max(160,innerHeight-canvas.getBoundingClientRect().top-scrollY-12);
+   root.style.setProperty("--overview-map-width",Math.floor(available*1000/660)+"px");
    const map=canvas.getBoundingClientRect();
-   threshold=map.top-box.top+map.height*.78;
-   // The status strip and save summary sit below the illustration.
+   threshold=map.top-box.top+map.height*.28;
+   root.style.setProperty("--boundary",Math.ceil(box.top+scrollY+threshold+4)+"px");
    const inset=$("worldSlot").getBoundingClientRect().bottom-map.bottom;
-   aside.style.setProperty("--feed-inset",Math.max(0,inset)+"px");
+   $("aroundPanel").style.setProperty("--feed-inset",Math.max(0,inset)+"px");
+   if(box.top+threshold>0)return;
+   docked=true;document.body.classList.add("desktop-map-docked");placeNotices();
   }
-  if(box.top+threshold>0){undock();return;}
-  if(!docked){
-   slot.style.height=box.height+"px";
-   docked=true;document.body.classList.add("desktop-map-docked");
-  }
-  root.style.setProperty("--desktop-dock-height",Math.ceil(wrap.getBoundingClientRect().height)+"px");
+  const height=Math.ceil(wrap.getBoundingClientRect().height);
+  root.style.setProperty("--desktop-dock-height",height+"px");
+  // Collapse the scrolled-away overview at the same boundary in both directions.
+  slot.style.height=Math.ceil(threshold+height)+"px";
  }
+ updateLayout=update;
  function schedule(){if(!pending){pending=true;requestAnimationFrame(update);}}
  window.addEventListener("scroll",schedule,{passive:true});
  window.addEventListener("resize",()=>{resizePending=true;schedule();},{passive:true});
- const observer=new window.ResizeObserver(()=>{
-  restoreFeedPosition();
-  schedule();
- });observer.observe($("encounters"));observer.observe(wrap);observer.observe($("worldSlot"));observer.observe(residents);observer.observe($("people"));observer.observe(stories);observer.observe($("headline"));observer.observe($("articles"));observer.observe(aside);observer.observe(document.querySelector("body>header"));observer.observe(document.querySelector(".maphead"));
+ const observer=new window.ResizeObserver(()=>{restoreFeedPosition();schedule();});
+ for(const el of [wrap,$("encounters"),$("worldSlot"),$("residentsBody"),$("people"),$("newsStories"),$("headline"),$("articles"),$("aroundPanel"),document.querySelector("body>header"),document.querySelector(".maphead")])observer.observe(el);
  new window.MutationObserver(schedule).observe(document.body,{attributes:true,attributeFilter:["class"]});
  schedule();
 }
@@ -322,10 +346,10 @@ function refreshTraditions(d,h){
   const remembered=traditionOpen[renderedTraditionLayout];
   container.querySelectorAll("details[data-trad-key]").forEach(el=>remembered.set(el.dataset.tradKey,el.open));
  }
- const markup=s.traditions.length?s.traditions.map(t=>{
+ const markup=[Town.foundersDay(s),...s.traditions].map(t=>{
   const key=JSON.stringify([t.loc,t.first,t.name]);
   return TownGuide.traditionCard(t,Town,time,d,h,traditionOpen[layout].get(key)??Boolean(layout),key);
- }).join(""):'<div class="trad-empty"><span aria-hidden="true">&#10047;</span><strong>A tradition is waiting to begin</strong><p>When friends share a memorable moment, a recurring gathering may take root.</p></div>';
+ }).join("");
  // Preserve focused summaries when an ordinary refresh does not change their content.
  const signature=markup.replace(/(<details[^>]+) open>/g,"$1>");
  if(renderedTraditionLayout!==layout||renderedTraditionMarkup!==signature){
@@ -338,12 +362,25 @@ function refreshTraditions(d,h){
 }
 function initMobileNavigation(){
  initResidentCards();
+ $("postLink").onclick=$("dockPost").onclick=openPost;
+ $("backTown").onclick=$("toTown").onclick=()=>jumpDesktopSection("town");
+ $("toolToggle").onclick=()=>{
+  if(!sandboxMode)return;
+  toolsHidden=!toolsHidden;
+  document.body.classList.toggle("visitor-view",toolsHidden);
+  $("townTitle").textContent=toolsHidden?"Evermere":"Evermere Sandbox";
+  $("toolToggle").textContent=toolsHidden?"Show tools":"Hide tools";
+  $("toolToggle").setAttribute("aria-pressed",String(toolsHidden));
+  $("sandboxPanel").hidden=toolsHidden;
+  updateLayout();
+ };
+ placeNotices();
  document.querySelectorAll("[data-desktop-jump]").forEach(button=>button.onclick=()=>jumpDesktopSection(button.dataset.desktopJump));
  document.querySelectorAll("[data-panel-toggle]").forEach(button=>button.onclick=()=>{const id=button.dataset.panelToggle;desktopPanels[id]=!desktopPanels[id];refreshDashboardPanels();});
  refreshDashboardPanels();
  initDesktopScroll();
  $("interventionToggle").onclick=()=>{interventionsOpen=!interventionsOpen;refreshInterventions();};
- document.querySelectorAll("[data-mobile-tab]").forEach(button=>button.onclick=()=>setMobileView(button.dataset.mobileTab));
+ document.querySelectorAll("[data-mobile-tab]").forEach(button=>button.onclick=()=>button.dataset.mobileTab==="news"?openPost():setMobileView(button.dataset.mobileTab));
  $("quickResident").innerHTML=PEOPLE.map((p,i)=>'<option value="'+i+'">'+escape(p.name+' - '+p.role)+'</option>').join("");
  $("quickResident").onchange=()=>{const i=Number($("quickResident").value);if(Number.isInteger(i)&&PEOPLE[i])selectResident(i);};
  $("quickProfile").onclick=()=>{setMobileView("residents");selectResident(selected);$("residentButton"+selected).focus?.({preventScroll:true});};
@@ -369,7 +406,7 @@ function memories(a){
  const more=a.mem.length>3?'<button type="button" class="history-more" id="moreMemories">'+(memoryLimit===3?"Show older memories":"Show fewer memories")+'</button>':"";
  return '<div class="profile-detail-head"><b>Personal memories</b></div>'+(items?'<ul class="memory-list">'+items+'</ul>'+more:'<p>Memories will appear here.</p>');
 }
-function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("mapClockDay").textContent=$("date").textContent;$("mapClockTime").textContent=$("time").textContent;$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=s.traditions.length+" tradition"+(s.traditions.length===1?"":"s");$("historyCount").textContent=s.news.length+(s.news.length===1?" story":" stories");
+function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("mapClockDay").textContent=$("date").textContent;$("mapClockTime").textContent=$("time").textContent;$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=(1+s.traditions.length)+" tradition"+(s.traditions.length===0?"":"s");$("historyCount").textContent=s.news.length+(s.news.length===1?" story":" stories");
  refreshResidentCards();
 
  let p=PEOPLE[selected], a=s.people[selected];refreshQuickResident(p,a);const sameProfile=renderedResident===selected;
@@ -379,12 +416,12 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
  const selectedPair=sameProfile?$("profile").querySelector?.("[data-history][aria-expanded=true]")?.dataset.history:null;
  renderedResident=selected;
  const info=TownGuide.help;
- $("profile").innerHTML='<div class="profile"><div class="profile-heading"><span class="profile-portrait" style="background:'+p.color+'">'+p.icon+'</span><div><h4>'+p.name+'</h4><div class="tag">'+p.role+' · '+p.trait+'</div></div></div><p class="profile-bio">'+p.bio+'</p><div class="profile-current"><div class="tag">CURRENT ACTIVITY</div><strong>'+escape(a.activity)+'</strong><div class="tag">'+escape(LOC[a.loc].name)+'</div></div><div class="profile-metrics"><div class="metric-row"><b>Mood '+info("wellbeing","What mood means")+'</b>'+TownGuide.chip(mood(a))+'</div>'+TownGuide.track(a.mood,mood(a))+'<div class="metric-row"><b>Energy '+info("wellbeing","What energy means")+'</b>'+TownGuide.energyChip(a.energy)+'</div>'+TownGuide.energyTrack(a.energy)+'<div class="metric-row"><b>Personal journey '+info("wellbeing","How ambition chapters and achievements work")+'</b></div>'+TownGuide.chapter(a,p)+'</div><div class="profile-detail-head"><b>Relationships</b>'+info("relationships","How relationships change")+'</div>'+PEOPLE.map((x,j)=>{
+ $("profile").innerHTML='<div class="profile"><div class="overview-detail"><div class="profile-heading"><span class="profile-portrait" style="background:'+p.color+'">'+p.icon+'</span><div><h4>'+p.name+'</h4><div class="tag">'+p.role+' · '+p.trait+'</div></div></div><p class="profile-bio">'+p.bio+'</p><div class="profile-current"><div class="tag">CURRENT ACTIVITY</div><strong>'+escape(a.activity)+'</strong><div class="tag">'+escape(LOC[a.loc].name)+'</div></div><div class="profile-metrics"><div class="metric-row"><b>Mood '+info("wellbeing","What mood means")+'</b>'+TownGuide.chip(mood(a))+'</div>'+TownGuide.track(a.mood,mood(a))+'<div class="metric-row"><b>Energy '+info("wellbeing","What energy means")+'</b>'+TownGuide.energyChip(a.energy)+'</div>'+TownGuide.energyTrack(a.energy)+'<div class="metric-row"><b>Personal journey '+info("wellbeing","How ambition chapters and achievements work")+'</b></div>'+TownGuide.chapter(a,p)+'</div></div><div class="social-detail"><div class="profile-detail-head"><b>Relationships</b>'+info("relationships","How relationships change")+'</div>'+PEOPLE.map((x,j)=>{
   if(j===selected)return "";
   const key=pair(j,selected),score=s.rel[key],label=relation(score),open=key===selectedPair;
   const history=TownGuide.pairHistory(s,Town,time,selected,j);
   return '<div class="rel-card"><button type="button" class="rel pair-toggle" data-history="'+key+'" aria-controls="history-'+key+'" aria-expanded="'+open+'"><span>'+x.icon+' '+x.name+'</span>'+TownGuide.chip(label)+'<span class="history-label">Shared history</span></button>'+TownGuide.track(score,label,-100,100)+'<div id="history-'+key+'" '+(open?'':'hidden')+'>'+history+'</div></div>';
- }).join("")+memories(a)+'</div>';
+ }).join("")+memories(a)+'</div></div>';
  for(const b of $("profile").querySelectorAll("[data-history]")){
   b.onclick=()=>{
    const expand=b.getAttribute("aria-expanded")!=="true";
@@ -415,9 +452,30 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
  const place=LOC[a.loc].name;
  $("mapHint").textContent="Following "+p.name+" · "+(String(a.activity).includes(place)?"":place+" · ")+a.activity;
 }
+// Read status belongs to the browser and the current town, never to the shared simulation.
+let readStory=null;
+function updatePostLink(onLatest){
+ const latest=s.news[0];
+ const marker=latest?JSON.stringify([latest.day,latest.id,latest.title]):null;
+ const key="evermere.post.read:"+(sandboxMode?sandboxStore?.key||"local":"live");
+ if(readStory===null)try{readStory=window.localStorage?.getItem(key);}catch{}
+ if(onLatest&&marker&&connected&&readStory!==marker&&!document.hidden){
+  readStory=marker;
+  try{window.localStorage?.setItem(key,marker);}catch{}
+ }
+ const unread=!!marker&&marker!==readStory;
+ const major=unread&&["Milestones","Town traditions"].includes(latest.kind);
+ $("postLabel").textContent=major?"Breaking news · Evening Post":"Evening Post";
+ $("unread").hidden=!unread;
+ $("postHeadline").textContent=latest?.title||"Browse editions";
+ $("dockPost").textContent=unread?"Evening Post · New":"Evening Post";
+ $("postLink").title=latest?.title||"Evening Post";
+ document.querySelectorAll('[data-mobile-tab="news"]').forEach(b=>b.classList.toggle("has-news",unread));
+}
 function newspaper(){
  const days=[...new Set(s.news.map(n=>n.day))].sort((a,b)=>b-a);let current=edition===null?days[0]:edition;
  if(!days.includes(current))current=days[0];const index=days.indexOf(current),stories=s.news.filter(n=>n.day===current),expanded=expandedEdition===current&&stories.length>8;
+ updatePostLink(mobileView==="news"&&index===0);
  $("edition").textContent="VOL. I · DAY "+(current||1);$("pageCount").textContent=!days.length?"No editions":(index===0?"Latest":"Day "+current)+" · "+(index+1)+"/"+days.length;
  $("older").disabled=index<0||index>=days.length-1;$("newer").disabled=index<=0;
  $("older").onclick=()=>{if(index>=0&&index<days.length-1){edition=days[index+1];newspaper();$("newsStories").scrollTop=0;}};
@@ -467,8 +525,7 @@ function scene(){g.fillStyle="#a8c48a";g.fillRect(0,0,W,H);let grad=g.createLine
  let woods=[[34,85],[65,92],[28,145],[164,112],[205,137],[345,88],[371,116],[413,62],[590,61],[620,87],[795,55],[927,76],[967,108],[964,181],[916,230],[954,327],[928,478],[780,474],[812,518],[695,532],[642,551],[395,543],[351,555],[270,510],[195,525],[45,509],[49,395],[41,261],[166,294],[363,311],[618,314],[614,424],[385,427],[315,367],[794,365],[749,289]];
  woods.forEach(([x,y],i)=>tree(x,y,.65+rand()*.45,i%5===0?1:i%4===0?2:0));for(let [x,y] of [[158,190],[57,345],[327,224],[392,203],[553,159],[595,229],[786,239],[822,401],[655,430],[278,441],[458,445],[551,503],[145,463],[333,484],[91,100]]){bush(x,y,.9);flowers(x+12,y+10);}
  sign("Crumb & Clover",292,236);sign("Firefly Inn",498,151);sign("Sunpatch Garden",731,215);sign("Bellflower Square",498,363);sign("The Tinkery",228,428);sign("The Book Nook",708,416);sign("Whisperbank",505,514);
- // compass and border
- g.save();g.translate(943,56);ellipse(g,0,0,30,30,"#f8edd1c9","#88956c",1.5);path(g,[[0,-22],[6,2],[0,0],[-6,2]],"#44654c");path(g,[[0,21],[-5,-1],[0,1],[5,-1]],"#ab956f");text(g,"N",0,-37,"bold 12px Georgia","#426943");g.restore();
+
  g.strokeStyle="#f5efd1a0";g.lineWidth=1;g.strokeRect(7,7,986,646);
 }
 scene();
@@ -514,8 +571,9 @@ function drawResident(c,x,y,i,t){let p=PEOPLE[i],a=s.people[i],moving=positions[
  if(i===selected||i===hover){let w=42;round(c,x-w/2,yy-59,w,17,6,"#2f4839","#f8f0d3");text(c,p.name,x,yy-50,"bold 11px Arial","#fff6df");}
 }
 // Share the same expression and accessible name between map and feed.
+const chatIcon='<svg aria-hidden="true" viewBox="0 0 44 38" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><path fill="#d6e7cc" d="M21 10h13q8 0 8 8v5q0 6-6 7v6l-8-6h-7q-8 0-8-8v-4q0-8 8-8Z"/><path fill="#fffbe8" d="M12 2h11q10 0 10 10v3q0 9-10 9h-7l-8 6v-7q-6-2-6-9v-2Q2 2 12 2Z"/><g stroke="none" fill="currentColor"><circle cx="10" cy="13" r="2"/><circle cx="17.5" cy="13" r="2"/><circle cx="25" cy="13" r="2"/></g></svg>';
 const symbols={
- chat:["•••","Conversation","#fff9de","#37583f"],moment:["😊","Friendly moment","#fff0bd","#775011"],
+ chat:[chatIcon,"Conversation","#fff9de","#37583f"],moment:["😊","Friendly moment","#fff0bd","#775011"],
  dispute:["😠","Argument","#ffe1d2","#913b30"],repair:["♥","Reconciliation","#ffe6e7","#973957"],
  apology:["♥","Apology","#ffe6e7","#973957"],gathering:["✿","Gathering","#e1efd9","#426348"],
  space:["↝","Giving space","#e7e8f2","#565977"]
@@ -531,7 +589,7 @@ function entryMarkup(e){
  const [mark,label,paper,ink]=symbols[e.kind];
  const test=sandboxMode&&Array.isArray(s.sandboxTests)&&s.sandboxTests.includes(e.id);
  const heading='<div class="stamp"><span class="symbol" title="'+label+'" aria-label="'+label+'" style="--cue-paper:'+paper+';--cue-ink:'+ink+'">'+mark+'</span>'+
-  '<span>'+escape(stamp(e))+'</span>'+(test?'<b>Sandbox test</b>':'')+'<span class="now" hidden>Now</span></div>';
+  '<span>'+escape(stamp(e))+'</span>'+(test?'<b class="test-label">Sandbox test</b>':'')+'<span class="now" hidden>Now</span></div>';
  let body;
  if(e.kind==="chat"){
   body=Town.dialogue(e).map(line=>'<p>'+speaker(line.id)+' “'+escape(line.text)+'”</p>').join("");
@@ -609,7 +667,8 @@ function markLive(){
 function openExchange(id){
  const row=$("exchange-"+id);
  if(!row)return;
- if(isResidentMobile()&&mobileView!=="town")setMobileView("town");
+ if(mobileView!=="town")setMobileView("town");
+ window.scrollTo(0,0);updateLayout();
  desktopPanels.aroundBody=true;refreshDashboardPanels();
  const list=$("encounters");
  if(isResidentMobile())$("aroundPanel").scrollIntoView({block:"start"});
@@ -636,6 +695,7 @@ function initFeed(){
  };
 }
 function followNeighbor(id){
+ if(mobileView==="news")setMobileView("town");
  if(isResidentMobile())setMobileView("residents");
  selectResident(id);
  if(!isResidentMobile())showDesktopResident();
@@ -666,7 +726,9 @@ function drawEncounters(){
   button.setAttribute("data-exchange",e.id);
   button.setAttribute("aria-label",description);button.title=description;
   button.style.cssText="--cue-ink:"+ink+";--cue-paper:"+paper+";left:calc("+site.x/10+"% + "+offset*47+"px);top:"+Math.max(11,(site.y-88)/6.6)+"%";
-  button.textContent=mark;bubbles.append(button);
+  if(e.kind==="chat"){button.classList.add("chat-cue");button.innerHTML=chatIcon;}
+  else button.textContent=mark;
+  bubbles.append(button);
  }
  for(const button of bubbles.querySelectorAll("button"))if(!seen.has(button.id))button.remove();
  markLive();
@@ -677,12 +739,15 @@ function draw(t,dt){
  const vt=visualTime,h=hour(s),targetDark=h<5||h>=21?.32:h<6||h>=19?.18:0;
  darkness=reduced?targetDark:darkness+(targetDark-darkness)*Math.min(1,dt/450);
  ctx.drawImage(scenery,0,0);
+ if(!docked&&mobileView!=="news"&&(!isResidentMobile()||mobileView==="town")){
+  ctx.save();ctx.translate(943,56);ellipse(ctx,0,0,30,30,"#f8edd1c9","#88956c",1.5);path(ctx,[[0,-22],[6,2],[0,0],[-6,2]],"#44654c");path(ctx,[[0,21],[-5,-1],[0,1],[5,-1]],"#ab956f");text(ctx,"N",0,-37,"bold 12px Georgia","#426943");ctx.restore();
+ }
  atmosphere(ctx,vt,h,darkness);
  if(darkness>.005){ctx.fillStyle="rgba(31,48,88,"+darkness+")";ctx.fillRect(0,0,W,H);nightLights(ctx,vt,darkness);}
  if(s.weather==="Rain"){for(let i=0;i<75;i++){let x=(i*117+vt*.09)%W,y=(i*53+vt*.2)%H;line(ctx,[[x,y],[x-4,y+8]],"#f0f6e780",1.5);}}else if(s.weather==="Mist"){ctx.fillStyle="#e8eee42e";ctx.fillRect(0,0,W,H);}
  TownMotion.advance(positions,s.people,LOC,dt,s.speed,s.paused,reduced,cues.participants(s));
  displayPos=positions.map((p,i)=>({x:p.x,y:p.y,i}));
- if(sandboxMode&&$("devRoutes").checked){
+ if(sandboxMode&&!toolsHidden&&$("devRoutes").checked){
   for(const {points:road} of TownMotion.ROADS)line(ctx,road,"#745a9c75",2);
   positions.forEach((p,i)=>{if(p.waypoints.length)line(ctx,[[p.x,p.y],...p.waypoints],PEOPLE[i].color,3);});
  }
@@ -702,7 +767,7 @@ function initSandbox(){
  s=loaded.town||Town.fresh();
  TownSandbox.advanceClock(s,Date.now());positions=TownMotion.create(s.people,LOC);hideGate();
  window.addEventListener?.("storage",event=>{if(event.key===sandboxStore.key||event.key===null)advanceSandbox(true);});
- $("desktopDevTab").hidden=false;
+ $("toolStrip").hidden=false;
  $("sandboxPanel").hidden=false;$("sandboxLink").hidden=true;$("sandboxExit").hidden=!liveDeployment;
  $("townTitle").textContent="Evermere Sandbox";$("clockCaption").textContent="Sandbox clock · no cloud connection";$("reset").textContent="Reset sandbox";$("import").hidden=true;$("signOut").hidden=true;
  $("devLocation").innerHTML=Object.entries(LOC).map(([id,l])=>'<option value="'+id+'">'+escape(l.name)+'</option>').join("");

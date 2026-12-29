@@ -133,7 +133,7 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
 
 test('event status strip follows the map and precedes resident label; pulse respects reduced motion',()=>{
  const html=fs.readFileSync(path.join(__dirname,'../public/index.html'),'utf8'),css=fs.readFileSync(path.join(__dirname,'../public/style.css'),'utf8');
- assert.match(html,/<\/canvas><div id="mapCues"><\/div><\/div><div class="map-status"><div class="map-event" id="mapEvent" role="status"[^>]*hidden><\/div><div class="maphint" id="mapHint">/);
+ assert.match(html,/<\/canvas><div id="mapCues"><\/div><\/div><div class="map-status" id="mapStatus"><div class="map-event" id="mapEvent" role="status"[^>]*hidden><\/div><div class="maphint" id="mapHint">/);
  assert.match(css,/animation:event-arrival 850ms ease-out 1/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.map-event\.event-arrival\{animation:none\}/);
 });

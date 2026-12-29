@@ -4,8 +4,7 @@ const {openLocalStore}=require("../public/sandbox");
 const {pairHistory,linkedHistory}=require("../public/guide");
 const {encounterCues,create,advance}=require("../public/motion");
 const T=globalThis.Town;
-function run(tick=162){
- let n=14;
+function run(tick=162,n=14){
  const random=Math.random;
  try{
   Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
@@ -18,7 +17,7 @@ function readLocal(s){
  return openLocalStore({getItem:()=>JSON.stringify(s)},"preview:test").sync();
 }
 test("quiet moments, friendship and rivalry share a cause with memories and any headlines",()=>{
- const {s}=run(),quiet=s.social[4],friend=s.social[31],rival=s.social[7];
+ const {s}=run(240,3),quiet=s.social.find(e=>e.id===79),friend=s.social.find(e=>e.id===78),rival=s.social.find(e=>e.id===89);
  assert.equal(quiet.kind,"moment");
  assert(!s.news.some(x=>x.socialId===quiet.id));
  for(const e of [quiet,friend,rival]){
@@ -31,7 +30,7 @@ test("quiet moments, friendship and rivalry share a cause with memories and any 
  }
 });
 test("same free choice with and without recorded history, no invented past on v1",()=>{
- const {s,n}=run(139),legacy=structuredClone(s);
+ const {s,n}=run(230,137),legacy=structuredClone(s);
  delete legacy.social;delete legacy.socialSeq;
  for(const m of [...legacy.news,...legacy.people.flatMap(p=>p.mem)])delete m.socialId;
  assert(validImport(legacy));assert.equal(readLocal(legacy).status,"saved");
@@ -43,19 +42,19 @@ test("same free choice with and without recorded history, no invented past on v1
    T.tick(town);
   }
  }finally{Math.random=random;}
- assert.equal(legacy.people[5].loc,"library");assert.equal(s.people[5].loc,"garden");
- const choice=s.social.find(e=>e.kind==="space"&&e.tick===140);
- assert.deepEqual(choice.ids,[5,3]);assert.deepEqual(choice.bonds,[[3,5,-60,-60]]);
- assert.equal(choice.from,"library");assert.equal(choice.source,24);
+ assert.equal(legacy.people[3].loc,"garden");assert.equal(s.people[3].loc,"square");
+ const choice=s.social.find(e=>e.kind==="space"&&e.tick===231);
+ assert.deepEqual(choice.ids,[3,5]);assert.deepEqual(choice.bonds,[[3,5,-60,-60]]);
+ assert.equal(choice.from,"garden");assert.equal(choice.source,97);
  assert.equal(legacy.rel["3-5"],s.rel["3-5"]);
 });
 test("dispute, taking space, intervening drift and a repair are traceable from both profiles",()=>{
- const {s}=run(),repair=s.social.at(-1);
- assert.equal(repair.kind,"repair");assert.equal(repair.source,24);
- assert.deepEqual(repair.bonds,[[3,5,-50,-37]]);
+ const {s}=run(264,137),repair=s.social.at(-1);
+ assert.equal(repair.kind,"repair");assert.equal(repair.source,97);
+ assert.deepEqual(repair.bonds,[[3,5,-58,-45]]);
  const profile=pairHistory(s,T,String,3,5);
  assert.equal(profile,pairHistory(s,T,String,5,3));
- for(const id of [24,30,34,35,39,43])assert.equal(profile.split('data-encounter="'+id+'"').length,2);
+ for(const id of [97,103,109,120])assert.equal(profile.split('data-encounter="'+id+'"').length,2);
  for(const item of [s.news[0],s.people[3].mem[0],s.people[5].mem[0]]){
   assert.equal(item.socialId,repair.id);
   assert.match(linkedHistory(s,T,String,item),/tension eased, though they remained rivals/);
@@ -174,4 +173,29 @@ test("sandbox jump matches ordinary simulation through the first real pair outco
    s.paused=true;assert.throws(()=>apply(s,{type:"nextEncounter"},s.lastReal),/Resume/);
   }
  }finally{Math.random=random;}
+});
+
+test("Founders’ Day welcomes the town each spring without taking a resident tradition slot",()=>{
+ const s=run(34).s;
+ assert.deepEqual(T.foundersDay(s),{name:"Founders’ Day",loc:"square",first:1,every:80,hour:17.5,last:0,gatherings:0});
+ T.tick(s);
+ assert.deepEqual(s.founding,{last:1,gatherings:1});
+ assert.equal(s.social.at(-1).ids.length,6);
+ assert.equal(s.social.at(-1).topic,"Founders’ Day");
+ assert(!s.traditions.some(t=>t.name==="Founders’ Day"));
+ T.tick(s);T.tick(s);
+ assert.equal(s.founding.gatherings,1);
+ const old=structuredClone(s);delete old.founding;
+ assert(validImport(old));assert.equal(T.foundersDay(old).gatherings,0);
+ for(const town of [old,s]){
+  town.tick=80*48+34;town.people.forEach(p=>p.energy=80);T.tick(town);
+  assert.equal(town.founding.last,81);
+  assert.equal(town.founding.gatherings,town===old?1:2);
+  assert(validImport(town));
+  town.founding.gatherings=3;assert(!validImport(town));
+ }
+});
+test("a scheduled holiday with fewer than two attendees is never recorded as a gathering",()=>{
+ const s=run(34).s;s.people.forEach(p=>p.energy=1);T.tick(s);
+ assert.equal(T.foundersDay(s).gatherings,0);
 });
