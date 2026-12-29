@@ -11,7 +11,7 @@
  <div class="clock"><span id="weatherIcon">☀</span><div><b id="date">Day 1</b><small id="time">8:00 AM</small></div><div class="controls"><button id="play" aria-label="Pause time" title="Pause time">Ⅱ</button><button class="speed active" data-speed="1">1×</button><button class="speed" data-speed="3">3×</button><button class="speed" data-speed="12">12×</button><button id="step" title="Advance half an hour" aria-label="Advance half an hour">▸|</button></div></div>
 </header>
 <main>
-<div class="maphead"><div class="mapmeta"><span id="mobileMode" class="mobile-only sandbox-badge" hidden>Sandbox</span><span id="season">Spring · Clear</span><span class="live" id="live">● Living</span><button id="mainHelp" class="guide-button" type="button" data-guide-topic="welcome">Town Guide</button><a id="sandboxLink" class="sandbox-link" href="?sandbox=1">Sandbox</a><a id="sandboxExit" class="sandbox-link" href="/" hidden>Return to live town</a></div><div id="toolHome"><div id="toolStrip" hidden><nav class="desktop-nav" aria-label="Sandbox shortcuts">
+<div class="maphead"><div class="mapmeta"><span id="mobileMode" class="sandbox-badge" hidden>Sandbox</span><span id="season">Spring · Clear</span><span class="live" id="live">● Living</span><button id="mainHelp" class="guide-button" type="button" data-guide-topic="welcome">Town Guide</button><a id="sandboxLink" class="sandbox-link" href="?sandbox=1">Sandbox</a><a id="sandboxExit" class="sandbox-link" href="/" hidden>Return to live town</a></div><div id="toolHome"><div id="toolStrip" hidden><nav class="desktop-nav" aria-label="Sandbox shortcuts">
 <button type="button" title="Town" aria-label="Town" data-desktop-jump="town" aria-controls="worldPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8M5 10v11h5v-7h4v7h5V10"/></svg><span>Town</span></button>
 <button type="button" title="Chat" aria-label="Chat" data-desktop-jump="chat" aria-controls="aroundPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h15v11H9l-5 4v-4H3z M8 8h6M20 9h2v11l-4-2h-5"/></svg><span>Chat</span></button>
 <button type="button" title="Residents" aria-label="Residents" data-desktop-jump="residents" aria-controls="residentsPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20a7 7 0 0 1 14 0M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 5q6 4 0 7m1 2q4 1 4 6"/></svg><span>Residents</span></button>
@@ -72,6 +72,17 @@
 <button type="button" data-mobile-tab="news" aria-controls="newsPanel"><span aria-hidden="true">&#9636;</span>News</button>
 <button type="button" id="mobileGuide" data-guide-topic="welcome"><span aria-hidden="true">&#9776;</span>Guide</button>
 </nav>
+<dialog id="letterDialog" class="town-guide letter" aria-labelledby="letterTitle">
+ <div class="guide-header"><div><span class="eyebrow">The Book Nook</span><h2 id="letterTitle">Mysterious letter</h2></div>
+ <form method="dialog"><button class="guide-close" aria-label="Close letter">×</button></form></div>
+ <div class="letter-page">
+  <p>Dear neighbor,</p>
+  <p>Something precious lies beneath the place where Evermere makes its wishes.</p>
+  <p>When the sun begins to set, look where the longest shadow meets the water.</p>
+  <p>— A friend</p>
+ </div>
+ <p class="letter-note"><strong>Mystery preview</strong> · More mysteries and the chance for residents to solve them are coming in a future update.</p>
+</dialog>
 <dialog id="townGuide" class="town-guide" aria-labelledby="guideTitle"><div class="guide-header"><div><span class="eyebrow">EVERMERE</span><h2 id="guideTitle">Town Guide</h2></div><button type="button" id="guideClose" class="guide-close" aria-label="Close Town Guide">×</button></div><nav id="guideNav" class="guide-nav" aria-label="Guide topics"></nav><div id="guideContent" class="guide-content"></div></dialog>
 <script src="deployment-mode.js"></script><script src="engine.js"></script><script src="motion.js"></script><script src="sandbox.js"></script><script src="guide.js"></script><script src="app.js"></script>
 </body></html>

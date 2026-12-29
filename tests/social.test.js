@@ -17,7 +17,7 @@ function readLocal(s){
  return openLocalStore({getItem:()=>JSON.stringify(s)},"preview:test").sync();
 }
 test("quiet moments, friendship and rivalry share a cause with memories and any headlines",()=>{
- const {s}=run(240,3),quiet=s.social.find(e=>e.id===79),friend=s.social.find(e=>e.id===78),rival=s.social.find(e=>e.id===89);
+ const {s}=run(240,1),quiet=s.social.find(e=>e.id===112),friend=s.social.find(e=>e.id===109),rival=s.social.find(e=>e.id===74);
  assert.equal(quiet.kind,"moment");
  assert(!s.news.some(x=>x.socialId===quiet.id));
  for(const e of [quiet,friend,rival]){
@@ -30,7 +30,7 @@ test("quiet moments, friendship and rivalry share a cause with memories and any 
  }
 });
 test("same free choice with and without recorded history, no invented past on v1",()=>{
- const {s,n}=run(230,137),legacy=structuredClone(s);
+ const {s,n}=run(232,179),legacy=structuredClone(s);
  delete legacy.social;delete legacy.socialSeq;
  for(const m of [...legacy.news,...legacy.people.flatMap(p=>p.mem)])delete m.socialId;
  assert(validImport(legacy));assert.equal(readLocal(legacy).status,"saved");
@@ -42,19 +42,19 @@ test("same free choice with and without recorded history, no invented past on v1
    T.tick(town);
   }
  }finally{Math.random=random;}
- assert.equal(legacy.people[3].loc,"garden");assert.equal(s.people[3].loc,"square");
- const choice=s.social.find(e=>e.kind==="space"&&e.tick===231);
- assert.deepEqual(choice.ids,[3,5]);assert.deepEqual(choice.bonds,[[3,5,-60,-60]]);
- assert.equal(choice.from,"garden");assert.equal(choice.source,97);
+ assert.equal(legacy.people[3].loc,"square");assert.equal(s.people[3].loc,"library");
+ const choice=s.social.find(e=>e.kind==="space"&&e.tick===233);
+ assert.deepEqual(choice.ids,[3,5]);assert.deepEqual(choice.bonds,[[3,5,-67,-67]]);
+ assert.equal(choice.from,"square");assert.equal(choice.source,88);
  assert.equal(legacy.rel["3-5"],s.rel["3-5"]);
 });
 test("dispute, taking space, intervening drift and a repair are traceable from both profiles",()=>{
- const {s}=run(264,137),repair=s.social.at(-1);
- assert.equal(repair.kind,"repair");assert.equal(repair.source,97);
- assert.deepEqual(repair.bonds,[[3,5,-58,-45]]);
+ const {s}=run(257,179),repair=s.social.at(-1);
+ assert.equal(repair.kind,"repair");assert.equal(repair.source,88);
+ assert.deepEqual(repair.bonds,[[3,5,-65,-52]]);
  const profile=pairHistory(s,T,String,3,5);
  assert.equal(profile,pairHistory(s,T,String,5,3));
- for(const id of [97,103,109,120])assert.equal(profile.split('data-encounter="'+id+'"').length,2);
+ for(const id of [88,98,104,109])assert.equal(profile.split('data-encounter="'+id+'"').length,2);
  for(const item of [s.news[0],s.people[3].mem[0],s.people[5].mem[0]]){
   assert.equal(item.socialId,repair.id);
   assert.match(linkedHistory(s,T,String,item),/tension eased, though they remained rivals/);
@@ -198,4 +198,28 @@ test("Founders’ Day welcomes the town each spring without taking a resident tr
 test("a scheduled holiday with fewer than two attendees is never recorded as a gathering",()=>{
  const s=run(34).s;s.people.forEach(p=>p.energy=1);T.tick(s);
  assert.equal(T.foundersDay(s).gatherings,0);
+});
+
+test("each encounter holds a distinct pose, then releases the pair without replay",()=>{
+ for(const kind of ["chat","moment","dispute","repair","apology"]){
+  const s=T.fresh(),q=encounterCues(),ids=[0,1];
+  for(const i of ids)s.people[i].loc="square";
+  const e={kind,ids,tick:s.tick,loc:"square",id:1};
+  s[kind==="chat"?"chats":"social"]=[e];
+  const pos=create(s.people,T.LOC);
+  q.observe(s,s.tick-1,0);
+  let first,hold;
+  for(let ms=0;ms<40000;ms+=100){
+   advance(pos,s.people,T.LOC,100,1,false,false,q.participants(s));
+   if(q.visible(s,pos,T.LOC,ms).length){
+    first??=ms;
+    const coords=ids.map(i=>[pos[i].x,pos[i].y]);
+    hold??=coords;
+    assert.deepEqual(coords,hold);
+    assert.equal(coords[1][0]-coords[0][0],{chat:34,moment:28,dispute:42,repair:26,apology:26}[kind]);
+   }else if(first!==undefined)assert(ms-first>=30000);
+  }
+  assert(hold);assert(!pos[0].meeting);
+  assert.notDeepEqual([pos[0].x,pos[0].y],hold[0]);
+ }
 });

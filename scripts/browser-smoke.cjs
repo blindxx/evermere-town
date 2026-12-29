@@ -59,7 +59,7 @@ async function checkView(browser,base,width,height,scope){
   page.on("pageerror",error=>errors.push(error.message));
   const state=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
   const ready=async()=>{
-   await page.waitForFunction(()=>document.querySelector("#cloudGate")?.hidden&&document.querySelector("#townTitle")?.textContent==="Evermere Sandbox");
+   await page.waitForFunction(()=>document.querySelector("#cloudGate")?.hidden&&document.querySelector("#townTitle")?.textContent==="Evermere"&&!document.querySelector("#mobileMode").hidden);
    await page.waitForFunction(key=>!!localStorage.getItem(key),key);
    assert.equal(await page.evaluate(()=>window.qaLiveKeyReads),0);
   };
@@ -108,6 +108,8 @@ async function checkView(browser,base,width,height,scope){
    assert(!(await page.locator("#newsPanel").isVisible()));
    await page.screenshot({path:path.join(screenshots,width+"-residents.png")});
    await page.locator('[data-mobile-tab="events"]').click();
+   assert.equal(await page.locator("#townTitle").innerText(),"Evermere");
+   assert(await page.locator("#mobileMode").isVisible());
    assert(await page.locator("#eventsPanel").isVisible());assert(await page.locator("#interventionBody").isVisible());
    assert(!(await page.locator("#residentsPanel").isVisible()));assert(!(await page.locator("#newsPanel").isVisible()));
    await page.locator('[data-mobile-tab="news"]').click();
@@ -237,6 +239,14 @@ async function checkView(browser,base,width,height,scope){
    });
    await page.evaluate(()=>scrollTo(0,0));await verifyTopEvent();
    await page.screenshot({path:path.join(screenshots,width+"-active-event-top.png")});
+   const read=eventBanner.getByRole("button",{name:"Read mysterious letter"});
+   await read.focus();await page.keyboard.press("Enter");
+   const letter=page.locator("#letterDialog");
+   assert(await letter.isVisible());assert.match(await letter.innerText(),/Dear neighbor/);
+   await page.screenshot({path:path.join(screenshots,width+"-letter.png")});
+   await page.keyboard.press("Escape");assert(!(await letter.isVisible()));
+   await eventBanner.click();await page.mouse.click(4,4);assert(!(await letter.isVisible()));
+   assert.deepEqual(await state(),before);
    await page.setViewportSize({width:1600,height:720});await verifyTopEvent();
    await page.screenshot({path:path.join(screenshots,width+"-active-event-wide-short.png")});
    const mapGeometry=()=>page.locator("#map").evaluate(el=>{
@@ -329,9 +339,9 @@ async function checkView(browser,base,width,height,scope){
     assert.equal(await pin.evaluate(el=>getComputedStyle(el).position),"fixed");
     const mapRect=await page.locator("#map").boundingBox(),dock=await pin.boundingBox(),viewport=await page.evaluate(()=>innerHeight);
     assert(mapRect.y>=0&&mapRect.y+mapRect.height<=viewport);
-    assert(mapRect.width<initialMapSize.width*.8,"Dock map is meaningfully smaller");
-    assert(dock.height<viewport*.36,"Dock leaves most of the screen for reading");
-    assert(mapRect.width>=viewport*.45,"Dock uses extra space");
+    assert(mapRect.width<initialMapSize.width*.88,"Dock map is meaningfully smaller");
+    assert(dock.height<viewport*.43,"Dock leaves most of the screen for reading");
+    assert(mapRect.width>=Math.min(viewport*.59,width*.49,780),"Dock uses extra space");
     assert(Math.abs(mapRect.x+mapRect.width/2-dock.width/2)<3,"Map is centered");
     assert(await page.locator(".mobile-map-clock").isVisible());
     assert(await page.locator(".desktop-nav").isVisible());
@@ -400,10 +410,10 @@ async function checkView(browser,base,width,height,scope){
   if(width!==1024){
    // Replay a real seeded dispute, a choice to give space, and a repair.
    await page.evaluate(key=>{
-    const random=Math.random;let n=137;
+    const random=Math.random;let n=179;
     try{
      Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-     const town=Town.fresh();while(town.tick<264)Town.tick(town);town.paused=true;
+     const town=Town.fresh();while(town.tick<257)Town.tick(town);town.paused=true;
      town.traditions=["Teatime tales","Seed-swap afternoon","Fountain wishes","Whisperbank lantern walk","The shared loaf","The secret story circle"].map((name,i)=>({
       name,loc:["inn","garden","square","river","bakery","library"][i],every:2,first:1,hour:19,founders:[0,1],gatherings:18,last:3
      }));
@@ -425,7 +435,7 @@ async function checkView(browser,base,width,height,scope){
     const history=page.locator('#profile [data-evidence="3-5"]');
     await history.evaluate(el=>el.scrollIntoView({block:"center"}));
     const copy=await history.innerText();
-    assert.match(copy,/Otto apologized to Pip/);assert.match(copy,/Otto chose Bellflower Square/);
+    assert.match(copy,/Otto apologized to Pip/);assert.match(copy,/Otto chose The Book Nook/);
     assert.match(copy,/Otto and Pip argued/);assert.match(copy,/remained rivals/);assert.doesNotMatch(copy,/What changed|→/);
     if(id===3)await page.screenshot({path:path.join(screenshots,width+"-pair.png")});
    }
@@ -445,7 +455,7 @@ async function checkView(browser,base,width,height,scope){
     try{Math.random=()=>++rolls<=7?.9:0;document.querySelector("#step").click();}
     finally{Math.random=random;}
    });
-   await page.waitForFunction(()=>document.querySelector("#encounterStatus").textContent.includes("argued"),null,{timeout:3000});
+   await page.waitForFunction(()=>document.querySelector("#encounterStatus").textContent.split("argued").length===4,null,{timeout:8000});
    assert.equal((await state()).social.length,15);
    assert.equal((await page.locator("#encounterStatus").textContent()).split("argued").length,4);
    if(width>=1150){

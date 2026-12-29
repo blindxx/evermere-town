@@ -51,7 +51,7 @@ function apply(town,action,now){
  }
  case "advance":if(![2,12,48].includes(action.ticks))throw Error("Invalid time jump.");for(let i=0;i<action.ticks;i++)T.tick(town);break;
  case "time":if(![6,12,18,22].includes(action.hour))throw Error("Invalid hour.");{const n=(action.hour*2-town.tick%48+48)%48;for(let i=0;i<n;i++)T.tick(town);}break;
- case "weather":if(!["Clear","Rain","Mist","Cloudy"].includes(action.weather))throw Error("Invalid weather.");town.weather=action.weather;break;
+ case "weather":if(!["Clear","Rain","Mist","Cloudy"].includes(action.weather))throw Error("Invalid weather.");town.weather=action.weather;if(town.event)delete town.event.previousWeather;break;
  case "move":if(!Number.isInteger(action.person)||!town.people[action.person]||!Object.hasOwn(T.LOC,action.loc))throw Error("Invalid resident or location.");town.people[action.person].loc=action.loc;town.people[action.person].activity="exploring "+T.LOC[action.loc].name;break;
  case "gather":for(const person of town.people){person.loc="square";person.activity="gathering in the square";}break;
  case "event":case "forceEvent":if(!T.EVENTS.some(e=>e.id===action.event))throw Error("Unknown event.");town.lastEvent=0;if(!T.introduce(town,action.event))throw Error("Could not introduce event.");break;

@@ -30,7 +30,7 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
  const mobileTabs=["town","residents","events","news"].map(view=>Object.assign(elem("tab-"+view),{dataset:{mobileTab:view}}));
  const box={EVERMERE_LIVE:live,console,Math:Object.create(Math),Date,performance:{now:()=>0},sessionStorage:{getItem(){storage++;throw Error('must not read');},setItem(){storage++;},removeItem(){storage++;}},document:{body:elem('body'),getElementById:elem,querySelector:q=>elem(q),createElement:t=>elem(t+Math.random()),querySelectorAll:q=>q==="[data-mobile-tab]"?mobileTabs:[],addEventListener:(n,f)=>events[n]=f},window:{location:{search},scrollTo(){scrolls++;},matchMedia:q=>q.includes("max-width")?media:reduced},requestAnimationFrame:f=>frames.push(f),setTimeout:(f,ms)=>{timers.push(f);f.delay=ms;return timers.length;},clearTimeout(){},confirm:()=>true,alert:m=>{throw Error(m)},Blob,URL,crypto,fetch:async()=>{network++;throw Error('must not fetch');}};
  vm.createContext(box);vm.runInContext(['engine.js','motion.js','sandbox.js','guide.js','app.js'].map(f=>fs.readFileSync(path.join(__dirname,'../public',f),'utf8')).join('\n'),box);
- assert.equal(elem('cloudGate').hidden,true);assert.equal(elem('sandboxPanel').hidden,false);assert.equal(elem('sandboxExit').hidden,!live);assert.equal(elem('townTitle').textContent,'Evermere Sandbox');assert.match(elem('saveStatus').textContent,/local only/);
+ assert.equal(elem('cloudGate').hidden,true);assert.equal(elem('sandboxPanel').hidden,false);assert.equal(elem('sandboxExit').hidden,!live);assert.equal(elem('townTitle').textContent,'Evermere');assert.match(elem('saveStatus').textContent,/local only/);
  elem('step').onclick();assert.equal(elem('time').textContent,'8:30 AM');elem('devLocation').value='river';elem('devMove').onclick();assert.equal(vm.runInContext('s.people[0].loc',box),'river');
  elem('devWeather').value='Rain';elem('devWeather').onchange();assert.equal(vm.runInContext('s.weather',box),'Rain');elem('devGather').onclick();assert.equal(vm.runInContext('s.people.every(p=>p.loc==="square")',box),true);
  assert.match(elem('profile').innerHTML,/Chapter 1/);assert.match(elem('residentMood0').innerHTML,/status-chip/);assert.match(elem('quickEnergy').innerHTML,/Energized/);
@@ -117,9 +117,9 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
  reduced.matches=true;vm.runInContext('action("event",{event:"letter"})',box);
  assert.equal(isPulsing(),false);assert.equal(pulses,6);reduced.matches=false;
 
- // Real engine natural event at midnight: deterministic chance and first event.
+ // Real engine natural event scheduled at midnight: deterministic chance and first event.
  box.Math.random=()=>0;
- vm.runInContext('s.tick=47; Town.tick(s); refresh()',box);
+ vm.runInContext('s.tick=47; while(s.tick<64)Town.tick(s); refresh()',box);
  assert.match(elem('mapEvent').textContent,/Sudden rainstorm/);assert.equal(pulses,7);
  assert.equal(elem("mapClockDay").textContent,"Day 2");assert.equal(elem("mapClockTime").textContent,elem("time").textContent);
  vm.runInContext('refresh()',box);assert.equal(pulses,7);

@@ -157,6 +157,14 @@ function updateEventNotice(activeEvent){
  if(newOccurrence){
   banner.textContent="Happening now: "+activeEvent.icon+" "+activeEvent.name;
 
+  if(activeEvent.id==="letter"){
+   const read=document.createElement("button");
+   read.type="button";read.textContent="Read";
+   read.setAttribute("aria-label","Read mysterious letter");
+   read.setAttribute("aria-haspopup","dialog");
+   read.onclick=()=>$("letterDialog").showModal();
+   banner.append(read);
+  }
   banner.title=activeEvent.desc;
   startEventPulse();
  }
@@ -302,7 +310,36 @@ function initDesktopScroll(){
   slot.style.height="";root.style.removeProperty("--desktop-dock-height");
   placeNotices();
  }
+ const scene=wrap.querySelector(".map-scene"),residents=$("residentsPanel");
+ let transitions=[];
+ function settle(){
+  for(const animation of transitions)animation.cancel();
+  transitions=[];
+ }
  function update(){
+  const animate=!resizePending&&!reducedMotionMedia?.matches&&mobileView==="town"&&!isResidentMobile()&&scene.animate;
+  const before=docked;
+  if(!animate)settle();
+  const oldMap=animate&&scene.getBoundingClientRect(),oldPanel=animate&&residents.getBoundingClientRect();
+  layout();
+  if(!animate||before===docked)return;
+  // Only move pixels. The scroll boundary and the reserved space stay fixed
+  // throughout, even if a second crossing interrupts the first transition.
+  settle();
+  const map=scene.getBoundingClientRect();
+  if(!oldMap.width||!map.width)return;
+  const timing={duration:310,easing:"cubic-bezier(.2,.75,.25,1)"};
+  const move=(el,transform)=>transitions.push(el.animate([
+   {transformOrigin:"top left",transform},{transformOrigin:"top left",transform:"none"}
+  ],timing));
+  move(scene,"translate("+(oldMap.left-map.left)+"px,"+(oldMap.top-map.top)+"px) scale("+oldMap.width/map.width+")");
+  const shift=oldPanel.top-residents.getBoundingClientRect().top;
+  for(const panel of [residents,document.querySelector(".lower-dashboard")])move(panel,"translateY("+shift+"px)");
+  for(const element of docked?[$("dockSide"),wrap.querySelector(".mobile-map-clock")]:[$("aroundPanel")]){
+   transitions.push(element.animate([{opacity:0},{opacity:1}],timing));
+  }
+ }
+ function layout(){
   pending=false;
   const desktop=!isResidentMobile()&&!document.body.classList.contains("locked");
   const paper=mobileView==="news";
@@ -326,12 +363,13 @@ function initDesktopScroll(){
   const box=slot.getBoundingClientRect();
   if(docked&&box.top+threshold>0)undock();
   if(!docked){
-   const available=Math.max(160,innerHeight-canvas.getBoundingClientRect().top-scrollY-12);
+   const top=wrap.getBoundingClientRect().top+scene.offsetTop;
+   const available=Math.max(160,innerHeight-top-scrollY-12);
    root.style.setProperty("--overview-map-width",Math.floor(available*1000/660)+"px");
-   const map=canvas.getBoundingClientRect();
-   threshold=map.top-box.top+map.height*.28;
+   const height=scene.offsetHeight;
+   threshold=top-box.top+height*.28;
    root.style.setProperty("--boundary",Math.ceil(box.top+scrollY+threshold+4)+"px");
-   const inset=$("worldSlot").getBoundingClientRect().bottom-map.bottom;
+   const inset=$("worldSlot").getBoundingClientRect().bottom-top-height;
    $("aroundPanel").style.setProperty("--feed-inset",Math.max(0,inset)+"px");
    if(box.top+threshold>0)return;
    docked=true;document.body.classList.add("desktop-map-docked");placeNotices();
@@ -378,13 +416,22 @@ function refreshTraditions(d,h){
 }
 function initMobileNavigation(){
  initResidentCards();
+ const letter=$("letterDialog");
+ const outside=e=>{
+  if(e.target!==letter)return false;
+  const r=letter.getBoundingClientRect();
+  return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;
+ };
+ let pressedOutside=false;
+ letter.onpointerdown=e=>{pressedOutside=e.button===0&&outside(e);};
+ letter.onclick=e=>{if(pressedOutside&&outside(e))letter.close();pressedOutside=false;};
  $("postLink").onclick=$("dockPost").onclick=openPost;
  $("backTown").onclick=$("toTown").onclick=()=>jumpDesktopSection("town");
  $("toolToggle").onclick=()=>{
   if(!sandboxMode)return;
   toolsHidden=!toolsHidden;
   document.body.classList.toggle("visitor-view",toolsHidden);
-  $("townTitle").textContent=toolsHidden?"Evermere":"Evermere Sandbox";
+  $("mobileMode").hidden=toolsHidden;
   $("toolToggle").textContent=toolsHidden?"Show tools":"Hide tools";
   $("toolToggle").setAttribute("aria-pressed",String(toolsHidden));
   $("sandboxPanel").hidden=toolsHidden;
@@ -579,11 +626,15 @@ function activityProp(c,x,y,i,t){
  if(i===3&&a.loc==="workshop"){line(c,[[x+10,y-11],[x+14+swing,y-19]],"#735c46",2.5);line(c,[[x+11+swing,y-20],[x+17+swing,y-18]],"#819291",3);}
 
 }
-function drawResident(c,x,y,i,t){let p=PEOPLE[i],a=s.people[i],moving=positions[i].moving;let bob=moving?Math.sin(t*.016+i)*2:Math.sin(t*.003+i)*.6;let yy=y+bob;ellipse(c,x,y+5,12,5,"#29483150");if(i===selected){ellipse(c,x,y+2,18,10,"#fff4bd60","#fff5bc",2.5);}
+function drawResident(c,x,y,i,t){let p=PEOPLE[i],a=s.people[i],moving=positions[i].moving;let bob=moving?Math.sin(t*.016+i)*2:Math.sin(t*.003+i)*.6;const meeting=!moving&&positions[i].meeting;
+ const facing=meeting?-meeting.side:0,angry=meeting?.kind==="dispute";
+ const turn=meeting&&!reducedMotion.matches&&Math.sin(t*.003)*facing>0;
+ if(turn)bob+=meeting.kind==="moment"?-3:angry?-1:1;
+ let yy=y+bob;ellipse(c,x,y+5,12,5,"#29483150");if(i===selected){ellipse(c,x,y+2,18,10,"#fff4bd60","#fff5bc",2.5);}
  let leg=moving?Math.sin(t*.024+i)*3:0;line(c,[[x-4,yy-3],[x-5+leg,yy+5]],"#4b4c47",4);line(c,[[x+4,yy-3],[x+5-leg,yy+5]],"#4b4c47",4);
- round(c,x-8,yy-18,16,16,5,p.color,"#424a3d",1.2);line(c,[[x-7,yy-15],[x-11,yy-7]],p.color,4);line(c,[[x+7,yy-15],[x+11,yy-8]],p.color,4);ellipse(c,x,yy-23,9,10,"#f5cba6","#554a3f",1.1);ellipse(c,x,yy-29,9,5,p.hair);ellipse(c,x-3,yy-23,1.2,1.3,"#493a31");ellipse(c,x+3,yy-23,1.2,1.3,"#493a31");line(c,[[x-2,yy-19],[x+1,yy-18],[x+3,yy-19]],"#a67558",.8);
+ round(c,x-8,yy-18,16,16,5,p.color,"#424a3d",1.2);line(c,[[x-7,yy-15],[x-11,yy-(turn&&facing<0?16:7)]],p.color,4);line(c,[[x+7,yy-15],[x+11,yy-(turn&&facing>0?16:8)]],p.color,4);ellipse(c,x,yy-23,9,10,"#f5cba6","#554a3f",1.1);ellipse(c,x,yy-29,9,5,p.hair);ellipse(c,x-3+facing,yy-23,1.2,1.3,"#493a31");ellipse(c,x+3+facing,yy-23,1.2,1.3,"#493a31");line(c,[[x-2,yy-19],[x+facing,angry?yy-21:yy-18],[x+3+facing,yy-19]],"#a67558",.8);
  if(i===0){round(c,x-9,yy-35,18,8,3,"#f9eee1","#9d947e");}if(i===1){round(c,x-11,yy-33,22,4,2,"#b7a16e");}if(i===2){ellipse(c,x+7,yy-30,5,5,"#efc65d");}if(i===3){ellipse(c,x-3,yy-23,3.2,3.2,"#f4d4ad66","#55584f",1);ellipse(c,x+3,yy-23,3.2,3.2,"#f4d4ad66","#55584f",1);}if(i===4){round(c,x-9,yy-14,6,9,1,"#766184");}if(i===5){path(c,[[x-10,yy-30],[x+2,yy-40],[x+12,yy-30]],"#eac569","#8f7750");}
- activityProp(c,x,y,i,t);
+ if(!meeting)activityProp(c,x,y,i,t);
  if(i===selected||i===hover){let w=42;round(c,x-w/2,yy-59,w,17,6,"#2f4839","#f8f0d3");text(c,p.name,x,yy-50,"bold 11px Arial","#fff6df");}
 }
 // Share the same expression and accessible name between map and feed.
@@ -730,18 +781,20 @@ function drawEncounters(){
   const [mark,label,paper,ink]=symbols[e.kind];
   const site=LOC[e.loc],group=active.filter(other=>other.loc===e.loc);
   const offset=group.indexOf(e)-(group.length-1)/2;
+  const center=site.x+(positions[e.ids[0]].meeting?.offset||0);
+  const left="calc("+center/10+"% + "+offset*(docked||isResidentMobile()||mobileView==="news"?27:6)+"px)";
   const description=label+" · "+stamp(e)+" — "+TownGuide.account(e,Town)+" "+TownGuide.effects(e,Town);
   const id="cue-"+e.id;
   seen.add(id);
   if($(id)){
-   $(id).style.left="calc("+site.x/10+"% + "+offset*47+"px)";
+   $(id).style.left=left;
    continue;
   }
   const button=document.createElement("button");
   button.type="button";button.className="map-cue";button.id=id;
   button.setAttribute("data-exchange",e.id);
   button.setAttribute("aria-label",description);button.title=description;
-  button.style.cssText="--cue-ink:"+ink+";--cue-paper:"+paper+";left:calc("+site.x/10+"% + "+offset*47+"px);top:"+Math.max(11,(site.y-88)/6.6)+"%";
+  button.style.cssText="--cue-ink:"+ink+";--cue-paper:"+paper+";left:"+left+";top:"+Math.max(11,(site.y-88)/6.6)+"%";
   if(e.kind==="chat"){button.classList.add("chat-cue");button.innerHTML=chatIcon;}
   else button.textContent=mark;
   bubbles.append(button);
@@ -785,7 +838,7 @@ function initSandbox(){
  window.addEventListener?.("storage",event=>{if(event.key===sandboxStore.key||event.key===null)advanceSandbox(true);});
  $("toolStrip").hidden=false;
  $("sandboxPanel").hidden=false;$("sandboxLink").hidden=true;$("sandboxExit").hidden=!liveDeployment;
- $("townTitle").textContent="Evermere Sandbox";$("clockCaption").textContent="Sandbox clock · no cloud connection";$("reset").textContent="Reset sandbox";$("import").hidden=true;$("signOut").hidden=true;
+ $("townTitle").textContent="Evermere";$("clockCaption").textContent="Sandbox clock · no cloud connection";$("reset").textContent="Reset sandbox";$("import").hidden=true;$("signOut").hidden=true;
  $("devLocation").innerHTML=Object.entries(LOC).map(([id,l])=>'<option value="'+id+'">'+escape(l.name)+'</option>').join("");
  $("devEvent").innerHTML=EVENTS.map(e=>'<option value="'+e.id+'">'+escape(e.name)+'</option>').join("");
  document.querySelectorAll("[data-dev-ticks]").forEach(b=>b.onclick=()=>action("advance",{ticks:+b.dataset.devTicks}));

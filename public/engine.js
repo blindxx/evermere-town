@@ -12,12 +12,12 @@ const PEOPLE=[
  {name:"Pip",role:"Wanderer",icon:"🪁",color:"#dfb45f",hair:"#bf7742",trait:"Playful · adventurous",bio:"An enthusiastic explorer with a knack for losing things and finding better ones.",job:"square",favorite:"river",social:.93,temper:.49,goal:"Map every secret corner of town",work:["drawing a treasure map","looking for lost buttons","inventing a game"]}
 ];
 const EVENTS=[
- {id:"rain",icon:"🌧",name:"Sudden rainstorm",desc:"Rain sends the neighbors searching for shelter.",weather:"Rain"},
- {id:"market",icon:"🧺",name:"Traveling market",desc:"A cart full of unusual trinkets rolls into the square."},
- {id:"letter",icon:"✉",name:"Mysterious letter",desc:"An unsigned letter appears at the library, inviting anyone curious to solve a riddle."},
- {id:"fireflies",icon:"✨",name:"Firefly night",desc:"Hundreds of fireflies appear along the river. Someone has brought a lantern."},
- {id:"power",icon:"🕯",name:"Lights go out",desc:"The inn's lamps go dark. The neighbors gather by candlelight."},
- {id:"puppy",icon:"🐶",name:"Stray puppy",desc:"A floppy-eared puppy peeks out from the garden, its tail brushing the flowers."}
+ {id:"rain",ticks:3,icon:"🌧",name:"Sudden rainstorm",desc:"Rain sends the neighbors searching for shelter.",weather:"Rain"},
+ {id:"market",ticks:10,icon:"🧺",name:"Traveling market",desc:"A cart full of unusual trinkets rolls into the square."},
+ {id:"letter",ticks:6,icon:"✉",name:"Mysterious letter",desc:"An unsigned letter appears at the library, inviting anyone curious to solve a riddle."},
+ {id:"fireflies",ticks:5,icon:"✨",name:"Firefly night",desc:"Hundreds of fireflies appear along the river. Someone has brought a lantern."},
+ {id:"power",ticks:4,icon:"🕯",name:"Lights go out",desc:"The inn's lamps go dark. The neighbors gather by candlelight."},
+ {id:"puppy",ticks:6,icon:"🐶",name:"Stray puppy",desc:"A floppy-eared puppy peeks out from the garden, its tail brushing the flowers."}
 ];
 // Let an in-progress kitten visit finish as recorded. Only puppies start now.
 const legacyKitten={id:"kitten",icon:"🐈",name:"Stray kitten",desc:"A tiny ginger kitten is spotted near the garden, looking very pleased with itself."};
@@ -102,7 +102,39 @@ function gathering(s,t,ids){
   if(headline)story(s,headline,"Their bond changed during "+t.name+" at "+LOC[t.loc].name+".","Connections",[],e.id);
  }
 }
-function introduce(s,id){let e=EVENTS.find(x=>x.id===id);if(!e||s.lastEvent===day(s))return false;s.lastEvent=day(s);s.event={id,until:s.tick+12};if(e.weather)s.weather=e.weather;story(s,e.name,e.desc,"A little intervention");return true;}
+function endEvent(s){
+ if(s.event?.id==="rain"&&s.event.previousWeather&&s.weather==="Rain")s.weather=s.event.previousWeather;
+ s.event=null;
+}
+function beginEvent(s,e,kind){
+ endEvent(s);
+ s.event={id:e.id,until:s.tick+e.ticks};
+ if(e.weather){s.event.previousWeather=s.weather;s.weather=e.weather;}
+ story(s,e.name,e.desc,kind);
+}
+function introduce(s,id){
+ const e=EVENTS.find(x=>x.id===id);
+ if(!e||s.lastEvent===day(s))return false;
+ s.lastEvent=day(s);
+ beginEvent(s,e,"A little intervention");
+ return true;
+}
+function advanceEvents(s,h){
+ if(s.event&&s.tick>=s.event.until)endEvent(s);
+ if(h===0){
+  drift(s);
+  const weather=pick(["Clear","Clear","Cloudy","Mist","Rain","Clear"]);
+  if(s.event?.previousWeather)s.event.previousWeather=weather;
+  else s.weather=weather;
+  // Keep the daily roll, but wait until residents are awake to start a short event.
+  if(chance(.45))s.plannedEvent=pick(EVENTS).id;
+  else delete s.plannedEvent;
+ }
+ if(!s.plannedEvent||h!==(["power","fireflies"].includes(s.plannedEvent)?19:8))return;
+ const e=eventById(s.plannedEvent);
+ delete s.plannedEvent;
+ if(!s.event&&e)beginEvent(s,e,"Chance encounter");
+}
 // Four 20-day seasons. The town holiday never reserves a resident tradition slot.
 const YEAR_DAYS=80;
 function foundersDay(s){
@@ -112,7 +144,9 @@ function foundersDay(s){
 function celebrating(s){
  return (day(s)-1)%YEAR_DAYS===0&&hour(s)>=17.5&&hour(s)<19;
 }
-function destination(s,i){let p=PEOPLE[i],a=s.people[i],h=hour(s);if(h<6.5||h>=22.5||a.energy<17)return ["home"+i,"resting at home"];if(celebrating(s))return ["square","celebrating Founders’ Day"];let e=s.event?.id;if(e&&chance(.72)){let d={rain:["inn","sharing a dry corner"],market:["square","browsing the market"],letter:["library","investigating the letter"],fireflies:["river","watching fireflies"],power:["inn","holding a candle"],puppy:["garden","looking for the puppy"],kitten:["garden","looking for the kitten"]};return d[e];}
+const eventActivities={rain:["inn","sharing a dry corner"],market:["square","browsing the market"],letter:["library","investigating the letter"],fireflies:["river","watching fireflies"],power:["inn","holding a candle"],puppy:["garden","looking for the puppy"],kitten:["garden","looking for the kitten"]};
+const eventTasks=new Set(Object.values(eventActivities).map(([,task])=>task));
+function destination(s,i){let p=PEOPLE[i],a=s.people[i],h=hour(s);if(h<6.5||h>=22.5||a.energy<17)return ["home"+i,"resting at home"];if(celebrating(s))return ["square","celebrating Founders’ Day"];let e=s.event?.id;if(e&&chance(.72)){return eventActivities[e];}
  let tradition=s.traditions.find(t=>day(s)>=t.first+1&&day(s)%t.every===t.first%t.every&&h>=t.hour&&h<t.hour+1.5);if(tradition&&chance(.85))return [tradition.loc,"joining "+tradition.name];
  if(h<8)return [chance(.55)?"inn":p.favorite,"starting the day"];
  if(h<12||h>=14&&h<17.5){if(chance(.82))return [p.job,pick(p.work)];}
@@ -283,12 +317,12 @@ function writeChat(s,a,b,forced=false){
  if(history.length>CHAT_LIMIT)history.shift();
  s.chats=history;
 }
-function tick(s,staged=null){s.tick++;let h=hour(s);if(h===0){drift(s);s.weather=pick(["Clear","Clear","Cloudy","Mist","Rain","Clear"]);if(chance(.45)){let e=pick(EVENTS);s.event={id:e.id,until:s.tick+28};if(e.weather)s.weather=e.weather;story(s,e.name,e.desc,"Chance encounter");}}
- if(s.event&&s.tick>=s.event.until)s.event=null;
+function tick(s,staged=null){s.tick++;let h=hour(s);advanceEvents(s,h);
+ const activeTask=eventActivities[s.event?.id]?.[1];
  for(let i=0;i<6;i++){let a=s.people[i],p=PEOPLE[i];a.mood=clamp(a.mood,0,100);a.energy=clamp(a.energy,0,100);if(staged?.ids.includes(i)){
   a.loc=staged.loc;
   a.activity="out for a visit";
- }else if((h===19&&a.activity==="celebrating Founders’ Day")||h===0||h===6.5||h===12||h===14||h===17.5||h===22.5||s.event&&chance(.65)||chance(.28)){let [loc,act]=destination(s,i);a.loc=loc;a.activity=act;}
+ }else if((eventTasks.has(a.activity)&&a.activity!==activeTask)||(h===19&&a.activity==="celebrating Founders’ Day")||h===0||h===6.5||h===12||h===14||h===17.5||h===22.5||s.event&&chance(.65)||chance(.28)){let [loc,act]=destination(s,i);a.loc=loc;a.activity=act;}
  if(a.loc.startsWith("home")){a.energy=clamp(a.energy+6,0,100);a.mood=clamp(a.mood+.3,0,100);}else{a.energy=clamp(a.energy-1.6,0,100);a.mood=clamp(a.mood+(a.loc===p.favorite?.8:-.15),0,100);}
  if(a.loc===p.job&&h>=8&&h<18&&chance(.72)){a.progress+=Math.floor(Math.random()*3)+1;if(a.progress>=100){a.progress=0;a.accomplished++;a.mood=clamp(a.mood+20,0,100);let completion=["Mara's signature honey loaf emerges from the oven to rave reviews.","Finn caught a remarkable blue fish, sketched it, and released it.","Juniper opens a new community flower bed to everyone.","Otto's self-ringing bell actually works. Mostly.","Bea completes a new volume of the town's history.","Pip reveals a new hidden corner on the secret map."];story(s,p.name+"'s big little achievement",(a.accomplished===1?completion[i]:p.name+" reached a new chapter in their ambition: "+p.goal.toLowerCase()+".")+" The neighbors are rather proud.","Milestones",[i]);}}
  }
@@ -389,7 +423,10 @@ function validFounding(s){
  return f===undefined||!!f&&Number.isSafeInteger(f.last)&&f.last>=1&&f.last<=day(s)&&
   (f.last-1)%YEAR_DAYS===0&&Number.isSafeInteger(f.gatherings)&&f.gatherings>0&&f.gatherings<=1+(f.last-1)/YEAR_DAYS;
 }
-function valid(s){return s&&validFounding(s)&&s.version===1&&Number.isInteger(s.tick)&&s.tick>=0&&Number.isFinite(s.lastReal)&&Number.isInteger(s.seq)&&[1,3,12].includes(s.speed)&&Array.isArray(s.people)&&s.people.length===6&&s.people.every(p=>p&&Object.hasOwn(LOC,p.loc)&&Array.isArray(p.mem)&&Number.isFinite(p.energy)&&Number.isFinite(p.mood)&&Number.isFinite(p.progress))&&Array.isArray(s.news)&&Array.isArray(s.traditions)&&s.rel&&s.interactions&&Object.keys(s.rel).length===15&&Object.entries(s.rel).every(([k,v])=>/^[0-5]-[0-5]$/.test(k)&&k[0]<k[2]&&inRange(v,-100,100))&&
+function valid(s){return s&&
+ (s.plannedEvent===undefined||EVENTS.some(e=>e.id===s.plannedEvent))&&
+ (s.event?.previousWeather===undefined||s.event.id==="rain"&&["Clear","Rain","Cloudy","Mist"].includes(s.event.previousWeather))&&
+ validFounding(s)&&s.version===1&&Number.isInteger(s.tick)&&s.tick>=0&&Number.isFinite(s.lastReal)&&Number.isInteger(s.seq)&&[1,3,12].includes(s.speed)&&Array.isArray(s.people)&&s.people.length===6&&s.people.every(p=>p&&Object.hasOwn(LOC,p.loc)&&Array.isArray(p.mem)&&Number.isFinite(p.energy)&&Number.isFinite(p.mood)&&Number.isFinite(p.progress))&&Array.isArray(s.news)&&Array.isArray(s.traditions)&&s.rel&&s.interactions&&Object.keys(s.rel).length===15&&Object.entries(s.rel).every(([k,v])=>/^[0-5]-[0-5]$/.test(k)&&k[0]<k[2]&&inRange(v,-100,100))&&
  Object.entries(s.interactions).every(([k,v])=>Object.hasOwn(s.rel,k)&&Number.isSafeInteger(v)&&v>=0&&v<=s.tick)&&
  s.traditions.every(t=>t&&publicPlace(t.loc)&&typeof t.name==="string"&&t.name.length<=96)&&validSocial(s)&&validChats(s);}
 // Pair outcomes that can be shown as a map encounter.
