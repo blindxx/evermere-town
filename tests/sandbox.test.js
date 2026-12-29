@@ -10,7 +10,7 @@ test('sandbox controls alter only the local town; reset leaves another town inta
  town=apply(town,{type:'move',person:0,loc:'river'},now);assert.equal(town.people[0].loc,'river');
  town=apply(town,{type:'gather'},now);assert.ok(town.people.every(p=>p.loc==='square'));
  town=apply(town,{type:'forceEvent',event:'market'},now);assert.equal(town.event.id,'market');
- town=apply(town,{type:'forceEvent',event:'kitten'},now);assert.equal(town.event.id,'kitten');
+ town=apply(town,{type:'forceEvent',event:'puppy'},now);assert.equal(town.event.id,'puppy');
  assert.throws(()=>apply(town,{type:'move',person:9,loc:'river'},now));
  assert.throws(()=>apply(town,{type:'reset'},now));
  town=apply(town,{type:'reset',confirm:true},now);assert.equal(town.tick,16);assert.equal(town.news.length,1);assert.equal(JSON.stringify(live),before);

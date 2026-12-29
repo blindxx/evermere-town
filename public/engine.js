@@ -17,8 +17,11 @@ const EVENTS=[
  {id:"letter",icon:"✉",name:"Mysterious letter",desc:"An unsigned letter appears at the library, inviting anyone curious to solve a riddle."},
  {id:"fireflies",icon:"✨",name:"Firefly night",desc:"Hundreds of fireflies appear along the river. Someone has brought a lantern."},
  {id:"power",icon:"🕯",name:"Lights go out",desc:"The inn's lamps go dark. The neighbors gather by candlelight."},
- {id:"kitten",icon:"🐈",name:"Stray kitten",desc:"A tiny ginger kitten is spotted near the garden, looking very pleased with itself."}
+ {id:"puppy",icon:"🐶",name:"Stray puppy",desc:"A floppy-eared puppy peeks out from the garden, its tail brushing the flowers."}
 ];
+// Let an in-progress kitten visit finish as recorded. Only puppies start now.
+const legacyKitten={id:"kitten",icon:"🐈",name:"Stray kitten",desc:"A tiny ginger kitten is spotted near the garden, looking very pleased with itself."};
+function eventById(id){return id==="kitten"?legacyKitten:EVENTS.find(e=>e.id===id);}
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), pick=(a)=>a[Math.floor(Math.random()*a.length)], chance=p=>Math.random()<p;
 const pair=(a,b)=>[Math.min(a,b),Math.max(a,b)].join("-");
 const day=s=>Math.floor(s.tick/48)+1, hour=s=>(s.tick%48)/2;
@@ -100,7 +103,7 @@ function gathering(s,t,ids){
  }
 }
 function introduce(s,id){let e=EVENTS.find(x=>x.id===id);if(!e||s.lastEvent===day(s))return false;s.lastEvent=day(s);s.event={id,until:s.tick+12};if(e.weather)s.weather=e.weather;story(s,e.name,e.desc,"A little intervention");return true;}
-function destination(s,i){let p=PEOPLE[i],a=s.people[i],h=hour(s);if(h<6.5||h>=22.5||a.energy<17)return ["home"+i,"resting at home"];let e=s.event?.id;if(e&&chance(.72)){let d={rain:["inn","sharing a dry corner"],market:["square","browsing the market"],letter:["library","investigating the letter"],fireflies:["river","watching fireflies"],power:["inn","holding a candle"],kitten:["garden","looking for the kitten"]};return d[e];}
+function destination(s,i){let p=PEOPLE[i],a=s.people[i],h=hour(s);if(h<6.5||h>=22.5||a.energy<17)return ["home"+i,"resting at home"];let e=s.event?.id;if(e&&chance(.72)){let d={rain:["inn","sharing a dry corner"],market:["square","browsing the market"],letter:["library","investigating the letter"],fireflies:["river","watching fireflies"],power:["inn","holding a candle"],puppy:["garden","looking for the puppy"],kitten:["garden","looking for the kitten"]};return d[e];}
  let tradition=s.traditions.find(t=>day(s)>=t.first+1&&day(s)%t.every===t.first%t.every&&h>=t.hour&&h<t.hour+1.5);if(tradition&&chance(.85))return [tradition.loc,"joining "+tradition.name];
  if(h<8)return [chance(.55)?"inn":p.favorite,"starting the day"];
  if(h<12||h>=14&&h<17.5){if(chance(.82))return [p.job,pick(p.work)];}
@@ -110,14 +113,14 @@ function destination(s,i){let p=PEOPLE[i],a=s.people[i],h=hour(s);if(h<6.5||h>=2
  let dest=pick([p.favorite,p.favorite,"square","inn","river","garden","library"]);return freeChoice(s,i,[dest,pick({square:["strolling around","watching the fountain"],inn:["drinking tea","listening to conversation"],river:["skipping stones","enjoying the water"],garden:["admiring flowers","enjoying the fresh air"],library:["reading a book","looking through old maps"]}[dest])]);
 }
  const moments={square:["invented a silly fountain game","shared a piece of good news","watched clouds and made up names for them"],bakery:["split the last cinnamon roll","helped carry a tray of fresh bread","exchanged a treasured recipe"],garden:["planted a row of flowers together","saved a wilting seedling","debated the merits of sunflowers"],workshop:["repaired a tiny music box","laughed at an invention that went wrong","found a surprising use for a broken gear"],library:["discovered an anonymous note in a book","read aloud from an old travel journal","traded book recommendations"],river:["held a pebble-skipping contest","watched a heron in comfortable silence","discovered a smooth heart-shaped stone"],inn:["shared a pot of tea","invented a peculiar toast","swapped childhood stories"]};
- const special={rain:"shared an umbrella and laughed at the puddles",market:"bought matching little wooden charms",letter:"pieced together a clue in the strange letter",fireflies:"made paper lanterns and watched the fireflies",power:"told stories together by candlelight",kitten:"coaxed the little kitten out with scraps of food"};
+ const special={rain:"shared an umbrella and laughed at the puddles",market:"bought matching little wooden charms",letter:"pieced together a clue in the strange letter",fireflies:"made paper lanterns and watched the fireflies",power:"told stories together by candlelight",puppy:"coaxed the shy puppy closer with a gentle whistle",kitten:"coaxed the little kitten out with scraps of food"};
 function interaction(s,a,b,loc){
  const A=PEOPLE[a],B=PEOPLE[b],pa=s.people[a],pb=s.people[b],k=pair(a,b),r=s.rel[k],place=LOC[loc].name;
  if(s.tick-(s.interactions[k]??-100)<4)return;
  s.interactions[k]=s.tick;
  const event=s.event?.id,dispute=recentDispute(s,a,b);
  const friction={"0-2":-.10,"0-3":.12,"0-5":-.07,"1-3":.10,"1-4":-.12,"2-3":.13,"2-5":-.06,"3-5":.16,"4-5":.10}[k]||0;
- const conflict=clamp(.20+(A.temper+B.temper)*.16-r/550+friction+(pa.mood<40||pb.mood<40?.12:0),.07,.72);
+ const conflict=clamp(.20+(A.temper+B.temper)*.16-clamp(r,-35,35)/550+friction+(pa.mood<40||pb.mood<40?.12:0),.07,.72);
  const repair=dispute?clamp(.22+(A.social+B.social)*.09+(pa.energy+pb.energy)/1600-(A.temper+B.temper)*.045,.18,.55):r<0?.45:0;
  const names=A.name+" and "+B.name,topicList=["whose turn it was to sweep the square","an overambitious idea for the town","a badly timed joke","the right way to do things","where a missing garden tool went"];
  let kind,topic,delta,lift,body,title,section,publish=true,trigger;
@@ -131,7 +134,7 @@ function interaction(s,a,b,loc){
   body=A.name+" apologized to "+B.name+" at "+place+(dispute?" after their disagreement about "+topic:"")+".";
  }else{
   kind="moment";
-  if(event&&chance(.7)){topic=special[event];trigger=event;}
+  if(event&&(event!=="puppy"||loc==="garden")&&chance(.7)){topic=special[event];trigger=event;}
   else topic=pick(moments[loc]||moments.square);
   delta=3+Math.floor(Math.random()*7);lift=[5,5];
   publish=chance(.44)||!!event;
@@ -143,6 +146,10 @@ function interaction(s,a,b,loc){
   p.mood=clamp(old+lift[i],0,100);
   return [old,p.mood];
  });
+ // Slow reinforcement near the extremes. Keep the existing score ranges
+ // and leave the full impact of apologies and changes of direction intact.
+ if(kind==="moment"&&r>=45)delta=Math.max(3,Math.round(delta*(r>=55?.35:.65)));
+ if(kind==="dispute"&&r< -55)delta=-7;
  const change=bond(s,a,b,delta),headline=milestone(change);
  const entry=record(s,kind,[a,b],loc,topic,[change],{
   moods,energy:[pa.energy,pb.energy],conflict,repair,
@@ -153,6 +160,117 @@ function interaction(s,a,b,loc){
  if(kind!=="moment")return;
  if(s.rel[k]>43&&s.traditions.length<9&&chance(.12)&&!s.traditions.some(x=>x.loc===loc)){let name=({square:"Fountain wishes",bakery:"The shared loaf",garden:"Seed-swap afternoon",workshop:"Make-do club",library:"The secret story circle",river:"Whisperbank lantern walk",inn:"Teatime tales"})[loc];if(name){let every=pick([2,3,4]);s.traditions.push({name,loc,every,first:day(s),hour:Math.max(8,Math.min(20,Math.floor(hour(s)))),founders:[a,b],gatherings:0,last:day(s)});story(s,"A tradition is born: "+name,A.name+" and "+B.name+" have decided to meet at "+place+" every "+every+" days. They hope others will join in.","Town traditions",[],entry.id);}}
 }
+// Short exchanges have their own bounded history. Template keys are part of
+// the save format. Each reply belongs to its speaker in PEOPLE order.
+const CHAT_LIMIT=48;
+const exchanges={
+ square:["Where would you toss a wishing coin?",
+  "Into the flour jar. We could use a little luck.","Where the ripples meet.","Right beside the first dandelion.","Into a machine that gives it back.","That depends. Who collects the wishes?","Over my shoulder. Half the fun is finding it again."],
+ bakery:["What would you put in a picnic basket?",
+  "A warm loaf. Two, actually.","Something I can eat with one hand.","Radishes with the leaves still on.","A better hinge for the lid.","A mystery short enough for a lunch break.","A second picnic basket. Imagine their faces."],
+ garden:["What would you grow in a spare boot?",
+  "Rosemary for the bread.","Reeds. They like wet feet.","Nasturtiums! I’d plant the other boot too.","A spring. Oh, you meant a plant.","A bookmark garden. Pressed violets, perhaps.","Something that walks away when it blooms."],
+ workshop:["What does this town need an invention for?",
+  "Getting the last bit of honey out of a jar.","Untangling fishing line.","Watering the high baskets.","How long have you got?","Returning books on time.","Finding the things I lose on the way to find other things."],
+ library:["Which shelf would you visit first?",
+  "Cookbooks. Look for the pages with stains.","River maps, especially the old ones.","Anything with a pressed leaf inside.","The repair manuals. Some need correcting.","The returns. That’s where all the interesting gossip is.","The highest one. Nobody checks up there."],
+ river:["What do you see in the water?",
+  "That ripple looks like a twist of dough.","Watch the little rings. Something’s feeding.","A fine spot for water lilies.","A current strong enough for a little wheel.","The start of a very good mystery.","A map of the sky, upside down."],
+ inn:["What goes best with a pot of tea?",
+  "The heel of a honey loaf.","A window seat.","A sprig of mint.","Five minutes without a ticking clock.","A story you’ve been saving up.","A dare. Or three biscuits."],
+ rain:["Do you like the sound of rain?",
+  "Yes, especially on the bakery roof.","It hides the sound of my boots.","Every drop saves me a trip with the watering can.","Only when it stays out of the gears.","It makes the quiet parts of a book even quieter.","I like the splash at the end."],
+ puppy:["How do we get that puppy to come closer?",
+  "Sit still. Let those paws come to us.","Quietly. Like waiting for a bite.","Let’s make a path through the flowers.","A squeaky toy ought to do it.","Try a soft voice.","I could get down on all fours and introduce myself."],
+ tired:["Mind if I take a breather?",
+  "Of course. I’ll keep you company.","We can sit quietly.","Let’s find a soft patch of grass.","Even clockwork needs a rest.","Take your time. I brought a book.","I’ll save the long way round for later."],
+ wary:["Can we keep things quiet for a bit?",
+  "All right. I’ll keep my opinions to myself.","Quiet suits me.","Sure. I’ll leave you some room.","Fine by me.","Gladly.","I can try."],
+ familiar:["What shall we do on our next free afternoon?",
+  "Come by the bakery. We’ll try something new.","I know a good bend in the river.","Let’s plant something together.","I could use a second pair of hands.","Let’s pick a book for each other.","Let’s get a little lost."],
+ lunch:["Fancy swapping half a lunch?",
+  "Only if you leave me the crust.","Which half?","You can have the strawberries.","Depends how precisely we split it.","I’ll hear your offer.","Deal! No peeking first."],
+ after:["Could we talk about something else for a while?",
+  "Yes. How do you feel about cinnamon?","We could just listen for birds.","I’d love that. Pick a flower.","Anything but that.","I know a story we could start instead.","Want to guess what’s in my pocket?"],
+ // A personal question for each possible opener.
+ mara:["How dark do you like a crust?",
+  "","Just golden.","Dark enough to crunch.","Exactly the color of brass.","The color of an old book cover.","Dark enough to draw on."],
+ finn:["Ever found a stone worth keeping?",
+  "One would make a lovely pie weight.","","I like the ones with moss.","A round one could be a bearing.","Flat ones hold my pages open.","All of them. That’s the problem with pockets."],
+ juniper:["What color should the next flower bed be?",
+  "Honey gold.","Deep blue.","","Copper, if you can manage it.","Something the color of ink.","All of them, in stripes."],
+ otto:["Would a bell that rings itself be useful?",
+  "If it knows when bread is ready.","Would it scare the fish?","Could it remind me to water the seedlings?","","Far from the library, perhaps.","Can it ring before I’m late?"],
+ bea:["What belongs on the first page of a town history?",
+  "A recipe people will keep.","The river. It was here first.","A seed packet.","A diagram, obviously.","","A map with a few things missing."],
+ pip:["If we drew a secret map, where would it start?",
+  "At the kitchen door.","The end of the dock.","Under a flowerpot.","At a point we can measure.","On the back of a library card.",""]
+};
+const personal=["mara","finn","juniper","otto","bea","pip"];
+function dialogue(e){
+ const lines=exchanges[e.topic];
+ return [{id:e.ids[0],text:lines[0]},{id:e.ids[1],text:lines[1+e.ids[1]]}];
+}
+function validChats(s){
+ if(s.chats===undefined)return true;
+ if(!Array.isArray(s.chats)||s.chats.length>CHAT_LIMIT)return false;
+ let prev=0;
+ for(const e of s.chats){
+  if(!e||!Number.isSafeInteger(e.tick)||e.tick<=prev||e.tick>s.tick||e.id!=="chat-"+e.tick||
+     e.kind!=="chat"||!publicPlace(e.loc)||!Array.isArray(e.ids)||e.ids.length!==2||
+     !e.ids.every(residentId)||e.ids[0]===e.ids[1]||typeof e.topic!=="string"||
+     !Object.hasOwn(exchanges,e.topic)||Object.keys(e).length!==6)return false;
+  if(personal.includes(e.topic)&&personal[e.ids[0]]!==e.topic)return false;
+  if(publicPlace(e.topic)&&e.loc!==e.topic||e.topic==="puppy"&&e.loc!=="garden")return false;
+  prev=e.tick;
+ }
+ return true;
+}
+function smallTalk(s){
+ // No additional random draws: a chat never changes the next consequential roll.
+ const history=s.chats||[],busy=new Set();
+ for(let k=(s.social?.length||0)-1;k>=0&&s.social[k].tick===s.tick;k--){
+  for(const id of s.social[k].ids)busy.add(id);
+ }
+ const choices=[];
+ for(let i=0;i<PEOPLE.length;i++){
+  const a=s.people[i];
+  if(busy.has(i)||!publicPlace(a.loc))continue;
+  for(let j=i+1;j<PEOPLE.length;j++){
+   const b=s.people[j];
+   if(busy.has(j)||a.loc!==b.loc)continue;
+   const last=history.findLast(e=>e.ids.includes(i)&&e.ids.includes(j));
+   if(last&&s.tick-last.tick<3)continue;
+   // Rotate through available neighbors, giving less talkative pairs a turn.
+   choices.push({i,j,last});
+  }
+ }
+ if(!choices.length)return;
+ const oldest=Math.min(...choices.map(c=>c.last?.tick||0));
+ const pool=choices.filter(c=>(c.last?.tick||0)===oldest);
+ const {i,j,last}=pool[s.tick%pool.length];
+ const [a,b]=last?last.ids.slice().reverse():
+  (s.tick+i+j)%2?[i,j]:[j,i];
+ const loc=s.people[a].loc,score=s.rel[pair(a,b)];
+ const topics=[loc,personal[a]];
+ if(s.weather==="Rain")topics.unshift("rain");
+ if(score>=35)topics.unshift("familiar");
+ if(s.people[a].activity==="taking a lunch break"&&s.people[b].activity==="taking a lunch break")topics.unshift("lunch");
+ if(s.people[a].energy<45||s.people[a].mood<35)topics.unshift("tired");
+ if(s.event?.id==="puppy"&&loc==="garden")topics.unshift("puppy");
+ const unsettled=recentDispute(s,a,b);
+ if(score< -10||unsettled){
+  topics.splice(0,topics.length,"wary",loc);
+  if(unsettled)topics.unshift("after");
+ }
+ const recent=history.slice(-4);
+ const topic=topics.find(key=>!recent.some(e=>e.topic===key))||
+  topics.find(key=>!recent.some(e=>e.topic===key&&e.ids[1]===b));
+ if(!topic)return;
+ history.push({id:"chat-"+s.tick,tick:s.tick,kind:"chat",ids:[a,b],loc,topic});
+ if(history.length>CHAT_LIMIT)history.shift();
+ s.chats=history;
+}
 function tick(s){s.tick++;let h=hour(s);if(h===0){drift(s);s.weather=pick(["Clear","Clear","Cloudy","Mist","Rain","Clear"]);if(chance(.45)){let e=pick(EVENTS);s.event={id:e.id,until:s.tick+28};if(e.weather)s.weather=e.weather;story(s,e.name,e.desc,"Chance encounter");}}
  if(s.event&&s.tick>=s.event.until)s.event=null;
  for(let i=0;i<6;i++){let a=s.people[i],p=PEOPLE[i];a.mood=clamp(a.mood,0,100);a.energy=clamp(a.energy,0,100);if(h===0||h===6.5||h===12||h===14||h===17.5||h===22.5||s.event&&chance(.65)||chance(.28)){let [loc,act]=destination(s,i);a.loc=loc;a.activity=act;}
@@ -161,6 +279,7 @@ function tick(s){s.tick++;let h=hour(s);if(h===0){drift(s);s.weather=pick(["Clea
  }
  for(let i=0;i<6;i++)for(let j=i+1;j<6;j++){let l=s.people[i].loc;if(l===s.people[j].loc&&!l.startsWith("home")&&chance(.085+(PEOPLE[i].social+PEOPLE[j].social)*.08))interaction(s,i,j,l);}
  for(let t of s.traditions){if(day(s)>t.last&&day(s)%t.every===t.first%t.every&&h>=t.hour&&h<t.hour+1.5){let ids=s.people.map((p,i)=>p.loc===t.loc?i:-1).filter(i=>i>=0);if(ids.length>=2){t.last=day(s);t.gatherings++;gathering(s,t,ids);}}}
+ smallTalk(s);
  return s;
 }
 const inRange=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
@@ -198,7 +317,7 @@ function validSocial(s){
      if(!inRange(e.conflict,0,1)||!inRange(e.repair,0,1))return false;
      if(e.kind==="moment"&&e.trigger!==undefined){
       keys.push("trigger");
-      if(!EVENTS.some(x=>x.id===e.trigger)||e.topic!==special[e.trigger])return false;
+      if(!eventById(e.trigger)||e.topic!==special[e.trigger])return false;
      }
     }
     if(space||e.kind==="repair"){
@@ -235,9 +354,9 @@ function validSocial(s){
 }
 function valid(s){return s&&s.version===1&&Number.isInteger(s.tick)&&s.tick>=0&&Number.isFinite(s.lastReal)&&Number.isInteger(s.seq)&&[1,3,12].includes(s.speed)&&Array.isArray(s.people)&&s.people.length===6&&s.people.every(p=>p&&Object.hasOwn(LOC,p.loc)&&Array.isArray(p.mem)&&Number.isFinite(p.energy)&&Number.isFinite(p.mood)&&Number.isFinite(p.progress))&&Array.isArray(s.news)&&Array.isArray(s.traditions)&&s.rel&&s.interactions&&Object.keys(s.rel).length===15&&Object.entries(s.rel).every(([k,v])=>/^[0-5]-[0-5]$/.test(k)&&k[0]<k[2]&&inRange(v,-100,100))&&
  Object.entries(s.interactions).every(([k,v])=>Object.hasOwn(s.rel,k)&&Number.isSafeInteger(v)&&v>=0&&v<=s.tick)&&
- s.traditions.every(t=>t&&publicPlace(t.loc)&&typeof t.name==="string"&&t.name.length<=96)&&validSocial(s);}
+ s.traditions.every(t=>t&&publicPlace(t.loc)&&typeof t.name==="string"&&t.name.length<=96)&&validSocial(s)&&validChats(s);}
 // Pair outcomes that can be shown as a map encounter.
 const isEncounter=e=>["moment","dispute","repair","apology"].includes(e.kind);
-root.Town={isEncounter,LOC,PEOPLE,EVENTS,fresh,tick,day,hour,mood,relation,introduce,valid,pair,HISTORY_LIMIT};
+root.Town={eventById,dialogue,CHAT_LIMIT,isEncounter,LOC,PEOPLE,EVENTS,fresh,tick,day,hour,mood,relation,introduce,valid,pair,HISTORY_LIMIT};
 })(globalThis);
 

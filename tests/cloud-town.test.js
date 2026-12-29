@@ -18,9 +18,9 @@ test('concurrent reads and steps do not lose updates or double advance clock',as
  const latest=await processTown(db,null,now+BASE_MS*3);assert.equal(latest.body.town.tick,24);
 });
 test('retries do not duplicate interventions or steps',async()=>{
- const db=DB();const a={id:'test-event-0001',type:'event',event:'kitten'};await processTown(db,null,now);
+ const db=DB();const a={id:'test-event-0001',type:'event',event:'puppy'};await processTown(db,null,now);
  const results=await Promise.all([processTown(db,a,now),processTown(db,a,now)]);
- assert(results.every(r=>r.status===200));assert.equal(db.read().town.news.filter(n=>n.title==='Stray kitten').length,1);
+ assert(results.every(r=>r.status===200));assert.equal(db.read().town.news.filter(n=>n.title==='Stray puppy').length,1);
  const blocked=await processTown(db,{id:'test-event-0002',type:'event',event:'market'},now);assert.equal(blocked.status,400);
  const step={id:'test-step-0001',type:'step'};await processTown(db,step,now);await processTown(db,step,now);assert.equal(db.read().town.tick,17);
 });
