@@ -418,6 +418,26 @@ async function checkView(browser,base,width,height,scope){
    await page.reload();await ready();await page.waitForTimeout(120);
    assert.equal(await page.locator("#encounterStatus").textContent(),"");
    assert.equal((await state()).social.length,15);
+   // Read an older entry while a deterministic ordinary chat arrives above it.
+   const feed=page.locator("#encounters");
+   const anchor=await feed.evaluate(list=>{
+    list.scrollTop=300;
+    const top=list.getBoundingClientRect().top;
+    const row=[...list.children].find(el=>el.getBoundingClientRect().bottom>top);
+    return {id:row.id,offset:row.getBoundingClientRect().top-top};
+   });
+   await page.evaluate(()=>{
+    const random=Math.random;
+    try{Math.random=()=>.99;document.querySelector("#step").click();}
+    finally{Math.random=random;}
+   });
+   const offset=await feed.evaluate((list,id)=>document.getElementById(id).getBoundingClientRect().top-list.getBoundingClientRect().top,anchor.id);
+   assert(Math.abs(offset-anchor.offset)<2,"An incoming exchange must preserve the reading position");
+   await page.locator("#newEntries").click();
+   assert.equal(await feed.evaluate(el=>el.scrollTop),0);
+   const toggle=page.locator('[data-panel-toggle="aroundBody"]');
+   await toggle.click();assert(!(await feed.isVisible()));
+   await toggle.click();assert(await feed.isVisible());
    // Seed 2 naturally puts Finn and Pip at Whisperbank. Run the regular
    // 1x clock over a five-minute boundary without clicking Step or Gather.
    const seed=await page.evaluate(key=>{
@@ -499,6 +519,8 @@ async function checkView(browser,base,width,height,scope){
   const staged=(await state()).social.at(-1);
   assert.deepEqual(staged.ids,[0,5]);assert.equal(staged.kind,"dispute");
   const bubble=page.locator("#cue-"+staged.id),row=page.locator("#exchange-"+staged.id);
+  assert.equal(await page.locator("#encounters article").first().getAttribute("id"),"exchange-"+staged.id);
+  assert.doesNotMatch(await page.locator("#mapHint").textContent(),/Sunpatch Garden.*Sunpatch Garden/);
   await bubble.waitFor({state:"visible",timeout:5000});
   await page.screenshot({path:path.join(screenshots,width+"-staged.png")});
   await bubble.focus();await bubble.press("Enter");

@@ -366,7 +366,7 @@ function memories(a){
  const more=a.mem.length>3?'<button type="button" class="history-more" id="moreMemories">'+(memoryLimit===3?"Show older memories":"Show fewer memories")+'</button>':"";
  return '<div class="profile-detail-head"><b>Personal memories</b></div>'+(items?'<ul class="memory-list">'+items+'</ul>'+more:'<p>Memories will appear here.</p>');
 }
-function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("mapClockDay").textContent=$("date").textContent;$("mapClockTime").textContent=$("time").textContent;$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=s.traditions.length+" tradition"+(s.traditions.length===1?"":"s");$("historyCount").textContent=s.news.length+" stories";
+function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("mapClockDay").textContent=$("date").textContent;$("mapClockTime").textContent=$("time").textContent;$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=s.traditions.length+" tradition"+(s.traditions.length===1?"":"s");$("historyCount").textContent=s.news.length+(s.news.length===1?" story":" stories");
  refreshResidentCards();
 
  let p=PEOPLE[selected], a=s.people[selected];refreshQuickResident(p,a);const sameProfile=renderedResident===selected;
@@ -408,7 +408,9 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
   $("devChat").hidden=!chat;
   $("devScores").textContent=p.name+" · Mood "+Math.round(a.mood)+" · Energy "+Math.round(a.energy)+" · Ambition "+Math.round(a.progress)+"% · Bonds: "+PEOPLE.flatMap((other,j)=>j===selected?[]:[other.name+" "+s.rel[pair(j,selected)]]).join(", ");
   $("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
- newspaper();$("mapHint").textContent="Following "+PEOPLE[selected].name+" · "+LOC[a.loc].name+" · "+a.activity;
+ newspaper();
+ const place=LOC[a.loc].name;
+ $("mapHint").textContent="Following "+p.name+" · "+(String(a.activity).includes(place)?"":place+" · ")+a.activity;
 }
 function newspaper(){
  const days=[...new Set(s.news.map(n=>n.day))].sort((a,b)=>b-a);let current=edition===null?days[0]:edition;
@@ -545,7 +547,9 @@ function entryMarkup(e){
 let feedSignature="",highlighted=null;
 function updateFeed(){
  const list=$("encounters");
- const rows=[...(s.chats||[]),...(s.social||[]).filter(e=>e.kind!=="drift")].reverse().sort((a,b)=>b.tick-a.tick);
+ const lastTest=sandboxMode&&Array.isArray(s.sandboxTests)?s.sandboxTests.at(-1):null;
+ const rows=[...(s.chats||[]),...(s.social||[]).filter(e=>e.kind!=="drift")].reverse()
+  .sort((a,b)=>b.tick-a.tick||Number(b.id===lastTest)-Number(a.id===lastTest));
  const signature=JSON.stringify([rows,s.sandboxTests,rows.length?null:s.people.map(a=>[a.loc,a.activity])]);
  if(signature===feedSignature)return;
  feedSignature=signature;
@@ -558,7 +562,6 @@ function updateFeed(){
  const focused=active&&document.activeElement.dataset.speaker;
  const first=old[0]?.id;
  list.innerHTML=rows.length?rows.map(e=>'<article tabindex="-1" class="exchange" id="exchange-'+e.id+'">'+entryMarkup(e)+'</article>').join(""):
-
   '<div class="quiet-town"><strong>A quiet moment</strong>Conversations will appear here. In the meantime, follow a neighbor.</div>'+
   s.people.map((a,i)=>'<div class="quiet-activity"><span aria-hidden="true">'+PEOPLE[i].icon+'</span><div>'+speaker(i)+' · '+escape(LOC[a.loc].name)+'<br>'+escape(a.activity)+'</div></div>').join("");
  if(anchor&&$(anchor.id)){
@@ -622,10 +625,13 @@ function drawEncounters(){
   const [mark,label,paper,ink]=symbols[e.kind];
   const site=LOC[e.loc],group=active.filter(other=>other.loc===e.loc);
   const offset=group.indexOf(e)-(group.length-1)/2;
-  const description=label+" · "+e.ids.map(i=>PEOPLE[i].name).join(" & ")+" · "+stamp(e)+" — "+TownGuide.account(e,Town)+" "+TownGuide.effects(e,Town);
+  const description=label+" · "+stamp(e)+" — "+TownGuide.account(e,Town)+" "+TownGuide.effects(e,Town);
   const id="cue-"+e.id;
   seen.add(id);
-  if($(id))continue;
+  if($(id)){
+   $(id).style.left="calc("+site.x/10+"% + "+offset*47+"px)";
+   continue;
+  }
   const button=document.createElement("button");
   button.type="button";button.className="map-cue";button.id=id;
   button.setAttribute("data-exchange",e.id);
