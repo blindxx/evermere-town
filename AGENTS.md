@@ -11,6 +11,11 @@ Evermere is an original, persistent, cozy town with stories worth following. Res
 - Runtime: Node.js 22 on Vercel. The project uses plain browser JavaScript and Canvas, a serverless API, and Upstash Redis REST. Avoid unnecessary packages and infrastructure.
 - Run `npm test` (or `node --test`) from the repository root. Add regression tests for new behavior and bug fixes. Record actual test results; distinguish automated coverage from browser and live-service verification.
 
+## Technical Director and handoffs
+- **Continuing work** ("Continue PR 12"): follow `docs/handoff.md`. The PR description holds the approved scope, status and next step; its short reading list replaces reading the full roadmap. Keep that description current and push at every meaningful step, so another platform can take over.
+- **Reviews:** before starting or finishing a Standard or Major change, follow `docs/technical-director.md`, which defines review depth, records and how to invoke the role. Minor fixes need only a short final check. Major changes need Scott's explicit approval before work starts.
+- `docs/technical-debt.md` is a proposal, not approved work. This section applies to work started after 3B.3A (PR 8).
+
 ## Code review guidelines
 
 ### Persistent world and cloud correctness
