@@ -432,6 +432,9 @@ function initMobileNavigation(){
  const toggleLabel=()=>{ $("toolToggle").textContent=(toolsHidden?"Show ":"Hide ")+(sandboxMode?"tools":"shortcuts"); };
  toggleLabel();
  $("toolToggle").onclick=()=>{
+  // A shorter dock shifts the content below it. Keep the scroll offset
+  // on the same side of the pin threshold when toggling shortcuts.
+  const pinnedY=docked?window.scrollY:null;
   toolsHidden=!toolsHidden;
   document.body.classList.toggle("shortcuts-hidden",toolsHidden);
   document.body.classList.toggle("visitor-view",sandboxMode&&toolsHidden);
@@ -440,6 +443,7 @@ function initMobileNavigation(){
   $("toolToggle").setAttribute("aria-pressed",String(toolsHidden));
   $("sandboxPanel").hidden=!sandboxMode||toolsHidden;
   updateLayout();
+  if(pinnedY!==null&&window.scrollY!==pinnedY)window.scrollTo(0,pinnedY);
  };
  placeNotices();
  document.querySelectorAll("[data-desktop-jump]").forEach(button=>button.onclick=()=>jumpDesktopSection(button.dataset.desktopJump));

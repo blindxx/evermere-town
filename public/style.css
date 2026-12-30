@@ -500,6 +500,7 @@ body.desktop-map-docked .map-cue{width:32px;height:29px;font-size:16px}
  body.desktop-map-docked .town-overview{grid-template-columns:1fr;gap:12px}
  body.desktop-map-docked #worldSlot{grid-column:1/-1}
  body.desktop-map-docked #residentsPanel{min-height:0}
+ body.desktop-map-docked{overflow-anchor:none}
  body.desktop-map-docked main{min-height:calc(100dvh + var(--boundary,0px))}
  body:is(.desktop-map-docked,.reading-post) .world-slot .mapwrap{
   display:grid;grid-template-columns:minmax(0,1fr) min(66dvh,55vw,858px) minmax(0,1fr);

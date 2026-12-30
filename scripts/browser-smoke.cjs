@@ -394,7 +394,7 @@ async function checkView(browser,base,width,height,scope){
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    };
    await checkPin();
-   const beforeToggle=await state();
+   const beforeToggle=await state(),pinnedY=await page.evaluate(()=>scrollY);
    const noInnerScroll=()=>page.locator("#interventionBody").evaluate(el=>el.clientHeight>0&&el.scrollHeight<=el.clientHeight+1);
    assert(await noInnerScroll(),"All interventions and the sandbox note fit");
    await page.locator("#toolToggle").click();
@@ -408,6 +408,7 @@ async function checkView(browser,base,width,height,scope){
    await page.screenshot({path:path.join(screenshots,width+"-larger-map.png")});
    await page.locator("#toolToggle").click();
    assert.deepEqual(await state(),beforeToggle);
+   assert.equal(await page.evaluate(()=>scrollY),pinnedY,"Toggling tools must preserve the pin boundary");
    await checkPin();
    assert(Math.abs((await page.locator("#residentsPanel").boundingBox()).y-(await pin.boundingBox()).height)<32,"No gap below compact map");
    await page.evaluate(()=>scrollBy(0,65));
