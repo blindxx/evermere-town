@@ -94,7 +94,7 @@ Branch `phase-3b/around-evermere-simulation` starts from merged PR #5. Neighbors
 
 Stray puppy replaces Stray kitten for new visits. Existing kitten visits can finish, and previously recorded encounters, memories and newspaper articles keep their original wording.
 
-#### Phase 3B.2B — Around Evermere and encounter readability (current slice)
+#### Phase 3B.2B — Around Evermere and encounter readability (complete, PR #7 merged)
 
 The first desktop view should make the town feel alive while keeping the large map and resident profiles readable. Build on the records from 3B.1 and 3B.2A.
 
@@ -114,11 +114,14 @@ The first desktop view should make the town feel alive while keeping the large m
 - **Conversation presentation.** Explore revealing turns as residents speak, with variable lengths and gestures. Let memories, bonds and nearby events influence the dialogue. Keep the entire exchange available in the log even after the bubble fades.
 - **Town Guide cleanup following the interaction, tradition and event improvements.** Revisit scope after 3B.3 and review guide tabs and contextual help on desktop and phones. Separate events and traditions, shorten the intervention instructions, and keep sandbox rules separate from live guidance. Show icons, names and durations at a glance with optional details. Check text size and scrolling under the tab bar.
 
-#### Phase 3B.3 — emotional simulation, expressive residents and observation (planned)
+#### Phase 3B.3 — emotional simulation, expressive residents and observation (in progress)
 
 Build these as separate PRs in the A/B/C order, with owner approval for each. Keep the approved 3B.2B map and overall dashboard layout stable.
 
-##### 3B.3A — emotional simulation and mood balancing
+##### 3B.3A — emotional simulation and mood balancing (current slice)
+
+- Add individual sleep and wake schedules, occasional late activities, sleeping in after a short night and sustained naps when tired. Keep this in the town clock so ordinary play and catch-up agree.
+- Fix navigation from Around Evermere to a resident so their expanded card stays in view after docking. Keep the Evermere title and flower icon, and include a short page and sharing description.
 
 - **Baseline.** In a 20-seed engine-only sample of 94 simulated days per town (six residents, 368,640 mood observations after the first 30 simulated days), the 3B.2B engine at commit `bf26374` spent 83.4% of observations Delighted, 9.3% Content, 1.9% Quiet, 1.4% Uneasy and 4.0% Grumpy (rounding). The pre-merge main engine spent 82.0% Delighted in the same sample. These are simulation measurements, not telemetry from the live town. Rest, favorite locations, friendly meetings and achievements provide accumulating positive mood gains, while ordinary activity costs little and there is no general return from extreme moods.
 - Rebalance mood so Content is a typical everyday baseline and Delighted feels earned. All five existing moods should occur meaningfully, including Grumpy, without permanent happiness or misery. Let moods recover gradually toward a personality-sensitive baseline. Do not enforce arbitrary mood quotas or introduce negative events solely to achieve a distribution.
@@ -129,6 +132,8 @@ Build these as separate PRs in the A/B/C order, with owner approval for each. Ke
 
 ##### 3B.3B — expressive residents, activities and movement
 
+- Distinguish an exhausted resident heading home (🥱) from someone actually asleep (💤). Cover late reading, tinkering, exploring and daytime naps. Most neighbors should still sleep through the night.
+
 - Show the merchant arriving, setting up a stall, receiving visitors and departing. Show a neighbor reading the letter at the library. Give the puppy a visible path into town and, if a future search fails, out through the woods. Tie visuals to actual event state.
 - Expand context-sensitive expressions for actual activities and emotions, not just encounters: searching for a puppy, sheltering from rain, sleeping, fishing, reading, gardening, inventing, working, thinking and other supported actions. Use selective, legible symbols or subtle animations, not a permanent icon above everyone. Preserve significant event highlights and reduced-motion support.
 - Review natural movement, prolonged clustering and local activity pacing at normal and accelerated speeds. Residents may reasonably stay at a location for multiple ticks, but should have believable movement within it when their activity warrants it. Distinguish walking toward an activity from performing it. Fix fishing on paths away from water: use suitable dock/riverbank positions and only display fishing gear/animation once arrived. Introduce corresponding activity positions for gardens, books, work and other activities; use roads for travel.
@@ -138,6 +143,7 @@ Build these as separate PRs in the A/B/C order, with owner approval for each. Ke
 ##### 3B.3C — observation and resident profile improvements
 
 - Make place names in Around Evermere selectable. Focus the map on the recorded building or outdoor location and briefly highlight it. Keep the logged time and place distinct from who is there now.
+- Share the entire pinned layout between the town and Evening Post, including map dimensions and shortcut visibility. Retain sandbox-only developer tools. When shortcuts are visible, Town returns from the Post. Show a separate Back to town only in the Post with shortcuts hidden.
 - **Compact Around Evermere feed.** Preserve the approved 3B.2B map dimensions and dock height at each viewport and in both shortcut states. On desktop, move the day/time, active event notice and followed resident summary to the top of the existing right-hand dock column; place a mini chat below them. Aim to show two complete four-line conversations, including timestamps and locations, at typical desktop sizes. On phones, place a compact feed below the existing pinned map with room for one complete four-line exchange. Both versions should have their own scrollbar, a Hide/Show option and a shortcut to the full feed. Reuse the same chronological records, follow new entries unless the visitor is reading older ones, preserve their scroll position and support jumping to the latest activity. For tight viewports, reduce the number of visible entries or let the visitor collapse the mini chat while retaining readable text and the map size. Avoid duplicate history, additional cloud requests or any change to the simulation.
 - Clean up Meet the neighbors without hiding important information: make the resident overview and expanded profile easier to scan, reduce excess spacing and inconsistent font sizes, organize activity, mood, energy, ambitions, relationships and personal memories logically, and preserve both desktop and phone usability. Preserve independent scrolling and readable text.
 - Show a concise, supported reason for the resident's current mood when available (e.g. frustrated after a recorded disagreement). Prefer an understandable recent cause over numerical scores in the visitor-facing profile; do not invent a reason for older saves. This explanation and map expressions use the emotional simulation from 3B.3A.
@@ -149,6 +155,11 @@ Build these as separate PRs in the A/B/C order, with owner approval for each. Ke
 - **Tradition cards.** Keep the desktop two-column layout with consistent collapsed card heights, aligned stage badges and gathering dates, room for long titles without shrinking text, and expanded details spanning both columns. Preserve a readable phone layout. Avoid uneven whitespace when cards expand or their titles wrap.
 - **Calendar controls.** Default to upcoming gatherings ordered by next day and time, with currently active gatherings featured first. Include newest-founded and oldest-founded sorting and filters for all traditions, recurring gatherings and annual celebrations. Add seasonal and dormant filters as those types become available; annual events can share the upcoming list and retain their badges. Consider today indicators, countdowns and browser-local visitor preferences. Keep the list independently scrollable so a mature town can retain many traditions without growing the dashboard indefinitely.
 - Verify long-running towns, save compatibility, schedule accuracy, meaningful lifecycle changes and bounded storage costs. Keep active and historical traditions accessible as their number grows; avoid replacing the current gameplay limit with another arbitrary total.
+
+#### Phase 3B.5 — town events and night skies (planned)
+
+- Consider a rare shooting star (🌠) or a meteor shower (☄️) that can occur naturally at night or as an intervention. Try a two to three town-hour viewing window. Allow sleeping through it, waking up to watch and making a wish. Only actual observers should display a skywatching cue or remember watching.
+- Build on the timed events and outcomes described in the sequence above. Keep random weather, readable mysteries, success or failure, returning a puppy and repairing lights tied to real actions and recorded outcomes.
 
 #### Phase 3B.6 — enhanced memories, emotional depth, relationships and town history (planned)
 

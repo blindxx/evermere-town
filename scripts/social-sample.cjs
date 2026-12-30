@@ -59,6 +59,7 @@ console.log(stats,"Median",sizes.sort((a,b)=>a.chars-b.chars)[50],"Largest sampl
 // including a maximum-size, six-person gathering on each retained row.
 const prose=n=>Array.from({length:n},()=>String.fromCharCode(97+Math.floor(Math.random()*26))).join("");
 const s=example;s.tick=9999999;
+for(const p of s.people)if(p.cause)p.cause.tick=s.tick;
 s.news=Array.from({length:600},(_,i)=>({id:9000000-i,day:200000,hour:17.5,kind:"A little intervention",title:prose(90),body:prose(180),socialId:1}));
 s.seq=9000000;
 for(const p of s.people)p.mem=Array.from({length:35},()=>({day:200000,text:prose(180),socialId:1}));

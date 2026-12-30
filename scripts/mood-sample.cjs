@@ -1,0 +1,39 @@
+// Seeded engine observations only. Skip the first 30 days of each town.
+const assert=require("node:assert/strict");
+require("../public/engine.js");
+const T=globalThis.Town;
+const labels=["Delighted","Content","Quiet","Uneasy","Grumpy"];
+const rows=[...T.PEOPLE.map(p=>p.name),"All"].map(name=>({name,...Object.fromEntries(labels.map(l=>[l,0]))}));
+let nights=0,active=0,naps=0,grumpy=0,recovered=0,extremes=0;
+for(let seed=1;seed<=20;seed++){
+ let n=seed;
+ Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+ const s=T.fresh(),since=Array(6).fill(null);
+ for(let i=0;i<94*48;i++){
+  T.tick(s);
+  if(i<30*48)continue;
+  if(T.hour(s)===0){
+   nights++;
+   if(s.people.some(p=>!p.loc.startsWith("home")))active++;
+  }
+  s.people.forEach((p,j)=>{
+   assert(p.energy>=0&&p.energy<=100&&p.mood>=0&&p.mood<=100);
+   const label=T.mood(p);
+   rows[j][label]++;rows.at(-1)[label]++;
+   if(p.activity==="napping at home")naps++;
+   if(label==="Grumpy"&&since[j]===null&&i<93*48){since[j]=i;grumpy++;}
+   if(since[j]!==null&&p.mood>=45){
+    if(i-since[j]<=48)recovered++;
+    since[j]=null;
+   }
+  });
+ }
+ assert(T.valid(JSON.parse(JSON.stringify(s))));
+ extremes+=Object.values(s.rel).filter(v=>Math.abs(v)===100).length;
+}
+for(const row of rows){
+ const total=labels.reduce((n,l)=>n+row[l],0);
+ for(const l of labels)row[l]=(100*row[l]/total).toFixed(1);
+}
+console.table(rows);
+console.log({nights,active,napTicks:naps,grumpy,recoveredInDay:recovered,extremes});

@@ -80,9 +80,26 @@ Open **Sandbox developer tools → Inspector** to read the latest chat. Step the
 
 The engine records at most one casual exchange per tick. It skips people involved in a consequential record that tick, waits at least three ticks before reusing a pair, and favors pairs who have waited longest. Speakers trade turns. Place, activity, recent disagreements, weather, energy, mood and relationships help select a topic. The optional version 1 `chats` array keeps the last 48 exchanges in tick order, each with a stable ID, tick, speaker IDs, location, kind and template key. New exchanges include `turns: 4`. `Town.dialogue` expands each into two turns per speaker in one entry. Old exchanges without a turn count retain their original two lines. Keep published template keys and their lines stable for old saves. No additional random draws, mood or relationship rewards, permanent memories, headlines or cloud requests come from small talk.
 
-Scored encounters now limit how much an existing bond biases conflict. Positive moments give smaller gains for close friends and disputes do less damage in deep rivalries. Existing scores, thresholds and apology effects are preserved. New natural and manual stray visits feature a puppy in Sunpatch Garden. Old kitten visits can finish and historical kitten records remain readable.
+Scored encounters now limit how much an existing bond biases conflict. Positive moments give smaller gains for close friends and disputes do less damage in deep rivalries. Relationship thresholds and the bond gain from an apology are preserved. New natural and manual stray visits feature a puppy in Sunpatch Garden. Old kitten visits can finish and historical kitten records remain readable.
 
-Run `node scripts/social-sample.cjs` to simulate 100 seeded towns over 30 days. Across 96,000 waking ticks, 75,220 had a chat or a scored meeting (78.4%, compared with 43.0% for meetings in 3B.1). The median first exchange came after three ticks, compared with eight for a scored meeting. All 15 pairings chatted. The median first resident tradition was on Day 3, with 78 towns starting one by Day 4. The sample produced 62,151 scored meetings, 19,386 disputes, 6,884 decisions to give space and 4,124 linked repairs. Endings in Dear friends or Rivals fell from 1,184 to 823 of 1,500 pairings. The median import request used 172,878 characters (19,160 bytes gzipped). A stress fixture with full chat history, 600 padded stories, 35 memories per resident and 128 six-person gatherings used 362,913 characters (139,004 bytes gzipped) against the 500,000-character limit. Actual sizes vary with imported prose.
+### Phase 3B.3A — mood, energy and routines
+
+Each town half-hour brings mood part of the way back to a personal baseline. Work attempts can advance an ambition or stall for that half-hour. Stalls cost mood without erasing progress. A visit to a workplace alone earns no progress. Outdoor rain, time alone, repetition, preferred places, fatigue, rest and individual reactions to encounters also matter. Chat alone changes no scores. Only a sandbox Inspector shows numerical scores.
+
+Mara and Finn start early. Otto, Bea and Pip sometimes choose a late activity at bedtime and can stay out until 1:30 AM if energy allows. Short nights can mean sleeping in. A tired resident may nap in the afternoon, and anyone below 17 energy heads home on their next autonomous choice. Naps last until at least 60 energy or bedtime. Sandbox staging reserves just its chosen tick.
+
+Version 1 saves remain readable. The optional resident counters `alone` and `repeating` cap at 48 half-hours. The optional `cause` stores the strongest actual influence in the most recent affected tick and expires after three town hours. New scored encounters use `response: 1` to validate before/after moods against the initial bond and each participant’s temperament. Older records retain their original validation. No additional clock, requests or history stream are needed.
+
+Run `node scripts/mood-sample.cjs` for 20 seeded towns over 94 days, sampling all six residents after the first 30 days (368,640 observations). These are simulation results, independent of the production town.
+
+| Engine | Delighted | Content | Quiet | Uneasy | Grumpy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| PR #7 | 83.4% | 9.3% | 1.9% | 1.4% | 4.0% |
+| 3B.3A | 16.9% | 53.5% | 19.8% | 6.8% | 2.9% |
+
+The previous Grumpy observations were concentrated in Otto, who spent 24.1% of his time there. The new sample brought that to 12.9% and spread occasional low moods across the town. Every tracked Grumpy episode reached Quiet or better within one day. Someone was up at midnight on 568 of 1,280 sampled nights. These are observations, never targets imposed on residents.
+
+Run `node scripts/social-sample.cjs` for 100 seeded towns over 30 days. In the fixed 6:30 AM to 10:30 PM comparison window, 69,593 of 96,000 ticks had a chat or scored meeting (72.5%). Median first exchange and scored meeting arrived after four and eight ticks respectively. All 15 pairings chatted. Median first resident tradition was on Day 3, with 73 towns starting one by Day 4. There were 54,175 scored meetings, 17,452 disputes, 6,709 decisions to give space and 3,224 linked repairs. 755 of 1,500 pairs ended as Dear friends or Rivals. The median import request used 165,571 characters (about 21 KB gzipped). With full chat history, 600 padded stories, 35 memories per resident and 128 six-person gatherings, the stress fixture used 363,201 characters against a limit of 500,000.
 
 ### Small interventions
 

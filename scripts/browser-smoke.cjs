@@ -477,10 +477,10 @@ async function checkView(browser,base,width,height,scope){
   if(width!==1024){
    // Replay a real seeded dispute, a choice to give space, and a repair.
    await page.evaluate(key=>{
-    const random=Math.random;let n=179;
+    const random=Math.random;let n=39;
     try{
      Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-     const town=Town.fresh();while(town.tick<257)Town.tick(town);town.paused=true;
+     const town=Town.fresh();while(town.tick<832)Town.tick(town);town.paused=true;
      town.traditions=["Teatime tales","Seed-swap afternoon","Fountain wishes","Whisperbank lantern walk","The shared loaf","The secret story circle"].map((name,i)=>({
       name,loc:["inn","garden","square","river","bakery","library"][i],every:2,first:1,hour:19,founders:[0,1],gatherings:18,last:3
      }));
@@ -565,10 +565,10 @@ async function checkView(browser,base,width,height,scope){
    const toggle=page.locator('[data-panel-toggle="aroundBody"]');
    await toggle.click();assert(!(await feed.isVisible()));
    await toggle.click();assert(await feed.isVisible());
-   // Seed 2 naturally puts Finn and Pip at Whisperbank. Run the regular
+   // Seed 1 naturally puts Finn and Pip at Whisperbank. Run the regular
    // 1x clock over a five-minute boundary without clicking Step or Gather.
    const seed=await page.evaluate(key=>{
-    const random=Math.random;let n=2;
+    const random=Math.random;let n=1;
     try{
      Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
      const town=Town.fresh();while(town.tick<20)Town.tick(town);
@@ -660,7 +660,21 @@ async function checkView(browser,base,width,height,scope){
   assert(!(await row.evaluate(el=>el.classList.contains("chosen")||getComputedStyle(el).outlineStyle==="solid")));
   assert.match(await row.innerText(),/Sandbox test/);
   assert.match(await row.innerText(),/Mara and Pip argued/);
+  if(width>=781)await page.emulateMedia({reducedMotion:"no-preference"});
   await row.locator('[data-speaker="5"]').click();
+  if(width>=781){
+   // The card used to open, then the animated dock scrolled back to chat.
+   await page.waitForTimeout(850);
+   assert(await page.evaluate(()=>{
+    const dock=document.querySelector(".mapwrap").getBoundingClientRect();
+    const resident=document.querySelector("#residentButton5").getBoundingClientRect();
+    const profile=document.querySelector("#profile").getBoundingClientRect();
+    return document.body.classList.contains("desktop-map-docked")&&
+     resident.top>=dock.bottom-1&&resident.bottom<=innerHeight&&
+     profile.top<innerHeight&&profile.bottom>dock.bottom;
+   }),"The selected resident and start of their profile must stay below the pinned map");
+   await page.screenshot({path:path.join(screenshots,width+"-chat-profile.png")});
+  }
   assert.equal(await page.locator("#residentButton5").getAttribute("aria-expanded"),"true");
   assert.match(await page.locator("#profile .memory-list").innerText(),/Mara and Pip argued/);
   assert.doesNotMatch(await page.locator("#profile").innerText(),/What changed|→/);

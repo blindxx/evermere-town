@@ -1,7 +1,7 @@
 # AGENTS.md — Evermere Town
 
 ## Project purpose
-Evermere is an original, persistent, cozy town with stories worth following. Residents live autonomously, develop relationships, make choices, and leave an understandable history. The design principle is **see it, understand it, remember it**: visible interactions, meaningful resident status and recorded consequences. Humans and future AI visitors should have a reason to return and discover what changed. Read `ROADMAP.md` as the canonical project direction and continuation handoff whenever beginning a new chat or phase; verify the current PR and branch. Planned features are not current authorization grants.
+Evermere is an original, persistent, cozy town with stories worth following. Residents live autonomously, develop relationships, make choices, and leave an understandable history. The design principle is **see it, understand it, remember it**: visible interactions, meaningful resident status and recorded consequences. Humans and future AI visitors should have a reason to return and discover what changed. Read `ROADMAP.md` as the canonical project direction and continuation handoff whenever beginning a new chat or phase; verify the current PR and branch. The roadmap is a flexible guide. When a new idea fits better earlier, propose reordering, splitting or revising the relevant slice with Scott. Record the agreed change here in the repository before expanding scope. Planned features are not current authorization grants.
 
 ## Working conventions
 - Branch from the intended base and use a focused pull request. Do not deploy to production, merge, reset the world, or change live configuration without the owner's approval.

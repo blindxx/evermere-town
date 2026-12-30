@@ -272,9 +272,11 @@ function showDesktopResident(){
  $("residentButton"+selected).focus?.({preventScroll:true});
 }
 function jumpToPanel(panel){
- // Measure again after switching to the compact layout.
+ // A transformed panel still reports its old position during a manual
+ // dock animation. Settle it before measuring the final scroll target.
+ updateLayout(false);
  panel.scrollIntoView({block:"start",behavior:"instant"});
- updateLayout();
+ updateLayout(false);
  panel.scrollIntoView({block:"start",behavior:"instant"});
 }
 function jumpDesktopSection(view){
@@ -316,8 +318,8 @@ function initDesktopScroll(){
   for(const animation of transitions)animation.cancel();
   transitions=[];
  }
- function update(){
-  const animate=!resizePending&&!reducedMotionMedia?.matches&&mobileView==="town"&&!isResidentMobile()&&scene.animate;
+ function update(allowMotion=true){
+  const animate=allowMotion&&!resizePending&&!reducedMotionMedia?.matches&&mobileView==="town"&&!isResidentMobile()&&scene.animate;
   const before=docked;
   if(!animate)settle();
   const oldMap=animate&&scene.getBoundingClientRect(),oldPanel=animate&&residents.getBoundingClientRect();
@@ -380,7 +382,7 @@ function initDesktopScroll(){
   slot.style.height=Math.ceil(threshold+height)+"px";
  }
  updateLayout=update;
- function schedule(){if(!pending){pending=true;requestAnimationFrame(update);}}
+ function schedule(){if(!pending){pending=true;requestAnimationFrame(()=>update());}}
  window.addEventListener("scroll",schedule,{passive:true});
  window.addEventListener("resize",()=>{resizePending=true;schedule();},{passive:true});
  const observer=new window.ResizeObserver(()=>{restoreFeedPosition();schedule();});

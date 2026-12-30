@@ -17,7 +17,7 @@ function readLocal(s){
  return openLocalStore({getItem:()=>JSON.stringify(s)},"preview:test").sync();
 }
 test("quiet moments, friendship and rivalry share a cause with memories and any headlines",()=>{
- const {s}=run(240,1),quiet=s.social.find(e=>e.id===112),friend=s.social.find(e=>e.id===109),rival=s.social.find(e=>e.id===74);
+ const {s}=run(350,1),quiet=s.social.find(e=>e.id===10),friend=s.social.find(e=>e.id===37),rival=s.social.find(e=>e.id===103);
  assert.equal(quiet.kind,"moment");
  assert(!s.news.some(x=>x.socialId===quiet.id));
  for(const e of [quiet,friend,rival]){
@@ -30,7 +30,7 @@ test("quiet moments, friendship and rivalry share a cause with memories and any 
  }
 });
 test("same free choice with and without recorded history, no invented past on v1",()=>{
- const {s,n}=run(232,179),legacy=structuredClone(s);
+ const {s,n}=run(810,39),legacy=structuredClone(s);
  delete legacy.social;delete legacy.socialSeq;
  for(const m of [...legacy.news,...legacy.people.flatMap(p=>p.mem)])delete m.socialId;
  assert(validImport(legacy));assert.equal(readLocal(legacy).status,"saved");
@@ -42,19 +42,19 @@ test("same free choice with and without recorded history, no invented past on v1
    T.tick(town);
   }
  }finally{Math.random=random;}
- assert.equal(legacy.people[3].loc,"square");assert.equal(s.people[3].loc,"library");
- const choice=s.social.find(e=>e.kind==="space"&&e.tick===233);
- assert.deepEqual(choice.ids,[3,5]);assert.deepEqual(choice.bonds,[[3,5,-67,-67]]);
- assert.equal(choice.from,"square");assert.equal(choice.source,88);
+ assert.equal(legacy.people[3].loc,"river");assert.equal(s.people[3].loc,"library");
+ const choice=s.social.find(e=>e.kind==="space"&&e.tick===811);
+ assert.deepEqual(choice.ids,[3,5]);assert.deepEqual(choice.bonds,[[3,5,-79,-79]]);
+ assert.equal(choice.from,"river");assert.equal(choice.source,366);
  assert.equal(legacy.rel["3-5"],s.rel["3-5"]);
 });
 test("dispute, taking space, intervening drift and a repair are traceable from both profiles",()=>{
- const {s}=run(257,179),repair=s.social.at(-1);
- assert.equal(repair.kind,"repair");assert.equal(repair.source,88);
- assert.deepEqual(repair.bonds,[[3,5,-65,-52]]);
+ const {s}=run(832,39),repair=s.social.at(-1);
+ assert.equal(repair.kind,"repair");assert.equal(repair.source,366);
+ assert.deepEqual(repair.bonds,[[3,5,-77,-64]]);
  const profile=pairHistory(s,T,String,3,5);
  assert.equal(profile,pairHistory(s,T,String,5,3));
- for(const id of [88,98,104,109])assert.equal(profile.split('data-encounter="'+id+'"').length,2);
+ for(const id of [366,370,371,377])assert.equal(profile.split('data-encounter="'+id+'"').length,2);
  for(const item of [s.news[0],s.people[3].mem[0],s.people[5].mem[0]]){
   assert.equal(item.socialId,repair.id);
   assert.match(linkedHistory(s,T,String,item),/tension eased, though they remained rivals/);
@@ -100,7 +100,7 @@ test("export, concurrent identical steps and catch-up preserve ordering without 
  await processTown(db,null,later);assert.equal(writes,3);
 });
 test("cues wait for arrival, respect route changes, pause, catch-up and one cue per resident",()=>{
- const {s}=run(25),q=encounterCues(),pos=create(s.people,T.LOC);
+ const {s}=run(25,20),q=encounterCues(),pos=create(s.people,T.LOC);
  const before=JSON.stringify(s),show=now=>q.visible(s,pos,T.LOC,now);
  assert.equal(show(0).length,0);
  q.observe(s,24,0);pos[3].arrived=false;
@@ -108,7 +108,7 @@ test("cues wait for arrival, respect route changes, pause, catch-up and one cue 
  assert(show(2).some(e=>e.id===2));assert.equal(show(30002).length,0);
  assert.equal(JSON.stringify(s),before);
  for(const args of [[24,2],[21,0],[24,0,true]]){
-  q.observe(s,...args);assert.equal(show(8100).length,0);
+  q.observe(s,...args);assert.deepEqual(show(8100).map(e=>e.id),args[1]===2?["chat-25"]:[]);
  }
  s.paused=true;q.observe(s,24,0);s.paused=false;assert.equal(show(8200).length,0);
  q.observe(s,24,0);s.people[3].loc="home3";assert(!show(8300).some(e=>e.id===2));
@@ -121,7 +121,7 @@ test("cues wait for arrival, respect route changes, pause, catch-up and one cue 
 
 test("actual walking residents return from local strolls and hold a readable cue at each speed",()=>{
  for(const speed of [1,3,12]){
-  const {s}=run(25),q=encounterCues();
+  const {s}=run(25,20),q=encounterCues();
   const e=s.social.find(e=>e.kind==="dispute"&&e.tick===25);
   s.people[e.ids[0]].loc=e.loc;s.people[e.ids[1]].loc=e.loc;
   const pos=create(s.people,T.LOC),before=JSON.stringify(s);
@@ -141,7 +141,7 @@ test("actual walking residents return from local strolls and hold a readable cue
 });
 test("headcounts exclude passers-by and only observed meetings count as recent",()=>{
  const {neighborsAt}=require("../public/motion");
- const {s}=run(25),q=encounterCues(),pos=create(s.people,T.LOC);
+ const {s}=run(25,20),q=encounterCues(),pos=create(s.people,T.LOC);
  const meeting=s.social.find(e=>e.tick===25&&e.kind==="dispute");
  const [i,j]=meeting.ids;
  assert(neighborsAt(s,pos).get(meeting.loc).includes(i));
