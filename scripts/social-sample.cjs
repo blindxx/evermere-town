@@ -4,7 +4,7 @@ const assert=require("node:assert/strict");
 const {validImport}=require("../lib/cloud-town");
 const T=globalThis.Town;
 const stats={encounters:0,disputes:0,space:0,repairs:0,extremes:0,opportunities:Array(6).fill(0)};
-const sizes=[],first=[],firstMeeting=[],chatPairs=new Set();
+const firstTradition=[],sizes=[],first=[],firstMeeting=[],chatPairs=new Set();
 const pacing={awakeTicks:0,meetingTicks:0,chatTicks:0,either:0,chats:Array(6).fill(0),endBands:{}};
 
 function size(s){
@@ -44,6 +44,7 @@ for(let seed=1;seed<=100;seed++){
   assert(s.people.every(p=>p.mood>=0&&p.mood<=100));
  }
  assert(validImport(s));
+ firstTradition.push(s.traditions[0]?.first??Infinity);
  stats.extremes+=Object.values(s.rel).filter(x=>x>=65||x< -35).length;
  for(const score of Object.values(s.rel)){
   const band=T.relation(score);
@@ -51,6 +52,7 @@ for(let seed=1;seed<=100;seed++){
  }
  sizes.push(size(s));example=s;
 }
+console.log("Resident traditions, median first day / towns by Day 4",firstTradition.sort((a,b)=>a-b)[50],firstTradition.filter(d=>d<=4).length);
 console.log(pacing,"Pairs chatting",chatPairs.size,"Median ticks to first exchange / scored meeting",first.sort((a,b)=>a-b)[50],firstMeeting.sort((a,b)=>a-b)[50]);
 console.log(stats,"Median",sizes.sort((a,b)=>a.chars-b.chars)[50],"Largest sampled",sizes.at(-1));
 // Stress the serialization envelope with full history and padded prose,

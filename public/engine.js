@@ -12,12 +12,12 @@ const PEOPLE=[
  {name:"Pip",role:"Wanderer",icon:"🪁",color:"#dfb45f",hair:"#bf7742",trait:"Playful · adventurous",bio:"An enthusiastic explorer with a knack for losing things and finding better ones.",job:"square",favorite:"river",social:.93,temper:.49,goal:"Map every secret corner of town",work:["drawing a treasure map","looking for lost buttons","inventing a game"]}
 ];
 const EVENTS=[
- {id:"rain",icon:"🌧",name:"Sudden rainstorm",desc:"Rain sends the neighbors searching for shelter.",weather:"Rain"},
- {id:"market",icon:"🧺",name:"Traveling market",desc:"A cart full of unusual trinkets rolls into the square."},
- {id:"letter",icon:"✉",name:"Mysterious letter",desc:"An unsigned letter appears at the library, inviting anyone curious to solve a riddle."},
- {id:"fireflies",icon:"✨",name:"Firefly night",desc:"Hundreds of fireflies appear along the river. Someone has brought a lantern."},
- {id:"power",icon:"🕯",name:"Lights go out",desc:"The inn's lamps go dark. The neighbors gather by candlelight."},
- {id:"puppy",icon:"🐶",name:"Stray puppy",desc:"A floppy-eared puppy peeks out from the garden, its tail brushing the flowers."}
+ {id:"rain",ticks:3,icon:"🌧",name:"Sudden rainstorm",desc:"Rain sends the neighbors searching for shelter.",weather:"Rain"},
+ {id:"market",ticks:10,icon:"🧺",name:"Traveling market",desc:"A cart full of unusual trinkets rolls into the square."},
+ {id:"letter",ticks:6,icon:"✉",name:"Mysterious letter",desc:"An unsigned letter appears at the library, inviting anyone curious to solve a riddle."},
+ {id:"fireflies",ticks:5,icon:"✨",name:"Firefly night",desc:"Hundreds of fireflies appear along the river. Someone has brought a lantern."},
+ {id:"power",ticks:4,icon:"🕯",name:"Lights go out",desc:"The inn's lamps go dark. The neighbors gather by candlelight."},
+ {id:"puppy",ticks:6,icon:"🐶",name:"Stray puppy",desc:"A floppy-eared puppy peeks out from the garden, its tail brushing the flowers."}
 ];
 // Let an in-progress kitten visit finish as recorded. Only puppies start now.
 const legacyKitten={id:"kitten",icon:"🐈",name:"Stray kitten",desc:"A tiny ginger kitten is spotted near the garden, looking very pleased with itself."};
@@ -102,8 +102,51 @@ function gathering(s,t,ids){
   if(headline)story(s,headline,"Their bond changed during "+t.name+" at "+LOC[t.loc].name+".","Connections",[],e.id);
  }
 }
-function introduce(s,id){let e=EVENTS.find(x=>x.id===id);if(!e||s.lastEvent===day(s))return false;s.lastEvent=day(s);s.event={id,until:s.tick+12};if(e.weather)s.weather=e.weather;story(s,e.name,e.desc,"A little intervention");return true;}
-function destination(s,i){let p=PEOPLE[i],a=s.people[i],h=hour(s);if(h<6.5||h>=22.5||a.energy<17)return ["home"+i,"resting at home"];let e=s.event?.id;if(e&&chance(.72)){let d={rain:["inn","sharing a dry corner"],market:["square","browsing the market"],letter:["library","investigating the letter"],fireflies:["river","watching fireflies"],power:["inn","holding a candle"],puppy:["garden","looking for the puppy"],kitten:["garden","looking for the kitten"]};return d[e];}
+function endEvent(s){
+ if(s.event?.id==="rain"&&s.event.previousWeather&&s.weather==="Rain")s.weather=s.event.previousWeather;
+ s.event=null;
+}
+function beginEvent(s,e,kind){
+ endEvent(s);
+ s.event={id:e.id,until:s.tick+e.ticks};
+ if(e.weather){s.event.previousWeather=s.weather;s.weather=e.weather;}
+ story(s,e.name,e.desc,kind);
+}
+function introduce(s,id){
+ const e=EVENTS.find(x=>x.id===id);
+ if(!e||s.lastEvent===day(s))return false;
+ s.lastEvent=day(s);
+ beginEvent(s,e,"A little intervention");
+ return true;
+}
+function advanceEvents(s,h){
+ if(s.event&&s.tick>=s.event.until)endEvent(s);
+ if(h===0){
+  drift(s);
+  const weather=pick(["Clear","Clear","Cloudy","Mist","Rain","Clear"]);
+  if(s.event?.previousWeather)s.event.previousWeather=weather;
+  else s.weather=weather;
+  // Keep the daily roll, but wait until residents are awake to start a short event.
+  if(chance(.45))s.plannedEvent=pick(EVENTS).id;
+  else delete s.plannedEvent;
+ }
+ if(!s.plannedEvent||h!==(["power","fireflies"].includes(s.plannedEvent)?19:8))return;
+ const e=eventById(s.plannedEvent);
+ delete s.plannedEvent;
+ if(!s.event&&e)beginEvent(s,e,"Chance encounter");
+}
+// Four 20-day seasons. The town holiday never reserves a resident tradition slot.
+const YEAR_DAYS=80;
+function foundersDay(s){
+ return {name:"Founders’ Day",loc:"square",first:1,every:YEAR_DAYS,hour:17.5,
+  last:s.founding?.last??0,gatherings:s.founding?.gatherings??0};
+}
+function celebrating(s){
+ return (day(s)-1)%YEAR_DAYS===0&&hour(s)>=17.5&&hour(s)<19;
+}
+const eventActivities={rain:["inn","sharing a dry corner"],market:["square","browsing the market"],letter:["library","investigating the letter"],fireflies:["river","watching fireflies"],power:["inn","holding a candle"],puppy:["garden","looking for the puppy"],kitten:["garden","looking for the kitten"]};
+const eventTasks=new Set(Object.values(eventActivities).map(([,task])=>task));
+function destination(s,i){let p=PEOPLE[i],a=s.people[i],h=hour(s);if(h<6.5||h>=22.5||a.energy<17)return ["home"+i,"resting at home"];if(celebrating(s))return ["square","celebrating Founders’ Day"];let e=s.event?.id;if(e&&chance(.72)){return eventActivities[e];}
  let tradition=s.traditions.find(t=>day(s)>=t.first+1&&day(s)%t.every===t.first%t.every&&h>=t.hour&&h<t.hour+1.5);if(tradition&&chance(.85))return [tradition.loc,"joining "+tradition.name];
  if(h<8)return [chance(.55)?"inn":p.favorite,"starting the day"];
  if(h<12||h>=14&&h<17.5){if(chance(.82))return [p.job,pick(p.work)];}
@@ -114,9 +157,9 @@ function destination(s,i){let p=PEOPLE[i],a=s.people[i],h=hour(s);if(h<6.5||h>=2
 }
  const moments={square:["invented a silly fountain game","shared a piece of good news","watched clouds and made up names for them"],bakery:["split the last cinnamon roll","helped carry a tray of fresh bread","exchanged a treasured recipe"],garden:["planted a row of flowers together","saved a wilting seedling","debated the merits of sunflowers"],workshop:["repaired a tiny music box","laughed at an invention that went wrong","found a surprising use for a broken gear"],library:["discovered an anonymous note in a book","read aloud from an old travel journal","traded book recommendations"],river:["held a pebble-skipping contest","watched a heron in comfortable silence","discovered a smooth heart-shaped stone"],inn:["shared a pot of tea","invented a peculiar toast","swapped childhood stories"]};
  const special={rain:"shared an umbrella and laughed at the puddles",market:"bought matching little wooden charms",letter:"pieced together a clue in the strange letter",fireflies:"made paper lanterns and watched the fireflies",power:"told stories together by candlelight",puppy:"coaxed the shy puppy closer with a gentle whistle",kitten:"coaxed the little kitten out with scraps of food"};
-function interaction(s,a,b,loc){
+function interaction(s,a,b,loc,forced){
  const A=PEOPLE[a],B=PEOPLE[b],pa=s.people[a],pb=s.people[b],k=pair(a,b),r=s.rel[k],place=LOC[loc].name;
- if(s.tick-(s.interactions[k]??-100)<4)return;
+ if(!forced&&s.tick-(s.interactions[k]??-100)<4)return;
  s.interactions[k]=s.tick;
  const event=s.event?.id,dispute=recentDispute(s,a,b);
  const friction={"0-2":-.10,"0-3":.12,"0-5":-.07,"1-3":.10,"1-4":-.12,"2-3":.13,"2-5":-.06,"3-5":.16,"4-5":.10}[k]||0;
@@ -124,11 +167,11 @@ function interaction(s,a,b,loc){
  const repair=dispute?clamp(.22+(A.social+B.social)*.09+(pa.energy+pb.energy)/1600-(A.temper+B.temper)*.045,.18,.55):r<0?.45:0;
  const names=A.name+" and "+B.name,topicList=["whose turn it was to sweep the square","an overambitious idea for the town","a badly timed joke","the right way to do things","where a missing garden tool went"];
  let kind,topic,delta,lift,body,title,section,publish=true,trigger;
- if(chance(conflict)){
+ if(forced?forced==="dispute":chance(conflict)){
   kind="dispute";topic=pick(topicList);delta=-7-Math.floor(Math.random()*13);lift=[-8,-6];
   title="A small disagreement at "+place;section="Town gossip";
   body=names+" argued about "+topic+" at "+place+".";
- }else if(repair&&chance(repair)){
+ }else if(forced?forced==="repair":repair&&chance(repair)){
   kind=dispute?"repair":"apology";topic=dispute?.topic??"an apology";delta=13;lift=[7,7];
   title="An olive branch at "+place;section="Connections";
   body=A.name+" apologized to "+B.name+" at "+place+(dispute?" after their disagreement about "+topic:"")+".";
@@ -158,7 +201,7 @@ function interaction(s,a,b,loc){
  if(publish||headline)story(s,headline||title,body,headline?"Connections":section,[a,b],entry.id);
  else for(const i of [a,b])remember(s,i,body,entry.id);
  if(kind!=="moment")return;
- if(s.rel[k]>43&&s.traditions.length<9&&chance(.12)&&!s.traditions.some(x=>x.loc===loc)){let name=({square:"Fountain wishes",bakery:"The shared loaf",garden:"Seed-swap afternoon",workshop:"Make-do club",library:"The secret story circle",river:"Whisperbank lantern walk",inn:"Teatime tales"})[loc];if(name){let every=pick([2,3,4]);s.traditions.push({name,loc,every,first:day(s),hour:Math.max(8,Math.min(20,Math.floor(hour(s)))),founders:[a,b],gatherings:0,last:day(s)});story(s,"A tradition is born: "+name,A.name+" and "+B.name+" have decided to meet at "+place+" every "+every+" days. They hope others will join in.","Town traditions",[],entry.id);}}
+ if(s.rel[k]>35&&s.traditions.length<9&&chance(.25)&&!s.traditions.some(x=>x.loc===loc)){let name=({square:"Fountain wishes",bakery:"The shared loaf",garden:"Seed-swap afternoon",workshop:"Make-do club",library:"The secret story circle",river:"Whisperbank lantern walk",inn:"Teatime tales"})[loc];if(name){let every=pick([2,3,4]);s.traditions.push({name,loc,every,first:day(s),hour:Math.max(8,Math.min(20,Math.floor(hour(s)))),founders:[a,b],gatherings:0,last:day(s)});story(s,"A tradition is born: "+name,A.name+" and "+B.name+" have decided to meet at "+place+" every "+every+" days. They hope others will join in.","Town traditions",[],entry.id);}}
 }
 // Short exchanges have their own bounded history. Template keys are part of
 // the save format. Each reply belongs to its speaker in PEOPLE order.
@@ -207,9 +250,38 @@ const exchanges={
   "At the kitchen door.","The end of the dock.","Under a flowerpot.","At a point we can measure.","On the back of a library card.",""]
 };
 const personal=["mara","finn","juniper","otto","bea","pip"];
+// The first reply varies by resident. The next two turns stay on that topic.
+// Old records have no turns field and keep the exact exchange visitors saw.
+const followUps={
+ square:["Do you have to say the wish out loud?","Only if you want the ducks to hear it."],
+ bakery:["And if it rains halfway through lunch?","We’ll picnic under the table at the inn."],
+ garden:["Should we leave the laces in?","Of course. Something might need to climb."],
+ workshop:["I’ll draw up a plan on this napkin.","Leave a corner for the on switch."],
+ library:["Save me a place beside you?","Look for the chair with the squeaky leg."],
+ river:["It’s gone all wobbly.","That’s my fault. I dipped a toe in."],
+ inn:["Shall I pour us a cup?","Please. I’ll warm my hands on mine."],
+ rain:["Listen. There’s a little beat behind it.","That’s a drip landing in a tin pail."],
+ puppy:["There goes one ear. Did you see?","I did. Let’s give the little thing a minute."],
+ tired:["Just till that cloud clears the rooftops.","I hope it’s a slow one."],
+ wary:["Thanks. I needed that.","Take your time."],
+ familiar:["Shall we meet by the fountain after lunch?","I’ll be on the sunny side."],
+ lunch:["My half comes with a rather squashed pear.","Good. Mine comes with a spoon."],
+ after:["Let’s start over after a little quiet.","I’d like that."],
+ mara:["You can have the end of the next loaf.","I’ll bring the butter."],
+ finn:["My best one has a white stripe all the way round.","Bring it tomorrow. I’d like to see that."],
+ juniper:["I’ll try a little patch beside the gate.","I’ll be the first to look when it blooms."],
+ otto:["Maybe I should start with a very small bell.","Try it on a day when nobody’s napping."],
+ bea:["I’ve left a space in the margin for a drawing.","I’ll sharpen a pencil."],
+ pip:["And where do we put the treasure?","Somewhere we’ll remember this time."]
+};
 function dialogue(e){
- const lines=exchanges[e.topic];
- return [{id:e.ids[0],text:lines[0]},{id:e.ids[1],text:lines[1+e.ids[1]]}];
+ const [a,b]=e.ids,lines=exchanges[e.topic];
+ const exchange=[{id:a,text:lines[0]},{id:b,text:lines[1+b]}];
+ if(e.turns===4){
+  const [question,reply]=followUps[e.topic];
+  exchange.push({id:a,text:question},{id:b,text:reply});
+ }
+ return exchange;
 }
 function validChats(s){
  if(s.chats===undefined)return true;
@@ -219,7 +291,7 @@ function validChats(s){
   if(!e||!Number.isSafeInteger(e.tick)||e.tick<=prev||e.tick>s.tick||e.id!=="chat-"+e.tick||
      e.kind!=="chat"||!publicPlace(e.loc)||!Array.isArray(e.ids)||e.ids.length!==2||
      !e.ids.every(residentId)||e.ids[0]===e.ids[1]||typeof e.topic!=="string"||
-     !Object.hasOwn(exchanges,e.topic)||Object.keys(e).length!==6)return false;
+     !Object.hasOwn(exchanges,e.topic)||Object.keys(e).length!==(e.turns===4?7:6))return false;
   if(personal.includes(e.topic)&&personal[e.ids[0]]!==e.topic)return false;
   if(publicPlace(e.topic)&&e.loc!==e.topic||e.topic==="puppy"&&e.loc!=="garden")return false;
   prev=e.tick;
@@ -251,7 +323,10 @@ function smallTalk(s){
  const {i,j,last}=pool[s.tick%pool.length];
  const [a,b]=last?last.ids.slice().reverse():
   (s.tick+i+j)%2?[i,j]:[j,i];
- const loc=s.people[a].loc,score=s.rel[pair(a,b)];
+ writeChat(s,a,b);
+}
+function writeChat(s,a,b,forced=false){
+ const history=s.chats||[],loc=s.people[a].loc,score=s.rel[pair(a,b)];
  const topics=[loc,personal[a]];
  if(s.weather==="Rain")topics.unshift("rain");
  if(score>=35)topics.unshift("familiar");
@@ -265,21 +340,41 @@ function smallTalk(s){
  }
  const recent=history.slice(-4);
  const topic=topics.find(key=>!recent.some(e=>e.topic===key))||
-  topics.find(key=>!recent.some(e=>e.topic===key&&e.ids[1]===b));
+  topics.find(key=>!recent.some(e=>e.topic===key&&e.ids[1]===b))||(forced&&loc);
  if(!topic)return;
- history.push({id:"chat-"+s.tick,tick:s.tick,kind:"chat",ids:[a,b],loc,topic});
+ history.push({id:"chat-"+s.tick,tick:s.tick,kind:"chat",ids:[a,b],loc,topic,turns:4});
  if(history.length>CHAT_LIMIT)history.shift();
  s.chats=history;
 }
-function tick(s){s.tick++;let h=hour(s);if(h===0){drift(s);s.weather=pick(["Clear","Clear","Cloudy","Mist","Rain","Clear"]);if(chance(.45)){let e=pick(EVENTS);s.event={id:e.id,until:s.tick+28};if(e.weather)s.weather=e.weather;story(s,e.name,e.desc,"Chance encounter");}}
- if(s.event&&s.tick>=s.event.until)s.event=null;
- for(let i=0;i<6;i++){let a=s.people[i],p=PEOPLE[i];a.mood=clamp(a.mood,0,100);a.energy=clamp(a.energy,0,100);if(h===0||h===6.5||h===12||h===14||h===17.5||h===22.5||s.event&&chance(.65)||chance(.28)){let [loc,act]=destination(s,i);a.loc=loc;a.activity=act;}
+function tick(s,staged=null){s.tick++;let h=hour(s);advanceEvents(s,h);
+ const activeTask=eventActivities[s.event?.id]?.[1];
+ for(let i=0;i<6;i++){let a=s.people[i],p=PEOPLE[i];a.mood=clamp(a.mood,0,100);a.energy=clamp(a.energy,0,100);if(staged?.ids.includes(i)){
+  a.loc=staged.loc;
+  a.activity="out for a visit";
+ }else if((eventTasks.has(a.activity)&&a.activity!==activeTask)||(h===19&&a.activity==="celebrating Founders’ Day")||h===0||h===6.5||h===12||h===14||h===17.5||h===22.5||s.event&&chance(.65)||chance(.28)){let [loc,act]=destination(s,i);a.loc=loc;a.activity=act;}
  if(a.loc.startsWith("home")){a.energy=clamp(a.energy+6,0,100);a.mood=clamp(a.mood+.3,0,100);}else{a.energy=clamp(a.energy-1.6,0,100);a.mood=clamp(a.mood+(a.loc===p.favorite?.8:-.15),0,100);}
  if(a.loc===p.job&&h>=8&&h<18&&chance(.72)){a.progress+=Math.floor(Math.random()*3)+1;if(a.progress>=100){a.progress=0;a.accomplished++;a.mood=clamp(a.mood+20,0,100);let completion=["Mara's signature honey loaf emerges from the oven to rave reviews.","Finn caught a remarkable blue fish, sketched it, and released it.","Juniper opens a new community flower bed to everyone.","Otto's self-ringing bell actually works. Mostly.","Bea completes a new volume of the town's history.","Pip reveals a new hidden corner on the secret map."];story(s,p.name+"'s big little achievement",(a.accomplished===1?completion[i]:p.name+" reached a new chapter in their ambition: "+p.goal.toLowerCase()+".")+" The neighbors are rather proud.","Milestones",[i]);}}
  }
- for(let i=0;i<6;i++)for(let j=i+1;j<6;j++){let l=s.people[i].loc;if(l===s.people[j].loc&&!l.startsWith("home")&&chance(.085+(PEOPLE[i].social+PEOPLE[j].social)*.08))interaction(s,i,j,l);}
+ for(let i=0;i<6;i++)for(let j=i+1;j<6;j++){let l=s.people[i].loc;if(staged&&(staged.ids.includes(i)||staged.ids.includes(j)))continue;if(l===s.people[j].loc&&!l.startsWith("home")&&chance(.085+(PEOPLE[i].social+PEOPLE[j].social)*.08))interaction(s,i,j,l);}
+ if(celebrating(s)&&s.founding?.last!==day(s)){
+  const holiday=foundersDay(s);
+  const attendees=s.people.flatMap((p,i)=>p.loc==="square"&&p.activity==="celebrating Founders’ Day"?[i]:[]);
+  if(attendees.length>=2){
+   s.founding={last:day(s),gatherings:holiday.gatherings+1};
+   gathering(s,holiday,attendees);
+  }
+ }
  for(let t of s.traditions){if(day(s)>t.last&&day(s)%t.every===t.first%t.every&&h>=t.hour&&h<t.hour+1.5){let ids=s.people.map((p,i)=>p.loc===t.loc?i:-1).filter(i=>i>=0);if(ids.length>=2){t.last=day(s);t.gatherings++;gathering(s,t,ids);}}}
- smallTalk(s);
+ // A sandbox scenario reserves this half-hour for one chosen pair.
+ // The rest of the town keeps its ordinary routines and history.
+ if(staged){
+  const {kind,ids:[a,b],loc}=staged;
+  if(kind==="chat")writeChat(s,a,b,true);
+  else interaction(s,a,b,loc,kind);
+  const event=kind==="chat"?s.chats.at(-1):s.social.at(-1);
+  s.sandboxTests=[...(Array.isArray(s.sandboxTests)?s.sandboxTests:[]),event.id].slice(-128);
+ }
+ if(staged?.kind!=="chat")smallTalk(s);
  return s;
 }
 const inRange=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
@@ -352,11 +447,19 @@ function validSocial(s){
  }
  return s.news.every(n=>link(n))&&s.people.every((p,i)=>p.mem.every(m=>link(m,i)));
 }
-function valid(s){return s&&s.version===1&&Number.isInteger(s.tick)&&s.tick>=0&&Number.isFinite(s.lastReal)&&Number.isInteger(s.seq)&&[1,3,12].includes(s.speed)&&Array.isArray(s.people)&&s.people.length===6&&s.people.every(p=>p&&Object.hasOwn(LOC,p.loc)&&Array.isArray(p.mem)&&Number.isFinite(p.energy)&&Number.isFinite(p.mood)&&Number.isFinite(p.progress))&&Array.isArray(s.news)&&Array.isArray(s.traditions)&&s.rel&&s.interactions&&Object.keys(s.rel).length===15&&Object.entries(s.rel).every(([k,v])=>/^[0-5]-[0-5]$/.test(k)&&k[0]<k[2]&&inRange(v,-100,100))&&
+function validFounding(s){
+ const f=s.founding;
+ return f===undefined||!!f&&Number.isSafeInteger(f.last)&&f.last>=1&&f.last<=day(s)&&
+  (f.last-1)%YEAR_DAYS===0&&Number.isSafeInteger(f.gatherings)&&f.gatherings>0&&f.gatherings<=1+(f.last-1)/YEAR_DAYS;
+}
+function valid(s){return s&&
+ (s.plannedEvent===undefined||EVENTS.some(e=>e.id===s.plannedEvent))&&
+ (s.event?.previousWeather===undefined||s.event.id==="rain"&&["Clear","Rain","Cloudy","Mist"].includes(s.event.previousWeather))&&
+ validFounding(s)&&s.version===1&&Number.isInteger(s.tick)&&s.tick>=0&&Number.isFinite(s.lastReal)&&Number.isInteger(s.seq)&&[1,3,12].includes(s.speed)&&Array.isArray(s.people)&&s.people.length===6&&s.people.every(p=>p&&Object.hasOwn(LOC,p.loc)&&Array.isArray(p.mem)&&Number.isFinite(p.energy)&&Number.isFinite(p.mood)&&Number.isFinite(p.progress))&&Array.isArray(s.news)&&Array.isArray(s.traditions)&&s.rel&&s.interactions&&Object.keys(s.rel).length===15&&Object.entries(s.rel).every(([k,v])=>/^[0-5]-[0-5]$/.test(k)&&k[0]<k[2]&&inRange(v,-100,100))&&
  Object.entries(s.interactions).every(([k,v])=>Object.hasOwn(s.rel,k)&&Number.isSafeInteger(v)&&v>=0&&v<=s.tick)&&
  s.traditions.every(t=>t&&publicPlace(t.loc)&&typeof t.name==="string"&&t.name.length<=96)&&validSocial(s)&&validChats(s);}
 // Pair outcomes that can be shown as a map encounter.
 const isEncounter=e=>["moment","dispute","repair","apology"].includes(e.kind);
-root.Town={eventById,dialogue,CHAT_LIMIT,isEncounter,LOC,PEOPLE,EVENTS,fresh,tick,day,hour,mood,relation,introduce,valid,pair,HISTORY_LIMIT};
+root.Town={foundersDay,YEAR_DAYS,eventById,dialogue,CHAT_LIMIT,isEncounter,LOC,PEOPLE,EVENTS,fresh,tick,day,hour,mood,relation,introduce,valid,pair,HISTORY_LIMIT};
 })(globalThis);
 

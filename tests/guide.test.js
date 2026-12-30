@@ -43,7 +43,7 @@ test('guide opens at the requested topic, navigates, closes, and restores focus'
 
 test('visual statuses share engine labels, signed scales, and safe chapter counts',()=>{
  const {chip,track,chapter,help}=require('../public/guide');
- for(const n of [-100,-36,-10,0,10,65,100]){const html=track(n,T.relation(n),-100,100);assert.match(html,/bipolar/);assert.ok(html.includes('aria-valuenow="'+n+'"'));assert.ok(chip(T.relation(n)).includes(T.relation(n)));assert.ok(content("relationships",T).includes(chip(T.relation(n))));}
+ for(const n of [-100,-36,-10,0,10,65,100]){const html=track(n,T.relation(n),-100,100);assert.match(html,/bipolar/);assert.doesNotMatch(html,/aria-valuenow|title=/);assert.ok(chip(T.relation(n)).includes(T.relation(n)));assert.ok(content("relationships",T).includes(chip(T.relation(n))));}
  assert.match(track(-100,"Rivals",-100,100),/left:0%;width:50%/);
  assert.match(track(100,"Dear friends",-100,100),/left:50%;width:50%/);
  assert.match(track(0,"Acquainted",-100,100),/left:50%;width:0%/);
@@ -65,11 +65,28 @@ test('tradition card reflects real gathering count and next scheduled day',()=>{
  assert.match(traditionCard({...t,last:2},T,()=> "Noon",5,14),/Next gathering<\/small><b>Day 8/);
 });
 
-test('energy status is visual, uses the engine rest threshold, and exposes the exact meter value',()=>{
+test('energy status is visual, uses the engine rest threshold, and keeps the exact meter value private',()=>{
  const {energyLabel,energyChip,energyTrack}=require('../public/guide');
  for(const [n,label] of [[100,"Energized"],[75,"Energized"],[74,"Steady"],[45,"Steady"],[44,"Tired"],[17,"Tired"],[16.9,"Needs rest"],[0,"Needs rest"]]){
-  assert.equal(energyLabel(n),label);assert.ok(energyChip(n).includes(label));assert.ok(energyChip(n).includes('title="Energy: '+Math.round(n)+'%"'));
-  assert.ok(energyTrack(n).includes('aria-valuenow="'+Math.round(n)+'"'));assert.ok(energyTrack(n).includes('aria-label="Energy: '+label+'"'));
+  assert.equal(energyLabel(n),label);assert.ok(energyChip(n).includes(label));assert.doesNotMatch(energyChip(n),/title=|%/);
+  assert.doesNotMatch(energyTrack(n),/aria-valuenow|title=/);assert.ok(energyTrack(n).includes('aria-label="Energy: '+label+'"'));
   assert.ok(content("wellbeing",T).includes(label));
  }
+});
+
+test('reader summaries describe changed values only, including the mood cap',()=>{
+ const {effects}=require('../public/guide');
+ const e={kind:'moment',ids:[0,5],bonds:[[0,5,97,100]],moods:[[100,100],[100,100]]};
+ assert.equal(effects(e,T),'Their bond grew stronger.');
+ e.bonds[0][2]=100;
+ assert.equal(effects(e,T),'');
+ e.moods[1][0]=95;
+ assert.equal(effects(e,T),'Pip felt happier.');
+});
+
+test('the guide describes the log direction, catch-up button and brief map highlight',()=>{
+ const help=content('relationships',T);
+ assert.match(help,/newest exchange at the bottom/);
+ assert.match(help,/↓ New activity/);
+ assert.match(help,/briefly highlights/);
 });

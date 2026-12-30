@@ -41,6 +41,21 @@ test("a casual exchange leaves scores, mood effects, news and encounter cooldown
   assert.notEqual(s.chats[1].topic,chat.topic);
  });
 });
+test("a mixed save preserves two-line chats alongside new four-line exchanges",()=>{
+ const s=garden();
+ withRandom(()=>.99,()=>{for(let i=0;i<4;i++)T.tick(s);});
+ const [old,current]=s.chats,original=T.dialogue(old).slice(0,2);
+ delete old.turns;
+ assert(validImport(s));
+ const [first,second]=reload(s).town.chats;
+ assert.deepEqual(T.dialogue(first),original);
+ assert.deepEqual(T.dialogue(second).map(line=>line.id),[...current.ids,...current.ids]);
+ for(const invalid of [2,3,"4",null]){
+  current.turns=invalid;
+  assert(!validImport(s));
+  assert.equal(reload(s).status,"invalid");
+ }
+});
 test("chat cues require a new tick and both speakers, and skip pause and catch-up",()=>{
  const s=withRandom(()=>.99,()=>T.tick(garden())),q=encounterCues(),positions=create(s.people,T.LOC);
  const visible=()=>q.visible(s,positions,T.LOC,0);
@@ -64,6 +79,7 @@ test("a month of conversations stays bounded, local to a public place and separa
    assert(!chat.loc.startsWith("home"));
    assert(chat.ids.every(id=>s.people[id].loc===chat.loc));
    assert(!s.social?.some(e=>e.tick===s.tick&&e.ids.some(id=>chat.ids.includes(id))));
+   assert.deepEqual(T.dialogue(chat).map(line=>line.id),[...chat.ids,...chat.ids]);
    assert(T.dialogue(chat).every(line=>line.text.length>0));
   }
   assert(count>400);assert.equal(pairs.size,15);assert(topics.size>=15);

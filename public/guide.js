@@ -10,7 +10,6 @@ function bands(label,min,max){
  for(let n=min;n<=max;n++){const value=label(n),last=result.at(-1);if(last&&last.label===value)last.max=n;else result.push({label:value,min:n,max:n});}
  return result;
 }
-function rangeText(b){return b.min===b.max?String(b.min):b.min+" to "+b.max;}
 const relationDescriptions={
  "Rivals":"Relations are strained; awkward encounters and disagreements are more likely.",
  "Tense":"They have some friction. Positive encounters may repair the relationship.",
@@ -27,29 +26,33 @@ const STATUS={
 function chip(label){const [icon,tone]=STATUS[label]||["","neutral"];return '<span class="status-chip tone-'+tone+'"><span aria-hidden="true">'+icon+'</span> '+escape(label)+'</span>';}
 function track(value,label,min=0,max=100){
  const n=Math.max(min,Math.min(max,Number(value))),pos=(n-min)/(max-min)*100,zero=min<0?(-min)/(max-min)*100:0;
- const tone=STATUS[label]?.[1]||"neutral",score=(min<0&&n>0?"+":"")+Math.round(n);
- return '<div class="status-track tone-'+tone+(min<0?' bipolar':'')+'" role="meter" aria-label="'+escape(label)+'" aria-valuemin="'+min+'" aria-valuemax="'+max+'" aria-valuenow="'+Math.round(n)+'" title="'+escape(label)+': '+score+'"><i style="left:'+Math.min(pos,zero)+'%;width:'+Math.abs(pos-zero)+'%"></i>'+(min<0?'<span class="track-zero"></span>':'')+'</div>';
+ const tone=STATUS[label]?.[1]||"neutral";
+ return '<div class="status-track tone-'+tone+(min<0?' bipolar':'')+'" role="img" aria-label="'+escape(label)+'"><i style="left:'+Math.min(pos,zero)+'%;width:'+Math.abs(pos-zero)+'%"></i>'+(min<0?'<span class="track-zero"></span>':'')+'</div>';
 }
 function energyLabel(value){return value>=75?"Energized":value>=45?"Steady":value>=17?"Tired":"Needs rest";}
-function energyChip(value){const n=Math.round(Math.max(0,Math.min(100,value))),label=energyLabel(value);return '<span title="Energy: '+n+'%" aria-label="Energy: '+label+', '+n+'%">'+chip(label)+'</span>';}
+function energyChip(value){return chip(energyLabel(value));}
 function energyTrack(value){return track(value,energyLabel(value)).replace('aria-label="'+energyLabel(value)+'"','aria-label="Energy: '+energyLabel(value)+'"');}
-function chapter(resident,person){const completed=resident.accomplished,goal=escape(person.goal);return '<div class="chapter-card"><div class="chapter-top"><span>Chapter '+(completed+1)+'</span><span class="chapter-count">'+completed+' achievement'+(completed===1?'':'s')+'</span></div><strong>'+goal+'</strong><div class="chapter-progress"><span>In progress</span><b>'+Math.round(resident.progress)+'%</b></div>'+track(resident.progress,"Ambition progress")+'<div class="chapter-awards">'+(completed?'<span class="award-mark" aria-hidden="true">&#9733;</span> <span>'+completed+' completed ambition chapter'+(completed===1?'':'s')+'</span>':'<span class="award-mark" aria-hidden="true">&#9734;</span> First achievement awaits')+'</div></div>';}
+function chapter(resident,person){const completed=resident.accomplished,goal=escape(person.goal);return '<div class="chapter-card"><div class="chapter-top"><span>Chapter '+(completed+1)+'</span><span class="chapter-count">'+completed+' achievement'+(completed===1?'':'s')+'</span></div><strong>'+goal+'</strong><div class="chapter-progress"><span>In progress</span></div>'+track(resident.progress,"Ambition progress")+'<div class="chapter-awards">'+(completed?'<span class="award-mark" aria-hidden="true">&#9733;</span> <span>'+completed+' completed ambition chapter'+(completed===1?'':'s')+'</span>':'<span class="award-mark" aria-hidden="true">&#9734;</span> First achievement awaits')+'</div></div>';}
 function traditionStage(count){return count>=10?3:count>=5?2:count>=1?1:0;}
 function traditionCard(t,T,formatTime,day,hour,open=true,key=JSON.stringify([t.loc,t.first,t.name])){const stages=["New","Growing","Established","Beloved"],stage=traditionStage(t.gatherings),next=day+(t.every-(day-t.first)%t.every)%t.every;
+ if(t.name==="Founders’ Day"&&!t.founders){
+  const upcoming=next===day&&(t.last===day||hour>=t.hour+1.5)?next+t.every:next;
+  return '<details class="trad-card holiday" data-trad-key="'+escape(key)+'"'+(open?' open':'')+'><summary class="trad-summary"><span class="trad-top"><strong>Founders’ Day</strong><span class="trad-stage">Annual</span></span><small>Bellflower Square · '+formatTime(t.hour)+'</small><small>Next gathering · Day '+upcoming+'</small></summary><p>Each spring, the town celebrates the day Evermere began.</p><small>Founded on Day 1 · Recorded gatherings: '+t.gatherings+'</small></details>';
+ }
  const nextDay=next===t.first||(next===day&&(t.last===day||hour>=t.hour+1.5))?next+t.every:next;
  return '<details class="trad-card" data-trad-key="'+escape(key)+'"'+(open?' open':'')+'><summary class="trad-summary"><span class="trad-top"><strong>'+escape(t.name)+'</strong><span class="trad-stage">'+stages[stage]+'</span></span><small>'+escape(T.LOC[t.loc].name)+' &middot; Every '+t.every+' days at '+formatTime(t.hour)+'</small><small class="trad-next">Next gathering: Day '+nextDay+'</small></summary><div class="trad-stats"><div><small>Founded</small><b>Day '+t.first+'</b></div><div><small>Gatherings</small><b>'+t.gatherings+'</b></div><div><small>Next gathering</small><b>Day '+nextDay+'</b></div></div><div class="trad-steps" aria-label="Tradition stage: '+stages[stage]+'">'+stages.map((x,i)=>'<span class="'+(i<=stage?'reached':'')+'">'+x+'</span>').join('')+'</div><small>Founders: '+t.founders.map(i=>escape(T.PEOPLE[i].name)).join(' &amp; ')+'</small></details>';
 }
 const HELP={welcome:"Learn how Evermere works.",residents:"Learn about each resident and their role.",wellbeing:"Mood, energy, and ambition explained.",relationships:"How encounters shape relationships.",town:"How interventions and traditions work.",newspaper:"Find and read past town stories."};
-const TIPS={"What mood means":"Mood describes how the resident currently feels.","What energy means":"Energy falls during activities and recovers at home.","How ambition chapters and achievements work":"Complete an ambition to earn an achievement and begin the next chapter.","What relationship scores mean":"Open What changed? for recent encounters, time apart and midnight drift."};
+const TIPS={"What mood means":"Mood describes how the resident currently feels.","What energy means":"Energy falls during activities and recovers at home.","How ambition chapters and achievements work":"Complete an ambition to earn an achievement and begin the next chapter.","How relationships change":"Shared history shows encounters, time apart and gradual changes."};
 function help(topic,label){return '<button type="button" class="info-button" data-guide-topic="'+topic+'" aria-label="'+escape(label)+'" title="'+escape(TIPS[label]||HELP[topic]||label)+'">i</button>';}
 function content(topic,T){
  switch(topic){
- case "welcome":return '<h3>Welcome to Evermere</h3><p>Six neighbors live their own lives. Watch them work, make friends and chase ambitions. The live town catches up when you return.</p><h4>Explore the town</h4><ul><li>Select a resident to follow them. Select their card again to collapse the profile; choose another to switch.</li><li>On phones, switch between Town, Residents, Events, News and Guide. Residents, Events and News keep the map, clock and event notice in view.</li><li>On desktop, residents sit beside the full town map, sized to fit the first screen; scroll inside their panel to read profiles without moving the page. Events sit directly below the map. Scroll down for the full-width Evening Post. The smaller live map includes shortcuts to jump between sections. Use Hide or Show to collapse a section. Read the Evening Post for stories you missed.</li></ul><h4>The town clock</h4><p>At 1x, five real minutes equal half an hour in town. Owner access allows pause, 3x, 12x or step to control the shared clock. Sandbox controls affect only your local test town, saved in this browser. Reopen the same branch preview URL in the same browser to catch up unless paused. New pushes to that URL keep your save. In sandbox developer tools, Jump to next encounter advances up to one town day and saves the result. Resume the clock and wait for any elapsed-time catch-up to finish first.</p><p class="guide-note">Small strolls are visual; the resident profile shows their actual activity and location.</p>';
+ case "welcome":return '<h3>Welcome to Evermere</h3><p>Six neighbors live their own lives. Watch them work, make friends and chase ambitions. The live town catches up when you return.</p><h4>Explore the town</h4><ul><li>Select a resident to follow them. Select their card again to collapse the profile; choose another to switch.</li><li>On phones, switch between Town, Residents, Events, News and Guide. Residents, Events and News keep the map, clock and event notice in view.</li><li>On desktop, read Around Evermere beside the map. The two speech bubbles mark a conversation. Open them to read both neighbors’ turns together. Scroll down to keep a smaller map in view while exploring Meet the neighbors, Town traditions and Small interventions. Scroll inside a panel to keep its title in sight.</li><li>Use the shortcuts to jump between sections. Hide them to enlarge the desktop mini map. Dev tools are available only in the sandbox.</li></ul><h4>The town clock</h4><p>At 1x, five real minutes equal half an hour in town. Owner access allows pause, 3x, 12x or step to control the shared clock. Sandbox controls affect only your local test town, saved in this browser. Reopen the same branch preview URL in the same browser to catch up unless paused. New pushes to that URL keep your save. In sandbox developer tools, Jump to next encounter advances up to one town day and saves the result. Resume the clock and wait for any elapsed-time catch-up to finish first.</p><p class="guide-note">Small strolls are visual; the resident profile shows their actual activity and location.</p>';
  case "residents":return '<h3>Meet the neighbors</h3><p>Each resident has a role, personality and goal. Routines, energy and friendships guide their choices.</p><div class="guide-residents">'+T.PEOPLE.map(p=>'<article><span class="guide-portrait" style="background:'+escape(p.color)+'">'+escape(p.icon)+'</span><div><strong>'+escape(p.name)+' &middot; '+escape(p.role)+'</strong><small>'+escape(p.trait)+' &middot; '+escape(T.LOC[p.job].name)+'</small><p class="guide-goal">Ambition: '+escape(p.goal)+'</p></div></article>').join("")+'</div>';
- case "wellbeing":return '<h3>Understanding a resident</h3><h4>Mood</h4><p>Good moments lift mood; disagreements can lower it.</p><div class="guide-scale">'+bands(n=>T.mood({mood:n}),0,100).reverse().map(b=>'<div>'+chip(b.label)+'<span>'+rangeText(b)+'</span>'+track(Math.round((b.min+b.max)/2),b.label,0,100)+'</div>').join("")+'</div><h4>Energy</h4><p>Activities drain energy; resting at home restores it. The energy meter shows how rested they are:</p><div class="guide-energy">'+["Energized","Steady","Tired","Needs rest"].map(chip).join(" ")+'</div><p>Residents with very low energy head home to rest.</p><h4>Personal ambition</h4><p>Reach 100% to earn an achievement and unlock the next chapter of the same goal.</p><h4>Personal memories</h4><p>See meaningful encounters and milestones from the resident&#39;s perspective.</p>';
- case "relationships":return '<h3>How relationships work</h3><p>Left means tension; right means friendship. Encounters, personality and mood shape each bond, which slowly drifts toward neutral each day.</p><div class="guide-scale guide-relationships">'+bands(T.relation,-100,100).reverse().map(b=>'<div>'+chip(b.label)+'<span>'+rangeText(b)+'</span>'+track(Math.round((b.min+b.max)/2),b.label,-100,100)+'<p>'+escape(relationDescriptions[b.label]||"Their connection changes through encounters.")+'</p></div>').join("")+'</div><p class="guide-note">Open What changed? under a relationship, memory or recent story to see the place, time and effect. Older accounts may have only their original text.</p><p>A disagreement can lead someone to choose a different place during free time for one town day. Giving space leaves the bond alone. Even friends can apologize. A repair may leave some tension.</p><p>A green group count means neighbors are at the same place. Look for … when neighbors chat or share a moment, ! for a disagreement and ♥ for an apology. These appear for eight seconds when both arrive. A smaller symbol with the time marks a meeting you saw until the next half hour or the pair leaves. Small talk leaves mood and relationships unchanged. The sandbox Inspector shows the latest chat. Jump to next encounter skips small talk and looks for a meeting that affects a pair. Strong bonds grow more gradually, and deep rivalries have room to recover.</p>';
- case "town":return '<h3>Events and town traditions</h3><h4>Small interventions</h4><ul><li>On desktop, scroll to Events, then open Small interventions to choose an event. Introduce one event per town day in the live town. In the sandbox, events are unlimited and replace the active event.</li><li>Events also happen naturally. See what is happening beside the desktop map clock, or beneath the map when scrolling or on phones.</li><li>Residents decide how to react. Their memorable moments appear in memories and the newspaper.</li></ul><div class="guide-events">'+T.EVENTS.map(e=>'<div><strong>'+escape(e.icon)+' '+escape(e.name)+'</strong><p>'+escape(e.desc)+'</p></div>').join("")+'</div><h4>Traditions</h4><p>Friends can start recurring gatherings. Open a tradition card for its founders and gathering history. Wide screens show traditions in pairs. Stages reflect gathering counts:</p><ul><li>New: 0</li><li>Growing: 1-4</li><li>Established: 5-9</li><li>Beloved: 10+</li></ul><h4>Seasons and weather</h4><p>Weather and seasons change as time passes, shaping daily life.</p>';
- case "newspaper":return '<h3>The Evermere Evening Post</h3><p>Catch up on friendships, discoveries, disagreements and milestones.</p><ul><li>Use Earlier or Later to browse recorded days. On desktop, scroll inside the newspaper to read longer editions without moving the page.</li><li>Expand other stories to see what happened.</li><li>Compare stories with personal memories.</li></ul><p class="guide-note">The town keeps up to 600 recent stories and 35 memories per resident.</p>';
+ case "wellbeing":return '<h3>Understanding a resident</h3><h4>Mood</h4><p>Good moments lift mood; disagreements can lower it.</p><div class="guide-scale">'+bands(n=>T.mood({mood:n}),0,100).reverse().map(b=>'<div>'+chip(b.label)+track(Math.round((b.min+b.max)/2),b.label,0,100)+'</div>').join("")+'</div><h4>Energy</h4><p>Activities drain energy; resting at home restores it. The energy meter shows how rested they are:</p><div class="guide-energy">'+["Energized","Steady","Tired","Needs rest"].map(chip).join(" ")+'</div><p>Residents with very low energy head home to rest.</p><h4>Personal ambition</h4><p>Fill the ambition meter to earn an achievement and unlock the next chapter of the same goal.</p><h4>Personal memories</h4><p>Recent memories appear in the profile. Choose Show older memories for more.</p>';
+ case "relationships":return '<h3>How relationships work</h3><p>Left means tension; right means friendship. Encounters, personality and mood shape each bond, which slowly drifts toward neutral each day.</p><div class="guide-scale guide-relationships">'+bands(T.relation,-100,100).reverse().map(b=>'<div>'+chip(b.label)+track(Math.round((b.min+b.max)/2),b.label,-100,100)+'<p>'+escape(relationDescriptions[b.label]||"Their connection changes through encounters.")+'</p></div>').join("")+'</div><p class="guide-note">Read Shared history in a profile to trace a pair’s bond. Recent memories and Post stories include effects where recorded. Older accounts may have only their original text.</p><p>A disagreement can lead someone to choose a different place during free time for one town day. Giving space leaves the bond alone. Even friends can apologize. A repair may leave some tension.</p><p>Select a speech bubble, smile, angry face or heart to find a chat, friendly moment, argument or apology in Around Evermere. Bubbles last up to 30 seconds while the pair is together. The log follows the newest exchange at the bottom. Scroll up to read earlier conversations and choose ↓ New activity to catch up. A map bubble briefly highlights its exchange. Select a name to follow that neighbor. Small talk leaves mood and relationships unchanged. The sandbox Inspector shows the latest chat. Jump to next encounter skips small talk and looks for a meeting that affects a pair. Use Stage encounter in sandbox tools to choose a pair or let chance decide. This advances half an hour, moves them to the chosen place and applies real consequences in your sandbox. Strong bonds grow more gradually, and deep rivalries have room to recover.</p>';
+ case "town":return '<h3>Events and town traditions</h3><h4>Small interventions</h4><ul><li>On desktop, scroll to Events, then open Small interventions to choose an event. Introduce one event per town day in the live town. In the sandbox, events are unlimited and replace the active event.</li><li>Natural events can start at 8 AM, or at 7 PM for fireflies and power outages. Events end automatically as town time passes. Look for Happening now in the desktop header, below the full map as you scroll, or beside the smaller map. On phones, check the event notice above the town or in the pinned map.</li><li>Select the Mysterious letter notice to read a sample mystery. You can open it again while the event lasts.</li><li>Residents decide how to react. Their memorable moments appear in memories and the newspaper.</li></ul><div class="guide-events">'+T.EVENTS.map(e=>'<div><strong>'+escape(e.icon)+' '+escape(e.name)+' · '+e.ticks/2+' town hours</strong><p>'+escape(e.desc)+'</p></div>').join("")+'</div><h4>Traditions</h4><p>The town celebrates Founders’ Day in Bellflower Square at 5:30 PM on Day 1 and every 80 days after that. Friends can start their own recurring gatherings. Open a tradition card for its founders and gathering history. Stages reflect gathering counts:</p><ul><li>New: 0</li><li>Growing: 1-4</li><li>Established: 5-9</li><li>Beloved: 10+</li></ul><h4>Seasons and weather</h4><p>Weather and seasons change as time passes, shaping daily life.</p>';
+ case "newspaper":return '<h3>The Evermere Evening Post</h3><p>Open the Evening Post from the desktop header or choose News on your phone. New marks an unread headline. Breaking news highlights a milestone or tradition. The town stays visible while you read.</p><ul><li>Use Earlier or Later to browse recorded days. On desktop, scroll inside the newspaper to read longer editions without moving the page.</li><li>Long editions offer a button to read the remaining stories.</li><li>Compare stories with personal memories.</li></ul><p class="guide-note">The town keeps up to 600 recent stories and 35 memories per resident.</p>';
  default:return content("welcome",T);
  }
 }
@@ -100,23 +103,37 @@ function account(e,T){
  default:return names+" "+e.topic+".";
  }
 }
-function evidence(s,T,formatTime,rows,key,open=false){
- if(!rows.length)return "";
+// Describe only changes supported by the recorded before/after values.
+function effects(e,T,key){
+ if(e.kind==="drift"||e.kind==="space"||!e.bonds)return "";
+ const parts=[],changes=e.bonds.filter(([a,b])=>!key||T.pair(a,b)===key);
+ if(changes.length===1){
+  const [a,b,old,next]=changes[0];
+  if(next!==old){
+   const closer=next>old;
+   const change=closer?(next<=0?"Some tension eased":"Their bond grew stronger"):
+    (next<0?"Tension grew":"They grew a little less close");
+   parts.push(change+(old< -35&&next< -35&&closer?", though they remained rivals.":"."));
+  }
+ }else if(changes.some(([, ,a,b])=>b>a))parts.push("The gathering strengthened ties among the neighbors.");
+ for(const up of [true,false]){
+  const names=e.ids.filter((id,i)=>{
+   const values=e.moods?.[i];
+   return values&&values[0]!==values[1]&&(values[1]>values[0])===up;
+  }).map(i=>T.PEOPLE[i].name);
+  if(names.length)parts.push((names.length===2?"Both":names.join(" and "))+(up?" felt happier.":" felt worse."));
+ }
+ return parts.join(" ");
+}
+function evidence(T,formatTime,rows,key){
  const rendered=rows.map(e=>{
   const where=e.loc?" · "+T.LOC[e.loc].name:"";
   const when="Day "+T.day(e)+" · "+formatTime(T.hour(e))+where;
-  const changes=e.bonds.filter(([a,b])=>!key||T.pair(a,b)===key).map(([a,b,old,next])=>{
-   const who=key?"":T.PEOPLE[a].name+" & "+T.PEOPLE[b].name+" · ";
-   const label=old===next?"No change · "+T.relation(next)+" ("+next+")":T.relation(old)+" ("+old+") → "+T.relation(next)+" ("+next+")";
-   return '<span class="change-line">'+escape(who+label)+'</span>';
-  }).join("");
-  const moods=(e.moods||[]).map(([old,next],i)=>old===next?"":T.PEOPLE[e.ids[i]].name+" "+Math.round(old)+" → "+Math.round(next)).filter(Boolean);
-  return '<div class="encounter" data-encounter="'+e.id+'"><small>'+escape(when)+'</small>'+escape(account(e,T))+changes+
-   (moods.length?'<small>Mood · '+escape(moods.join(" · "))+'</small>':"")+'</div>';
+  return '<div class="encounter" data-encounter="'+e.id+'"><small>'+escape(when)+'</small>'+escape(account(e,T)+" "+effects(e,T,key))+'</div>';
  }).join("");
- return '<details class="evidence" data-evidence="'+(key||rows[0].id)+'"'+(open?" open":"")+'><summary>What changed?</summary>'+rendered+'</details>';
+ return '<section class="evidence" data-evidence="'+key+'">'+rendered+'</section>';
 }
-function pairHistory(s,T,formatTime,i,j,open){
+function pairHistory(s,T,formatTime,i,j){
  const key=T.pair(i,j),all=(s.social||[]).filter(e=>e.bonds.some(([a,b])=>T.pair(a,b)===key)).reverse();
  if(!all.length)return '<small class="no-encounter">No recent record for this pair.</small>';
  // Keep the last personal cause accessible even after several midnights.
@@ -124,18 +141,23 @@ function pairHistory(s,T,formatTime,i,j,open){
  if(last&&!recent.includes(last))recent.push(last);
  for(const e of recent.slice()){
   if(!e.source)continue;
-  // Include the intervening choices and changes so the numbers reconcile.
+  // Include the intervening choices and changes to show what led up to the repair.
   for(const step of all){
    if(step.id>=e.source&&step.id<e.id&&!recent.includes(step))recent.push(step);
   }
  }
- return evidence(s,T,formatTime,recent.sort((a,b)=>b.id-a.id),key,open);
+ return evidence(T,formatTime,recent.sort((a,b)=>b.id-a.id),key);
 }
-function linkedHistory(s,T,formatTime,item,open=false){
+function linkedHistory(s,T,formatTime,item){
  const row=item.socialId&&s.social?.find(e=>e.id===item.socialId);
- return row?evidence(s,T,formatTime,[row],null,open):"";
+ if(!row)return "";
+ // A tradition announcement may link to its founding encounter, but
+ // the pair's outcome belongs to that encounter, not the announcement.
+ if(item.title&&((item.kind==="Town traditions"&&row.kind!=="gathering")||
+   (row.kind==="gathering"&&item.kind==="Connections")))return "";
+ return escape(effects(row,T));
 }
-const api={account,pairHistory,linkedHistory,TOPICS,bands,content,init,chip,track,energyLabel,energyChip,energyTrack,chapter,traditionStage,traditionCard,help};
+const api={account,effects,pairHistory,linkedHistory,TOPICS,bands,content,init,chip,track,energyLabel,energyChip,energyTrack,chapter,traditionStage,traditionCard,help};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 root.TownGuide=api;
 if(typeof document!=="undefined")init(document,root.Town);

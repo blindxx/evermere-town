@@ -70,12 +70,17 @@ function localOuting(loc,i,cycle,locations){
  const d=Math.min(len*.68,48+(i%3)*9+Math.floor(cycle/2)%3*4);
  return [center,[center[0]+(end[0]-center[0])*d/len,center[1]+(end[1]-center[1])*d/len]];
 }
+function meetingSlot([x,y],plan){
+ const gap={chat:17,moment:14,dispute:21,repair:13,apology:13}[plan.kind];
+ return [x+plan.offset+plan.side*gap,y];
+}
 function advance(positions,residents,locations,dt,speed,paused,reduced=false,meetingResidents=null){
  if(paused&&!reduced)return;
  const seconds=Math.min(Math.max(dt,0),100)/1000;
  residents.forEach((a,i)=>{
   const p=positions[i],dest=anchor(a.loc,locations);
-  if(reduced){const target=localTarget(a.loc,i,0,locations);p.x=target[0];p.y=target[1];p.loc=a.loc;p.waypoints=[];p.moving=false;p.arrived=true;return;}
+  const plan=meetingResidents?.get(i);
+  if(reduced){p.meeting=plan;const target=plan?meetingSlot(dest,plan):localTarget(a.loc,i,0,locations);p.x=target[0];p.y=target[1];p.loc=a.loc;p.waypoints=[];p.moving=false;p.arrived=true;return;}
   if(p.loc!==a.loc){
    p.loc=a.loc;p.waypoints=route([p.x,p.y],dest);p.arrived=false;p.settled=false;p.dwell=0;p.cycle=0;p.meeting=false;
   }
@@ -83,21 +88,28 @@ function advance(positions,residents,locations,dt,speed,paused,reduced=false,mee
    step(p,p.waypoints,seconds*(speed===12?46:speed===3?32:23));
    p.moving=p.waypoints.length>0;
    if(!p.moving){p.arrived=true;p.dwell=0;}
-   return;
+   if(!p.arrived||!plan)return;
   }
-  // During an actual recorded meeting, return from any decorative outing
-  // and stay nearby until the cue finishes. Authoritative route changes win.
-  if(meetingResidents?.has(i)){
-   if(!p.meeting){
-    p.meeting=true;
-    const slot=localTarget(a.loc,i,0,locations);
-    p.waypoints=distance([p.x,p.y],slot)<2?[]:[dest,slot];
+  // Keep the pair in their own two slots until the shared cue is retired.
+  // Real trips above always take precedence over these decorative movements.
+  if(plan){
+   if(p.meeting!==plan){
+    p.meeting=plan;
+    const slot=meetingSlot(dest,plan);
+    const approach=["repair","apology"].includes(plan.kind);
+    p.waypoints=distance([p.x,p.y],dest)>30?[dest]:[];
+    if(approach)p.waypoints.push([dest[0]+plan.offset+plan.side*23,dest[1]]);
+    p.waypoints.push(slot);
    }
    step(p,p.waypoints,seconds*26);
    p.moving=p.waypoints.length>0;
    return;
   }
-  if(p.meeting){p.meeting=false;p.waypoints=[];p.dwell=1+(i%3)*.5;}
+  if(p.meeting){
+   const {kind,side}=p.meeting;
+   p.meeting=null;p.waypoints=[];p.dwell=1+(i%3)*.5;
+   if(kind==="dispute")p.waypoints.push([p.x+side*12,p.y+5]);
+  }
   // Longer visual strolls between town ticks; no new simulation decisions.
   if(a.loc.startsWith("home")&&p.settled){p.moving=false;return;}
   if(p.waypoints.length){step(p,p.waypoints,seconds*26);p.moving=p.waypoints.length>0;if(!p.moving){p.settled=true;p.dwell=p.cycle%2===0?1.5+(i%3)*.75:.55+(i%3)*.35;}return;}
@@ -123,13 +135,20 @@ function encounterCues(){
     if(e.ids.some(id=>used.has(id)))return false;
     e.ids.forEach(id=>used.add(id));return true;
    }).map(e=>({e,started:null}));
+  for(const cue of pending){
+   const group=pending.filter(c=>c.e.loc===cue.e.loc);
+   const offset=66*(group.indexOf(cue)-(group.length-1)/2);
+   cue.plans=cue.e.ids.map((_,i)=>({side:i?1:-1,offset,kind:cue.e.kind}));
+  }
  }
  function current(cue,town){
   return cue.e.tick===town.tick&&cue.e.ids.every(i=>town.people[i].loc===cue.e.loc);
  }
  function participants(town){
   if(town.paused||!pending.length)return null;
-  return new Set(pending.filter(cue=>current(cue,town)).flatMap(cue=>cue.e.ids));
+  const plans=new Map();
+  for(const cue of pending)if(current(cue,town))cue.e.ids.forEach((id,i)=>plans.set(id,cue.plans[i]));
+  return plans;
  }
  function visible(town,positions,locations,now){
   const result=[];
@@ -138,12 +157,14 @@ function encounterCues(){
    const {e}=cue;
    if(!current(cue,town))return false;
    const site=locations[e.loc];
-   if(!e.ids.every(i=>{
+   if(!e.ids.every((i,k)=>{
     const p=positions[i];
-    return p.arrived&&p.loc===e.loc&&Math.hypot(p.x-site.x,p.y-site.y)<=40;
+    if(!p.arrived||p.loc!==e.loc||p.moving)return false;
+    const offset=p.meeting===cue.plans[k]?cue.plans[k].offset:0;
+    return Math.hypot(p.x-site.x-offset,p.y-site.y)<=26;
    }))return cue.started===null;
    if(cue.started===null){cue.started=now;observed.push(e);}
-   if(now-cue.started>=8000)return false;
+   if(now-cue.started>=30000)return false;
    result.push(e);return true;
   });
   return result;

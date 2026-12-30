@@ -26,16 +26,16 @@ test('sandbox clock follows speed, pause, and bounded elapsed-time advancement',
 for(const [label,live,search] of [['preview root',false,''],['production sandbox',true,'?sandbox=1'],['missing mode',undefined,'']])test(label+' sandbox UI never reads live credentials or calls cloud API, even on actions',async()=>{
  const elements={},frames=[],timers=[],events={};let network=0,storage=0,pulses=0,scrolls=0;const media={matches:true,addEventListener(n,f){this.listener=f;}};const reduced={matches:false,addEventListener(n,f){this.listener=f;}};
  const context=new Proxy({measureText:t=>({width:t.length*7}),createLinearGradient:()=>({addColorStop(){}})},{get(o,k){return k in o?o[k]:(()=>{});},set(o,k,v){o[k]=v;return true;}});
- function elem(id){return elements[id]??={id,innerHTML:'',textContent:'',value:'',style:{},classList:{names:new Set(),toggle(){},add(name){this.names.add(name);if(id==="mapEvent"&&name==="event-arrival")pulses++;},remove(name){this.names.delete(name);},contains(name){return this.names.has(name);}},querySelectorAll:()=>[],attrs:{},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},append(child){if(child)child.parentElement=this;},scrollIntoView(){this.revealed=true;},getContext:()=>context,listeners:{},addEventListener(n,f){this.listeners[n]=f;},getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0})};}
+ function elem(id){return elements[id]??={id,innerHTML:'',textContent:'',value:'',style:{},classList:{names:new Set(),toggle(){},add(name){this.names.add(name);if(id==="mapEvent"&&name==="event-arrival")pulses++;},remove(name){this.names.delete(name);},contains(name){return this.names.has(name);}},querySelectorAll:()=>[],attrs:{},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},append(child){if(child)child.parentElement=this;},prepend(child){if(child)child.parentElement=this;},scrollIntoView(){this.revealed=true;},getContext:()=>context,listeners:{},addEventListener(n,f){this.listeners[n]=f;},getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0,bottom:660})};}
  const mobileTabs=["town","residents","events","news"].map(view=>Object.assign(elem("tab-"+view),{dataset:{mobileTab:view}}));
- const box={EVERMERE_LIVE:live,console,Math:Object.create(Math),Date,performance:{now:()=>0},sessionStorage:{getItem(){storage++;throw Error('must not read');},setItem(){storage++;},removeItem(){storage++;}},document:{body:elem('body'),getElementById:elem,createElement:t=>elem(t+Math.random()),querySelectorAll:q=>q==="[data-mobile-tab]"?mobileTabs:[],addEventListener:(n,f)=>events[n]=f},window:{location:{search},scrollTo(){scrolls++;},matchMedia:q=>q.includes("max-width")?media:reduced},requestAnimationFrame:f=>frames.push(f),setTimeout:(f,ms)=>{timers.push(f);f.delay=ms;return timers.length;},clearTimeout(){},confirm:()=>true,alert:m=>{throw Error(m)},Blob,URL,crypto,fetch:async()=>{network++;throw Error('must not fetch');}};
+ const box={EVERMERE_LIVE:live,console,Math:Object.create(Math),Date,performance:{now:()=>0},sessionStorage:{getItem(){storage++;throw Error('must not read');},setItem(){storage++;},removeItem(){storage++;}},document:{body:elem('body'),getElementById:elem,querySelector:q=>elem(q),createElement:t=>elem(t+Math.random()),querySelectorAll:q=>q==="[data-mobile-tab]"?mobileTabs:[],addEventListener:(n,f)=>events[n]=f},window:{location:{search},scrollTo(){scrolls++;},matchMedia:q=>q.includes("max-width")?media:reduced},requestAnimationFrame:f=>frames.push(f),setTimeout:(f,ms)=>{timers.push(f);f.delay=ms;return timers.length;},clearTimeout(){},confirm:()=>true,alert:m=>{throw Error(m)},Blob,URL,crypto,fetch:async()=>{network++;throw Error('must not fetch');}};
  vm.createContext(box);vm.runInContext(['engine.js','motion.js','sandbox.js','guide.js','app.js'].map(f=>fs.readFileSync(path.join(__dirname,'../public',f),'utf8')).join('\n'),box);
- assert.equal(elem('cloudGate').hidden,true);assert.equal(elem('sandboxPanel').hidden,false);assert.equal(elem('sandboxExit').hidden,!live);assert.equal(elem('townTitle').textContent,'Evermere Sandbox');assert.match(elem('saveStatus').textContent,/local only/);
+ assert.equal(elem('cloudGate').hidden,true);assert.equal(elem('sandboxPanel').hidden,false);assert.equal(elem('sandboxExit').hidden,!live);assert.equal(elem('townTitle').textContent,'Evermere');assert.match(elem('saveStatus').textContent,/local only/);
  elem('step').onclick();assert.equal(elem('time').textContent,'8:30 AM');elem('devLocation').value='river';elem('devMove').onclick();assert.equal(vm.runInContext('s.people[0].loc',box),'river');
  elem('devWeather').value='Rain';elem('devWeather').onchange();assert.equal(vm.runInContext('s.weather',box),'Rain');elem('devGather').onclick();assert.equal(vm.runInContext('s.people.every(p=>p.loc==="square")',box),true);
  assert.match(elem('profile').innerHTML,/Chapter 1/);assert.match(elem('residentMood0').innerHTML,/status-chip/);assert.match(elem('quickEnergy').innerHTML,/Energized/);
  // Every relationship tier uses the same visitor-facing icon and label as the guide,
- // with the exact signed score available through meter metadata rather than inline text.
+ // with exact values restricted to the sandbox Inspector.
  const originalRel=vm.runInContext('JSON.stringify(s.rel)',box);
  for(const score of [-80,-20,0,20,50,80]){
   vm.runInContext('s.rel[pair(0,1)]='+score+';refresh()',box);
@@ -43,7 +43,8 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
   const chip=vm.runInContext('TownGuide.chip(Town.relation('+score+'))',box);
   const profile=elem('profile').innerHTML;
   assert.ok(profile.includes(chip));assert.ok(profile.includes('aria-label="'+label+'"'));
-  assert.ok(profile.includes('aria-valuenow="'+score+'"'));
+  assert.doesNotMatch(profile,/aria-valuenow|What changed|<details/);
+  assert.ok(elem("devScores").textContent.includes("Finn "+score));
   assert.ok(!profile.includes('>'+score+'</'));
  }
  vm.runInContext('s.rel='+originalRel+';refresh()',box);
@@ -116,9 +117,9 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
  reduced.matches=true;vm.runInContext('action("event",{event:"letter"})',box);
  assert.equal(isPulsing(),false);assert.equal(pulses,6);reduced.matches=false;
 
- // Real engine natural event at midnight: deterministic chance and first event.
+ // Real engine natural event scheduled at midnight: deterministic chance and first event.
  box.Math.random=()=>0;
- vm.runInContext('s.tick=47; Town.tick(s); refresh()',box);
+ vm.runInContext('s.tick=47; while(s.tick<64)Town.tick(s); refresh()',box);
  assert.match(elem('mapEvent').textContent,/Sudden rainstorm/);assert.equal(pulses,7);
  assert.equal(elem("mapClockDay").textContent,"Day 2");assert.equal(elem("mapClockTime").textContent,elem("time").textContent);
  vm.runInContext('refresh()',box);assert.equal(pulses,7);
@@ -132,7 +133,7 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
 
 test('event status strip follows the map and precedes resident label; pulse respects reduced motion',()=>{
  const html=fs.readFileSync(path.join(__dirname,'../public/index.html'),'utf8'),css=fs.readFileSync(path.join(__dirname,'../public/style.css'),'utf8');
- assert.match(html,/<\/canvas><div class="map-status"><div class="map-event" id="mapEvent" role="status"[^>]*hidden><\/div><div class="maphint" id="mapHint">/);
+ assert.match(html,/<\/canvas><div id="mapCues"><\/div><\/div><div class="map-status" id="mapStatus"><div class="map-event" id="mapEvent" role="status"[^>]*hidden><\/div><div class="maphint" id="mapHint">/);
  assert.match(css,/animation:event-arrival 850ms ease-out 1/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.map-event\.event-arrival\{animation:none\}/);
 });
@@ -153,8 +154,8 @@ test('secondary mobile panes retain a single sticky map, clock and event notice'
  assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.world\{display:contents\}/);
  assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.mapwrap\{\s*position:sticky;top:0/);
  assert.match(css,/padding:calc\(18px \+ env\(safe-area-inset-top,0px\)\) 0 9px/);
- assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.mapwrap canvas\{\s*width:min\(100%,330px,40vh\)/);
- assert.match(html,/<div class="mapwrap"><div class="mobile-map-clock"[^>]*>.*?id="mapClockDay".*?id="mapClockTime".*?<\/div><canvas/);
+ assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.mapwrap \.map-scene\{\s*width:min\(100%,330px,40vh\)/);
+ assert.match(html,/<div class="mapwrap"><div class="mobile-map-clock"[^>]*>.*?id="mapClockDay".*?id="mapClockTime".*?<\/div><div class="map-scene"><canvas/);
  assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.map-status \.maphint,/);
  assert.doesNotMatch(css,/body:not\(\[data-mobile-view="town"\]\) \.map-status,/);
  assert.match(css,/body:not\(\[data-mobile-view="town"\]\) \.mobile-map-clock\{\s*display:flex/);
@@ -202,9 +203,9 @@ test('browser sandbox reload catches up, preserves pause and resets only the act
  function browser(scope,live=false){
   const elements={},frames=[],handlers={};
   const ctx=new Proxy({measureText:t=>({width:t.length*7}),createLinearGradient:()=>({addColorStop(){}})},{get(o,k){return k in o?o[k]:(()=>{});},set(o,k,v){o[k]=v;return true;}});
-  function elem(id){return elements[id]??={id,innerHTML:'',textContent:'',value:'',style:{},classList:{toggle(){},add(){},remove(){}},querySelectorAll:()=>[],setAttribute(){},removeAttribute(){},append(child){if(child)child.parentElement=this;},getContext:()=>ctx,addEventListener(){},getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0})};}
+  function elem(id){return elements[id]??={id,innerHTML:'',textContent:'',value:'',style:{},classList:{toggle(){},add(){},remove(){}},querySelectorAll:()=>[],setAttribute(){},removeAttribute(){},append(child){if(child)child.parentElement=this;},prepend(child){if(child)child.parentElement=this;},getContext:()=>ctx,addEventListener(){},getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0,bottom:660})};}
   const clock=class extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}};
-  const box={EVERMERE_LIVE:live,EVERMERE_SANDBOX_SCOPE:scope,console,Math:Object.create(Math),Date:clock,performance:{now:()=>0},sessionStorage:{getItem(){session++;throw Error("must not read live key");}},document:{body:elem('body'),getElementById:elem,querySelectorAll:()=>[],createElement:t=>elem(t),addEventListener:(n,f)=>handlers[n]=f},window:{location:{search:live?'?sandbox=1':''},localStorage:storage,addEventListener:(n,f)=>handlers[n]=f},requestAnimationFrame:f=>frames.push(f),setTimeout:()=>1,clearTimeout(){},confirm:()=>true,alert:m=>{throw Error(m)},Blob,URL,crypto,fetch:async()=>{network++;throw Error("must not use cloud");}};
+  const box={EVERMERE_LIVE:live,EVERMERE_SANDBOX_SCOPE:scope,console,Math:Object.create(Math),Date:clock,performance:{now:()=>0},sessionStorage:{getItem(){session++;throw Error("must not read live key");}},document:{body:elem('body'),getElementById:elem,querySelector:q=>elem(q),querySelectorAll:()=>[],createElement:t=>elem(t),addEventListener:(n,f)=>handlers[n]=f},window:{location:{search:live?'?sandbox=1':''},localStorage:storage,addEventListener:(n,f)=>handlers[n]=f},requestAnimationFrame:f=>frames.push(f),setTimeout:()=>1,clearTimeout(){},confirm:()=>true,alert:m=>{throw Error(m)},Blob,URL,crypto,fetch:async()=>{network++;throw Error("must not use cloud");}};
   box.Math.random=()=>0.01;vm.createContext(box);vm.runInContext(scripts,box);
   return {run:js=>vm.runInContext(js,box),elem,handlers,snapshot:()=>JSON.parse(vm.runInContext("JSON.stringify(s)",box))};
  }
@@ -241,4 +242,52 @@ test('browser sandbox reload catches up, preserves pause and resets only the act
  assert.match(returning.elem("devStatus").textContent,/Catch-up complete/);
  assert.deepEqual(JSON.parse(data.get("evermere.sandbox.v1:preview:long-absence")),returning.snapshot());
  assert.equal(network,0);assert.equal(session,0);
+});
+
+test('staged encounters use the chosen speaker order, memories and linked repairs',()=>{
+ const s=Town.fresh(),now=s.lastReal,stage=kind=>apply(s,{type:'stageEncounter',kind,first:5,second:0,loc:'garden'},now);
+ const old=s.rel['0-5'];
+ stage('chat');
+ assert.deepEqual(s.chats.at(-1).ids,[5,0]);
+ assert.equal(s.rel['0-5'],old);
+ assert.equal(s.people[5].mem.length,0);
+ stage('moment');
+ assert.ok(s.rel['0-5']>old);
+ stage('dispute');
+ const dispute=s.social.at(-1);
+ assert.equal(dispute.kind,'dispute');
+ assert.deepEqual(dispute.ids,[5,0]);
+ assert.ok(dispute.bonds[0][3]<dispute.bonds[0][2]);
+ for(const i of dispute.ids)assert.equal(s.people[i].mem[0].socialId,dispute.id);
+ assert.equal(s.news[0].socialId,dispute.id);
+ stage('repair');
+ const repair=s.social.at(-1);
+ assert.equal(repair.kind,'repair');
+ assert.equal(repair.source,dispute.id);
+ assert.equal(repair.topic,dispute.topic);
+ assert.equal(s.sandboxTests.at(-1),repair.id);
+ assert.equal(s.tick,20);
+ assert.ok(Town.valid(JSON.parse(JSON.stringify(s))));
+});
+test('random sandbox pairs are distinct, bounded and survive save validation',()=>{
+ const s=Town.fresh(),action={type:'stageEncounter',kind:'chat',first:null,second:null,loc:'river'};
+ for(let i=0;i<145;i++){
+  apply(s,action,s.lastReal);
+  const chat=s.chats.at(-1);
+  assert.notEqual(chat.ids[0],chat.ids[1]);
+  assert.equal(chat.loc,action.loc);assert.equal(chat.id,s.sandboxTests.at(-1));
+ }
+ assert.equal(s.sandboxTests.length,128);
+ assert.ok(Town.valid(s));
+});
+test('invalid staging, paused time and deferred catch-up cannot replace a sandbox tick',()=>{
+ const s=Town.fresh(),action={type:'stageEncounter',kind:'repair',first:0,second:1,loc:'square'};
+ for(const bad of [{first:1},{first:null},{loc:'home0'},{kind:'unknown'},{second:6}])
+  assert.throws(()=>apply(s,{...action,...bad},s.lastReal),/Choose/);
+ s.paused=true;assert.throws(()=>apply(s,action,s.lastReal),/Resume/);
+ s.paused=false;assert.throws(()=>apply(s,action,s.lastReal+365*86400000),/catching up/);
+ assert.equal(s.tick,16);
+ apply(s,action,s.lastReal);
+ assert.equal(s.social.at(-1).kind,'apology');
+ assert.equal(s.social.at(-1).source,undefined);
 });
