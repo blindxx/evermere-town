@@ -34,7 +34,21 @@ Choose the lowest depth that fits. If unsure between two, say why and pick the h
 
 **Independence.** Standard and Major final reviews run in a session or agent that did not write the code. A different platform is useful but not required. If that is impossible, mark the record `self-review` so Scott can weigh it.
 
-**Coordination.** The Director recommends which agents or platforms should implement and review. The session Scott is working in does the launching, and only when he has asked for it.
+**Coordination.** Scott's request to implement something also asks for the Director reviews it needs; agents do not wait to be told. Launch the platform's Director agent where that is possible. Otherwise the working session does the scope review itself from this file, and asks Scott to run the final review in another chat. The Director may recommend other agents or platforms, but launching those still needs Scott's request.
+
+### When Scott says "implement X"
+
+1. Pick the depth and say it in one line.
+2. **Minor:** do it, then the short final check.
+3. **Standard:** do the scope review, show Scott a short summary, and start building. Stop first only if the verdict is not Proceed, a condition needs his decision, or the scope goes beyond what he asked for.
+4. **Major:** do the scope review, then wait for his explicit approval.
+5. Finish with the independent code review and final review, then leave the merge to Scott.
+
+Continuing work that already has a scope record does not need a new scope review.
+
+### When a phase starts
+
+Do one Director check of the whole phase before its first piece: the order and size of the pieces, risks, dependencies, and any cleanup in `docs/technical-debt.md` worth doing first. Scott approves this plan. Keep it in a GitHub issue, and record any change of direction or order in `ROADMAP.md` with the first PR. Each piece then needs only a short scope record that links to the plan, covering what is specific to it.
 
 ## What to read
 

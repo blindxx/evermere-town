@@ -13,7 +13,8 @@ Evermere is an original, persistent, cozy town with stories worth following. Res
 
 ## Technical Director and handoffs
 - **Continuing work** ("Continue PR 12"): follow `docs/handoff.md`. The PR description holds the approved scope, status and next step; its short reading list replaces reading the full roadmap. Keep that description current and push at every meaningful step, so another platform can take over.
-- **Reviews:** before starting or finishing a Standard or Major change, follow `docs/technical-director.md`, which defines review depth, records and how to invoke the role. Minor fixes need only a short final check. Major changes need Scott's explicit approval before work starts.
+- **Implementing work** ("implement X"): the request includes the Technical Director reviews, so do not wait to be asked. Before writing code, follow `docs/technical-director.md`: minor fixes go ahead with a short final check, standard features get a short scope review and then proceed, and major changes wait for Scott's explicit approval. Features and major changes end with a final review by an agent or session that did not write the code.
+- **Starting a phase:** do one Director check of the whole phase and get Scott's approval of the plan before its first piece.
 - `docs/technical-debt.md` is a proposal, not approved work. This section applies to work started after 3B.3A (PR 8).
 
 ## Code review guidelines
