@@ -2,6 +2,8 @@
 "use strict";
 // The same centerlines used to paint the village paths. Coordinates are map pixels.
 const ROADS=[
+ // The cottage lane skirts the west wall of The Tinkery.
+ {points:[[113,320],[144,367],[160,425]],width:18},
  {points:[[103,177],[170,235],[292,220],[395,245],[498,326],[708,401],[881,431]],width:27},
  {points:[[94,472],[160,425],[228,413],[360,391],[498,326],[570,251],[731,202],[862,138]],width:25},
  {points:[[113,320],[228,320],[292,220],[395,176],[498,137],[590,185],[731,202],[830,255],[863,310],[708,401]],width:22},
@@ -82,12 +84,14 @@ function advance(positions,residents,locations,dt,speed,paused,reduced=false,mee
   const plan=meetingResidents?.get(i);
   if(reduced){p.meeting=plan;const target=plan?meetingSlot(dest,plan):localTarget(a.loc,i,0,locations);p.x=target[0];p.y=target[1];p.loc=a.loc;p.waypoints=[];p.moving=false;p.arrived=true;return;}
   if(p.loc!==a.loc){
-   p.loc=a.loc;p.waypoints=route([p.x,p.y],dest);p.arrived=false;p.settled=false;p.dwell=0;p.cycle=0;p.meeting=false;
+   p.loc=a.loc;p.waypoints=route([p.x,p.y],dest);
+   if(a.loc.startsWith("home"))p.waypoints.push(localTarget(a.loc,i,0,locations));
+   p.arrived=false;p.settled=false;p.dwell=0;p.cycle=0;p.meeting=false;
   }
   if(!p.arrived){
    step(p,p.waypoints,seconds*(speed===12?46:speed===3?32:23));
    p.moving=p.waypoints.length>0;
-   if(!p.moving){p.arrived=true;p.dwell=0;}
+   if(!p.moving){p.arrived=true;p.dwell=0;p.settled=a.loc.startsWith("home");}
    if(!p.arrived||!plan)return;
   }
   // Keep the pair in their own two slots until the shared cue is retired.
@@ -187,7 +191,11 @@ function neighborsAt(town,positions){
  for(const [loc,ids] of groups)if(ids.length<2)groups.delete(loc);
  return groups;
 }
-const api={neighborsAt,encounterCues,ROADS,route,create,advance};
+function returningHome(a,p){
+ return (a.activity==="napping at home"||a.activity==="sleeping at home")&&
+  a.loc.startsWith("home")&&(p.loc!==a.loc||!p.arrived);
+}
+const api={returningHome,neighborsAt,encounterCues,ROADS,route,create,advance};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 root.TownMotion=api;
 })(globalThis);

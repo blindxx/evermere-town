@@ -477,10 +477,10 @@ async function checkView(browser,base,width,height,scope){
   if(width!==1024){
    // Replay a real seeded dispute, a choice to give space, and a repair.
    await page.evaluate(key=>{
-    const random=Math.random;let n=39;
+    const random=Math.random;let n=11;
     try{
      Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-     const town=Town.fresh();while(town.tick<832)Town.tick(town);town.paused=true;
+     const town=Town.fresh();while(town.tick<601)Town.tick(town);town.paused=true;
      town.traditions=["Teatime tales","Seed-swap afternoon","Fountain wishes","Whisperbank lantern walk","The shared loaf","The secret story circle"].map((name,i)=>({
       name,loc:["inn","garden","square","river","bakery","library"][i],every:2,first:1,hour:19,founders:[0,1],gatherings:18,last:3
      }));
@@ -509,6 +509,8 @@ async function checkView(browser,base,width,height,scope){
    if(width<781)await page.locator('[data-mobile-tab="news"]').click();
    else await page.locator("#dockPost").evaluate(el=>el.click());
    const news=await page.locator("#newsPanel").innerText();
+   assert.match(news,/remained rivals/);
+   await page.screenshot({path:path.join(screenshots,width+"-chronicle.png")});
    assert.match(news,/Otto apologized to Pip/);assert.doesNotMatch(news,/What changed|→/);
    // All fifteen pair outcomes survive, with just three simultaneous cues.
    if(width>=1150)await page.emulateMedia({reducedMotion:"no-preference"});
@@ -642,6 +644,14 @@ async function checkView(browser,base,width,height,scope){
   assert.equal(await page.evaluate(()=>window.qaLiveKeyReads),0);
   // Exercise the sandbox tool, map, feed and profile as one visitor journey.
   await tools.evaluate(el=>el.open=true);
+  const originalFollow=await page.locator("#mapHint").textContent();
+  await page.locator("#devResident").selectOption("3");
+  assert.match(await page.locator("#devScores").textContent(),/^Otto/);
+  assert.equal(await page.locator("#mapHint").textContent(),originalFollow);
+  await page.locator("#devLocation").selectOption("workshop");
+  await page.locator("#devMove").click();
+  assert.equal((await state()).people[3].activity,"exploring The Tinkery");
+  await page.locator("#devResident").selectOption("follow");
   await page.locator("#devRandom").uncheck();
   await page.locator("#devFirst").selectOption("0");
   await page.locator("#devSecond").selectOption("5");
@@ -664,7 +674,8 @@ async function checkView(browser,base,width,height,scope){
   assert.match(await row.innerText(),/Sandbox test/);
   assert.match(await row.innerText(),/Mara and Pip argued/);
   if(width>=781)await page.emulateMedia({reducedMotion:"no-preference"});
-  await row.locator('[data-speaker="5"]').click();
+  assert.equal(await row.locator('.spoken').count(),4);
+  await row.locator('.spoken [data-speaker="5"]').last().click();
   if(width>=781){
    // The card used to open, then the animated dock scrolled back to chat.
    await page.waitForTimeout(850);

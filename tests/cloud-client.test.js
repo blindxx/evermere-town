@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {processTown}=require('../lib/cloud-town');
-const engine=fs.readFileSync(path.join(__dirname,'../public/engine.js'),'utf8'),app=fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8');
+const engine=fs.readFileSync(path.join(__dirname,'../public/chronicle.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../public/engine.js'),'utf8'),app=fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8');
 test('browser client opens authenticated shared town, submits a step, and reloads same state',async()=>{
  let raw=null;const db={async get(){return raw},async compareAndSet(k,p,v){if(p!==raw)return false;raw=v;return true;}};
  const elements={},frames=[],session={}, calls=[];const context=new Proxy({measureText:t=>({width:t.length*7}),createLinearGradient:()=>({addColorStop(){}})},{get(o,k){return k in o?o[k]:(()=>{});},set(o,k,v){o[k]=v;return true;}});

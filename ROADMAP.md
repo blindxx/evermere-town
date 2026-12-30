@@ -120,6 +120,9 @@ Build these as separate PRs in the A/B/C order, with owner approval for each. Ke
 
 ##### 3B.3A — emotional simulation and mood balancing (current slice)
 
+- Explain mood changes in profiles and personal memories using actual influences. Keep routine changes out of Around Evermere. Give new arguments, apologies and some friendly moments four spoken lines alongside the consequences. Vary disputes by place and recent topics. Give the Evening Post more specific headlines and short accounts of real outcomes.
+- Let early risers and late walkers occasionally cross paths. Show occasional solo outings. Show the trip home before sleep or a nap, correct Otto’s detour, and include a resident selector for existing sandbox movement and inspection.
+
 - Add individual sleep and wake schedules, occasional late activities, sleeping in after a short night and sustained naps when tired. Keep this in the town clock so ordinary play and catch-up agree.
 - Fix navigation from Around Evermere to a resident so their expanded card stays in view after docking. Keep the Evermere title and flower icon, and include a short page and sharing description.
 
@@ -132,13 +135,13 @@ Build these as separate PRs in the A/B/C order, with owner approval for each. Ke
 
 ##### 3B.3B — expressive residents, activities and movement
 
-- Distinguish an exhausted resident heading home (🥱) from someone actually asleep (💤). Cover late reading, tinkering, exploring and daytime naps. Most neighbors should still sleep through the night.
+- Distinguish an exhausted resident heading home (🥱) from someone actually asleep (💤). Keep distinct nap (😴) and sleep (💤) cues visible throughout rest after arrival and clear them on waking. Try small cottage labels on the full map while keeping the mini-map uncluttered. Cover late reading, tinkering, exploring and daytime naps. Most neighbors should still sleep through the night.
 
 - Show the merchant arriving, setting up a stall, receiving visitors and departing. Show a neighbor reading the letter at the library. Give the puppy a visible path into town and, if a future search fails, out through the woods. Tie visuals to actual event state.
 - Expand context-sensitive expressions for actual activities and emotions, not just encounters: searching for a puppy, sheltering from rain, sleeping, fishing, reading, gardening, inventing, working, thinking and other supported actions. Use selective, legible symbols or subtle animations, not a permanent icon above everyone. Preserve significant event highlights and reduced-motion support.
 - Review natural movement, prolonged clustering and local activity pacing at normal and accelerated speeds. Residents may reasonably stay at a location for multiple ticks, but should have believable movement within it when their activity warrants it. Distinguish walking toward an activity from performing it. Fix fishing on paths away from water: use suitable dock/riverbank positions and only display fishing gear/animation once arrived. Introduce corresponding activity positions for gardens, books, work and other activities; use roads for travel.
 - Add visible building occupancy: residents enter and exit through doors rather than standing outside while working or sleeping. Show contextual activity/occupancy indicators (e.g. sleeping at a cottage), and allow visitors to inspect who is inside and what they are doing, without requiring full interiors yet.
-- Expand sandbox controls to select residents, force supported activities (including sleep, fishing and event-specific actions), set mood/energy and pair relationship levels, and release temporary overrides back to autonomous behavior. Make location and activity compatible, and exercise actual mechanics with no production writes. Keep controls concise and collapsible.
+- Build on the resident picker to force supported activities (including sleep, fishing and event-specific actions), set mood/energy and pair relationship levels, and release temporary overrides back to autonomous behavior. Make location and activity compatible, and exercise actual mechanics with no production writes. Keep controls concise and collapsible.
 
 ##### 3B.3C — observation and resident profile improvements
 
@@ -146,7 +149,8 @@ Build these as separate PRs in the A/B/C order, with owner approval for each. Ke
 - Share the entire pinned layout between the town and Evening Post, including map dimensions and shortcut visibility. Retain sandbox-only developer tools. When shortcuts are visible, Town returns from the Post. Show a separate Back to town only in the Post with shortcuts hidden.
 - **Compact Around Evermere feed.** Preserve the approved 3B.2B map dimensions and dock height at each viewport and in both shortcut states. On desktop, move the day/time, active event notice and followed resident summary to the top of the existing right-hand dock column; place a mini chat below them. Aim to show two complete four-line conversations, including timestamps and locations, at typical desktop sizes. On phones, place a compact feed below the existing pinned map with room for one complete four-line exchange. Both versions should have their own scrollbar, a Hide/Show option and a shortcut to the full feed. Reuse the same chronological records, follow new entries unless the visitor is reading older ones, preserve their scroll position and support jumping to the latest activity. For tight viewports, reduce the number of visible entries or let the visitor collapse the mini chat while retaining readable text and the map size. Avoid duplicate history, additional cloud requests or any change to the simulation.
 - Clean up Meet the neighbors without hiding important information: make the resident overview and expanded profile easier to scan, reduce excess spacing and inconsistent font sizes, organize activity, mood, energy, ambitions, relationships and personal memories logically, and preserve both desktop and phone usability. Preserve independent scrolling and readable text.
-- Show a concise, supported reason for the resident's current mood when available (e.g. frustrated after a recorded disagreement). Prefer an understandable recent cause over numerical scores in the visitor-facing profile; do not invent a reason for older saves. This explanation and map expressions use the emotional simulation from 3B.3A.
+- Mock up compact resident cards before implementation. Keep role beside name (Finn · Fisher), traits, mood, activity and an ambition preview where space permits. Use equal heights and pin the open resident’s identity while details scroll.
+- Share a quick resident overview between the full map toolbar and the left side of the pinned layout. Show clickable names, activities, mood icons and labels where possible. Compact to names and icons as shortcuts or width require. Support mood explanations on hover, focus and tap. Preserve map dimensions and make the phone view collapsible.
 
 #### Phase 3B.4 — living traditions and calendar (planned)
 
@@ -163,6 +167,7 @@ Build these as separate PRs in the A/B/C order, with owner approval for each. Ke
 
 #### Phase 3B.6 — enhanced memories, emotional depth, relationships and town history (planned)
 
+- Give each participant a personal perspective on shared events, grounded in their own reactions. Develop the Post beyond the initial headline and copy improvements.
 - Build richer, durable memories of meaningful encounters, ambitions, traditions and event outcomes. Let residents' future choices and emotions reflect those records. Provide understandable explanations and preserve older saves without inventing missing history.
 - After the enhanced memory model is available, revisit the relationship spectrum. Explore acquaintances, warm connections, friends, best friends, tense relationships, rivals and enemies. Distinguish competitive or friendly rivalry from hostility; a rivalry should not automatically mean hatred. Existing Dear friends may become Best friends only through an explicit compatible design. Keep thresholds and wording subject to tuning and meaningful behavior.
 - Make relationship differences visible in actual decisions: close friends seek each other out, support each other and build traditions; rivals compete and may cooperate; enemies may avoid one another or have meaningful conflict. Allow reconciliation, recovery or a change of relationship through real experiences, without forcing permanent hostility. Personality and shared history influence the response.

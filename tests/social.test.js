@@ -17,20 +17,20 @@ function readLocal(s){
  return openLocalStore({getItem:()=>JSON.stringify(s)},"preview:test").sync();
 }
 test("quiet moments, friendship and rivalry share a cause with memories and any headlines",()=>{
- const {s}=run(350,1),quiet=s.social.find(e=>e.id===10),friend=s.social.find(e=>e.id===37),rival=s.social.find(e=>e.id===103);
+ const {s}=run(130,2),quiet=s.social.find(e=>e.id===1),friend=s.social.find(e=>e.id===44),rival=s.social.find(e=>e.id===38);
  assert.equal(quiet.kind,"moment");
  assert(!s.news.some(x=>x.socialId===quiet.id));
  for(const e of [quiet,friend,rival]){
   for(const i of e.ids)assert.equal(s.people[i].mem.filter(x=>x.socialId===e.id).length,1);
  }
- for(const [e,label] of [[friend,/became friends/],[rival,/became rivals/]]){
+ for(const [e,label] of [[friend,/new friendship/],[rival,/rivalry/]]){
   const stories=s.news.filter(x=>x.socialId===e.id);
   assert.equal(stories.length,1);assert.match(stories[0].title,label);
   assert.doesNotMatch(stories[0].body,/avoid/);
  }
 });
 test("same free choice with and without recorded history, no invented past on v1",()=>{
- const {s,n}=run(810,39),legacy=structuredClone(s);
+ const {s,n}=run(571,11),legacy=structuredClone(s);
  delete legacy.social;delete legacy.socialSeq;
  for(const m of [...legacy.news,...legacy.people.flatMap(p=>p.mem)])delete m.socialId;
  assert(validImport(legacy));assert.equal(readLocal(legacy).status,"saved");
@@ -42,26 +42,29 @@ test("same free choice with and without recorded history, no invented past on v1
    T.tick(town);
   }
  }finally{Math.random=random;}
- assert.equal(legacy.people[3].loc,"river");assert.equal(s.people[3].loc,"library");
- const choice=s.social.find(e=>e.kind==="space"&&e.tick===811);
- assert.deepEqual(choice.ids,[3,5]);assert.deepEqual(choice.bonds,[[3,5,-79,-79]]);
- assert.equal(choice.from,"river");assert.equal(choice.source,366);
+ assert.equal(legacy.people[3].loc,"square");assert.equal(s.people[3].loc,"library");
+ const choice=s.social.find(e=>e.kind==="space"&&e.tick===572);
+ assert.deepEqual(choice.ids,[3,5]);assert.deepEqual(choice.bonds,[[3,5,-87,-87]]);
+ assert.equal(choice.from,"square");assert.equal(choice.source,229);
  assert.equal(legacy.rel["3-5"],s.rel["3-5"]);
 });
 test("dispute, taking space, intervening drift and a repair are traceable from both profiles",()=>{
- const {s}=run(832,39),repair=s.social.at(-1);
- assert.equal(repair.kind,"repair");assert.equal(repair.source,366);
- assert.deepEqual(repair.bonds,[[3,5,-77,-64]]);
+ const {s}=run(601,11),repair=s.social.at(-1);
+ assert.equal(repair.kind,"repair");assert.equal(repair.source,229);
+ assert.deepEqual(repair.bonds,[[3,5,-84,-71]]);
  const profile=pairHistory(s,T,String,3,5);
  assert.equal(profile,pairHistory(s,T,String,5,3));
- for(const id of [366,370,371,377])assert.equal(profile.split('data-encounter="'+id+'"').length,2);
+ for(const id of [229,242,243,244,254])assert.equal(profile.split('data-encounter="'+id+'"').length,2);
  for(const item of [s.news[0],s.people[3].mem[0],s.people[5].mem[0]]){
   assert.equal(item.socialId,repair.id);
-  assert.match(linkedHistory(s,T,String,item),/tension eased, though they remained rivals/);
+  if(item.title){
+   assert.match(item.body,/strain eased, though they remained rivals/);
+   assert.equal(linkedHistory(s,T,String,item),"");
+  }else assert.match(linkedHistory(s,T,String,item),/tension eased, though they remained rivals/);
  }
 });
 test("gatherings have a single record for all participants, drift is separate, mood stays bounded",()=>{
- const {s}=run(1456);
+ const {s}=run(1456,2);
  assert.equal(s.social.length,128);assert(s.socialSeq>128);
  const group=s.social.find(e=>e.kind==="gathering"&&e.ids.length>=3);
  assert(group);assert.equal(group.bonds.length,group.ids.length*(group.ids.length-1)/2);

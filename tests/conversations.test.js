@@ -32,7 +32,7 @@ test("a casual exchange leaves scores, mood effects, news and encounter cooldown
   assert.match(account(chat,T),/Mara: .*boot.*Juniper: .*Nasturtiums/);
   assert(!T.isEncounter(chat));
   for(const key of ["news","seq","rel","interactions","social","socialSeq"])assert.deepEqual(s[key],before[key]);
-  for(const p of s.people)assert.deepEqual(p.mem,[]);
+  for(const p of s.people)assert(p.mem.every(m=>m.shift.kind==="setback"&&!m.socialId));
   // A conversation itself adds nothing to the underlying routine.
   const control=structuredClone(before);
   control.chats=[{...chat,tick:s.tick-1,id:"chat-"+(s.tick-1)}];

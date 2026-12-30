@@ -210,7 +210,8 @@ function refreshResidentCards(){
  PEOPLE.forEach((p,i)=>{
   const button=$("residentButton"+i),a=s.people[i];
   button.classList.toggle("selected",i===selected);
-  $("residentActivity"+i).textContent=a.activity;
+  if(TownMotion.returningHome(a,positions[i]))returning.add(i);
+  else returning.delete(i);
   $("residentMood"+i).innerHTML=TownGuide.chip(mood(a));
   button.setAttribute("aria-controls","residentSlot"+i);button.setAttribute("aria-expanded",String(expanded&&i===selected));
  });
@@ -459,6 +460,23 @@ function initMobileNavigation(){
  $("quickProfile").onclick=()=>{setMobileView("residents");selectResident(selected);$("residentButton"+selected).focus?.({preventScroll:true});};
  $("mobileMode").hidden=!sandboxMode;
 }
+let devTarget=null;
+const returning=new Set();
+function activityAt(i){
+ const a=s.people[i],place=LOC[a.loc].name;
+ const traveling=TownMotion.returningHome(a,positions[i]);
+ if(traveling)return {activity:"heading home",place:"On the way to "+place};
+ return {activity:a.activity,place};
+}
+function updateActivity(i){
+ const {activity,place}=activityAt(i);
+ $("residentActivity"+i).textContent=activity;
+ if(i===hover)canvas.title=PEOPLE[i].name+" · "+activity+" · "+place;
+ if(i!==selected)return;
+ $("currentActivity").textContent=activity;
+ $("currentPlace").textContent=place;
+ $("mapHint").textContent="Following "+PEOPLE[i].name+" · "+(String(activity).includes(place)?"":place+" · ")+activity;
+}
 function refreshQuickResident(p,a){
  $("quickPortrait").textContent=p.icon;$("quickPortrait").style.background=p.color;
  $("quickResident").value=String(selected);
@@ -472,9 +490,11 @@ let memoryLimit=3;
 function memories(a){
  const items=a.mem.slice(0,memoryLimit).map(m=>{
   const row=m.socialId&&s.social?.find(e=>e.id===m.socialId);
-  const when=row?stamp(row):"Day "+m.day;
+  const when=row?stamp(row):"Day "+m.day+(m.shift?" · "+time(hour(m.shift)):"");
   const copy=row&&Town.isEncounter(row)?TownGuide.account(row,Town):m.text;
-  return '<li><span class="memory-day">'+escape(when)+'</span>'+escape(copy)+' '+TownGuide.linkedHistory(s,Town,time,m)+'</li>';
+  const reason=m.shift?Town.shiftReason(m.shift,selected)+".":"";
+  const change=m.shift?'<div class="memory-shift">'+escape(m.shift.from+" to "+m.shift.to+(copy===reason?"":" · "+reason))+'</div>':"";
+  return '<li><span class="memory-day">'+escape(when)+'</span>'+escape(copy)+' '+TownGuide.linkedHistory(s,Town,time,m)+change+'</li>';
  }).join("");
  const more=a.mem.length>3?'<button type="button" class="history-more" id="moreMemories">'+(memoryLimit===3?"Show older memories":"Show fewer memories")+'</button>':"";
  return '<div class="profile-detail-head"><b>Personal memories</b></div>'+(items?'<ul class="memory-list">'+items+'</ul>'+more:'<p>Memories will appear here.</p>');
@@ -482,14 +502,16 @@ function memories(a){
 function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("mapClockDay").textContent=$("date").textContent;$("mapClockTime").textContent=$("time").textContent;$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=(1+s.traditions.length)+" tradition"+(s.traditions.length===0?"":"s");$("historyCount").textContent=s.news.length+(s.news.length===1?" story":" stories");
  refreshResidentCards();
 
- let p=PEOPLE[selected], a=s.people[selected];refreshQuickResident(p,a);const sameProfile=renderedResident===selected;
+ let p=PEOPLE[selected], a=s.people[selected];
+ const reason=Town.moodExplanation(a,selected);
+ refreshQuickResident(p,a);const sameProfile=renderedResident===selected;
  if(!sameProfile)memoryLimit=3;
  const activeControl=document.activeElement;
  const oldHistory=activeControl?.dataset?.history;
  const selectedPair=sameProfile?$("profile").querySelector?.("[data-history][aria-expanded=true]")?.dataset.history:null;
  renderedResident=selected;
  const info=TownGuide.help;
- $("profile").innerHTML='<div class="profile"><div class="overview-detail"><div class="profile-heading"><span class="profile-portrait" style="background:'+p.color+'">'+p.icon+'</span><div><h4>'+p.name+'</h4><div class="tag">'+p.role+' · '+p.trait+'</div></div></div><p class="profile-bio">'+p.bio+'</p><div class="profile-current"><div class="tag">CURRENT ACTIVITY</div><strong>'+escape(a.activity)+'</strong><div class="tag">'+escape(LOC[a.loc].name)+'</div></div><div class="profile-metrics"><div class="metric-row"><b>Mood '+info("wellbeing","What mood means")+'</b>'+TownGuide.chip(mood(a))+'</div>'+TownGuide.track(a.mood,mood(a))+'<div class="metric-row"><b>Energy '+info("wellbeing","What energy means")+'</b>'+TownGuide.energyChip(a.energy)+'</div>'+TownGuide.energyTrack(a.energy)+'<div class="metric-row"><b>Personal journey '+info("wellbeing","How ambition chapters and achievements work")+'</b></div>'+TownGuide.chapter(a,p)+'</div></div><div class="social-detail"><div class="profile-detail-head"><b>Relationships</b>'+info("relationships","How relationships change")+'</div>'+PEOPLE.map((x,j)=>{
+ $("profile").innerHTML='<div class="profile"><div class="overview-detail"><div class="profile-heading"><span class="profile-portrait" style="background:'+p.color+'">'+p.icon+'</span><div><h4>'+p.name+'</h4><div class="tag">'+p.role+' · '+p.trait+'</div></div></div><p class="profile-bio">'+p.bio+'</p><div class="profile-current"><div class="tag">CURRENT ACTIVITY</div><strong id="currentActivity"></strong><div class="tag" id="currentPlace"></div></div><div class="profile-metrics"><div class="metric-row"><b>Mood '+info("wellbeing","What mood means")+'</b>'+TownGuide.chip(mood(a))+'</div>'+TownGuide.track(a.mood,mood(a))+(reason?'<p class="mood-reason">'+escape(reason)+'</p>':'')+'<div class="metric-row"><b>Energy '+info("wellbeing","What energy means")+'</b>'+TownGuide.energyChip(a.energy)+'</div>'+TownGuide.energyTrack(a.energy)+'<div class="metric-row"><b>Personal journey '+info("wellbeing","How ambition chapters and achievements work")+'</b></div>'+TownGuide.chapter(a,p)+'</div></div><div class="social-detail"><div class="profile-detail-head"><b>Relationships</b>'+info("relationships","How relationships change")+'</div>'+PEOPLE.map((x,j)=>{
   if(j===selected)return "";
   const key=pair(j,selected),score=s.rel[key],label=relation(score),open=key===selectedPair;
   const history=TownGuide.pairHistory(s,Town,time,selected,j);
@@ -519,11 +541,11 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
   const chat=s.chats?.at(-1);
   $("devChat").textContent=chat?"Latest chat · Day "+day(chat)+" · "+time(hour(chat))+" · "+LOC[chat.loc].name+" — "+TownGuide.account(chat,Town):"";
   $("devChat").hidden=!chat;
-  $("devScores").textContent=p.name+" · Mood "+Math.round(a.mood)+" · Energy "+Math.round(a.energy)+" · Ambition "+Math.round(a.progress)+"% · Bonds: "+PEOPLE.flatMap((other,j)=>j===selected?[]:[other.name+" "+s.rel[pair(j,selected)]]).join(", ");
-  $("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
+  const target=devTarget??selected,resident=s.people[target];
+  $("devScores").textContent=PEOPLE[target].name+" · Mood "+Math.round(resident.mood)+" · Energy "+Math.round(resident.energy)+" · Ambition "+Math.round(resident.progress)+"% · Bonds: "+PEOPLE.flatMap((other,j)=>j===target?[]:[other.name+" "+s.rel[pair(j,target)]]).join(", ");
+  $("devResident").value=devTarget===null?"follow":String(target);$("devWeather").value=s.weather;}
  newspaper();
- const place=LOC[a.loc].name;
- $("mapHint").textContent="Following "+p.name+" · "+(String(a.activity).includes(place)?"":place+" · ")+a.activity;
+ for(let i=0;i<s.people.length;i++)updateActivity(i);
 }
 // Read status belongs to the browser and the current town, never to the shared simulation.
 let readStory=null;
@@ -650,6 +672,7 @@ function drawResident(c,x,y,i,t){let p=PEOPLE[i],a=s.people[i],moving=positions[
 // Share the same expression and accessible name between map and feed.
 const chatIcon='<svg aria-hidden="true" viewBox="0 0 44 38" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><path fill="#d6e7cc" d="M21 10h13q8 0 8 8v5q0 6-6 7v6l-8-6h-7q-8 0-8-8v-4q0-8 8-8Z"/><path fill="#fffbe8" d="M12 2h11q10 0 10 10v3q0 9-10 9h-7l-8 6v-7q-6-2-6-9v-2Q2 2 12 2Z"/><g stroke="none" fill="currentColor"><circle cx="10" cy="13" r="2"/><circle cx="17.5" cy="13" r="2"/><circle cx="25" cy="13" r="2"/></g></svg>';
 const symbols={
+ outing:["☾","Out and about","#e7e8f2","#565977"],
  chat:[chatIcon,"Conversation","#fff9de","#37583f"],moment:["😊","Friendly moment","#fff0bd","#775011"],
  dispute:["😠","Argument","#ffe1d2","#913b30"],repair:["♥","Reconciliation","#ffe6e7","#973957"],
  apology:["♥","Apology","#ffe6e7","#973957"],gathering:["✿","Gathering","#e1efd9","#426348"],
@@ -677,6 +700,7 @@ function entryMarkup(e){
    return i===undefined?name:speaker(i);
   });
   body='<p>'+(e.kind==="gathering"?e.ids.map(speaker).join(", ")+" · ":"")+linked+'</p>';
+  if(e.script===1)body+=Town.dialogue(e).map(line=>'<p class="spoken">'+speaker(line.id)+' “'+escape(line.text)+'”</p>').join("");
   const effects=TownGuide.effects(e,Town);
   if(effects)body+='<p class="outcome">'+escape(effects)+'</p>';
  }
@@ -715,7 +739,7 @@ function showLatest(){
 function updateFeed(){
  const list=$("encounters");
  const lastTest=sandboxMode&&Array.isArray(s.sandboxTests)?s.sandboxTests.at(-1):null;
- const rows=[...(s.chats||[]),...(s.social||[]).filter(e=>e.kind!=="drift")]
+ const rows=[...(s.outings||[]),...(s.chats||[]),...(s.social||[]).filter(e=>e.kind!=="drift")]
   .sort((a,b)=>a.tick-b.tick||Number(a.id===lastTest)-Number(b.id===lastTest));
  const signature=JSON.stringify([rows,s.sandboxTests]);
  if(signature===feedSignature)return;
@@ -825,6 +849,12 @@ function draw(t,dt){
  if(darkness>.005){ctx.fillStyle="rgba(31,48,88,"+darkness+")";ctx.fillRect(0,0,W,H);nightLights(ctx,vt,darkness);}
  if(s.weather==="Rain"){for(let i=0;i<75;i++){let x=(i*117+vt*.09)%W,y=(i*53+vt*.2)%H;line(ctx,[[x,y],[x-4,y+8]],"#f0f6e780",1.5);}}else if(s.weather==="Mist"){ctx.fillStyle="#e8eee42e";ctx.fillRect(0,0,W,H);}
  TownMotion.advance(positions,s.people,LOC,dt,s.speed,s.paused,reduced,cues.participants(s));
+ for(const i of returning){
+  if(!TownMotion.returningHome(s.people[i],positions[i])){
+   returning.delete(i);
+   updateActivity(i);
+  }
+ }
  displayPos=positions.map((p,i)=>({x:p.x,y:p.y,i}));
  if(sandboxMode&&!toolsHidden&&$("devRoutes").checked){
   for(const {points:road} of TownMotion.ROADS)line(ctx,road,"#745a9c75",2);
@@ -835,7 +865,7 @@ function draw(t,dt){
  drawEncounters();
 }
 function hit(e){let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;return displayPos.slice().reverse().find(p=>Math.hypot(p.x-x,p.y-17-y)<28)?.i??-1;}
-canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";canvas.title=hover<0?"":PEOPLE[hover].name+" · "+s.people[hover].activity+" · "+LOC[s.people[hover].loc].name;});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0)followNeighbor(i);});
+canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";canvas.title=hover<0?"":PEOPLE[hover].name+" · "+activityAt(hover).activity+" · "+activityAt(hover).place;});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0)followNeighbor(i);});
 function frame(t){const dt=Math.max(0,t-last);last=t;draw(t,Math.min(dt,80));requestAnimationFrame(frame);}
 document.addEventListener("visibilitychange",()=>{if(document.hidden){stopEventPulse();cues.clear();}if(!document.hidden){if(sandboxMode)advanceSandbox(true);else if(accessKey)enqueue().then(schedulePoll);}});
 function initSandbox(){
@@ -853,9 +883,15 @@ function initSandbox(){
  document.querySelectorAll("[data-dev-ticks]").forEach(b=>b.onclick=()=>action("advance",{ticks:+b.dataset.devTicks}));
  document.querySelectorAll("[data-dev-hour]").forEach(b=>b.onclick=()=>action("time",{hour:+b.dataset.devHour}));
  $("devWeather").onchange=()=>action("weather",{weather:$("devWeather").value});
- $("devMove").onclick=()=>action("move",{person:selected,loc:$("devLocation").value});
+ $("devMove").onclick=()=>action("move",{person:devTarget??selected,loc:$("devLocation").value});
  $("devGather").onclick=()=>action("gather");
  const peopleOptions=PEOPLE.map((p,i)=>'<option value="'+i+'">'+escape(p.name)+'</option>').join("");
+ $("devResident").innerHTML='<option value="follow">Follow map selection</option>'+peopleOptions;
+ $("devResident").onchange=()=>{
+  if($("devResident").value==="follow"){devTarget=null;refresh();return;}
+  const id=Number($("devResident").value);
+  if(Number.isInteger(id)&&PEOPLE[id]){devTarget=id;refresh();}
+ };
  $("devFirst").innerHTML=$("devSecond").innerHTML=peopleOptions;
  $("devSecond").value="1";
  $("devRandom").onchange=()=>{$("devPair").hidden=$("devRandom").checked;};

@@ -4,6 +4,7 @@ require("../public/engine.js");
 const T=globalThis.Town;
 const labels=["Delighted","Content","Quiet","Uneasy","Grumpy"];
 const rows=[...T.PEOPLE.map(p=>p.name),"All"].map(name=>({name,...Object.fromEntries(labels.map(l=>[l,0]))}));
+const overnight={chats:0,meetings:0,solo:0,early:0};
 let nights=0,active=0,naps=0,grumpy=0,recovered=0,extremes=0;
 for(let seed=1;seed<=20;seed++){
  let n=seed;
@@ -12,7 +13,16 @@ for(let seed=1;seed<=20;seed++){
  for(let i=0;i<94*48;i++){
   T.tick(s);
   if(i<30*48)continue;
-  if(T.hour(s)===0){
+  const h=T.hour(s);
+  const chat=s.chats?.at(-1)?.tick===s.tick;
+  const meetings=s.social?.filter(e=>e.tick===s.tick&&T.isEncounter(e)).length||0;
+  if(h>=23||h<5){
+   overnight.chats+=Number(chat);
+   overnight.meetings+=meetings;
+   overnight.solo+=Number(s.outings?.at(-1)?.tick===s.tick);
+  }
+  if(h>=5&&h<6)overnight.early+=Number(chat)+meetings;
+  if(h===0){
    nights++;
    if(s.people.some(p=>!p.loc.startsWith("home")))active++;
   }
@@ -36,4 +46,5 @@ for(const row of rows){
  for(const l of labels)row[l]=(100*row[l]/total).toFixed(1);
 }
 console.table(rows);
+console.log(overnight);
 console.log({nights,active,napTicks:naps,grumpy,recoveredInDay:recovered,extremes});
