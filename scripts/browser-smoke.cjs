@@ -564,6 +564,9 @@ async function checkView(browser,base,width,height,scope){
    assert.doesNotMatch(await feed.innerText(),/Recent/);
    const toggle=page.locator('[data-panel-toggle="aroundBody"]');
    await toggle.click();assert(!(await feed.isVisible()));
+   // Collapsing chat puts its Show button below the taller map. Scrolling
+   // it to the center would cross the dock boundary and hide the button.
+   if(width>=781)await toggle.evaluate(el=>el.scrollIntoView({block:"nearest",behavior:"instant"}));
    await toggle.click();assert(await feed.isVisible());
    // Seed 1 naturally puts Finn and Pip at Whisperbank. Run the regular
    // 1x clock over a five-minute boundary without clicking Step or Gather.
