@@ -13,7 +13,8 @@ Evermere is an original, persistent, cozy town with stories worth following. Res
 
 ## Technical Director and handoffs
 - **Continuing work** ("Continue PR 12"): follow `docs/handoff.md`. The PR description holds the approved scope, status and next step; its short reading list replaces reading the full roadmap. Keep that description current and push at every meaningful step, so another platform can take over.
-- **Implementing work** ("implement X"): the request includes the Technical Director reviews, so do not wait to be asked. Before writing code, follow `docs/technical-director.md`: minor fixes go ahead with a short final check, standard features get a short scope review and then proceed, and major changes wait for Scott's explicit approval. Features and major changes end with a final review by an agent or session that did not write the code.
+- **Scott's go-ahead:** read his messages for meaning, not exact wording or spelling; no special phrases are needed. Build nothing until he gives a clear yes in any wording ("ok do it", "go for it", "fix that"). Ideas, questions and bug reports are discussion, not a go-ahead. A yes to a plan is not a yes to merge, deploy or touch the live town.
+- **Implementing work:** the request includes the Technical Director reviews, so do not wait to be asked. Before writing code, follow `docs/technical-director.md`: clearly requested minor fixes go ahead with a short final check; features and major changes get a scope review and a short plan, then wait for Scott's go-ahead. They end with a final review by an agent or session that did not write the code.
 - **Starting a phase:** do one Director check of the whole phase and get Scott's approval of the plan before its first piece.
 - `docs/technical-debt.md` is a proposal, not approved work. This section applies to work started after 3B.3A (PR 8).
 
