@@ -467,7 +467,7 @@ body.desktop-map-docked .map-cue{width:32px;height:29px;font-size:16px}
 #postLabel{font:600 17px Georgia}
 #postHeadline{font:13px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #unread{display:inline-block;margin-left:5px;padding:2px 6px;border-radius:5px;background:#87511a;color:white;font:600 11px system-ui;vertical-align:2px}
-#unread[hidden],#toolStrip[hidden],body:not(.desktop-map-docked):not(.reading-post) #dockSide,.visitor-view :is(.desktop-nav,#mobileMode,#sandboxExit,#saveStatus,.test-label,footer),.reading-post :is(header,.maphead,footer,#aroundPanel,#residentsPanel,#sandboxPanel,#eventsPanel,#traditionsPanel,.mapfoot),body:not(.reading-post) #newsPanel{display:none!important}
+#unread[hidden],#toolStrip[hidden],body:not(.desktop-map-docked):not(.reading-post) #dockSide,#desktopDevTab[hidden],.shortcuts-hidden .desktop-nav,.visitor-view :is(#mobileMode,#sandboxExit,#saveStatus,.test-label,footer),.reading-post :is(header,.maphead,footer,#aroundPanel,#residentsPanel,#sandboxPanel,#eventsPanel,#traditionsPanel,.mapfoot),body:not(.reading-post) #newsPanel{display:none!important}
 #toolStrip,.desktop-nav{display:flex;align-items:center;gap:5px}
 #toolStrip button{display:flex;align-items:center;justify-content:center;gap:5px;background:#f5f7ed;border:1px solid #c0cdb8;border-radius:7px;padding:6px 9px;min-height:34px;font:600 13px system-ui;color:#385644}
 #toolStrip button:hover,.post-link:hover,#toTown:hover{background:#e2ecd9}
@@ -494,7 +494,7 @@ body.desktop-map-docked .map-cue{width:32px;height:29px;font-size:16px}
  .social-detail{padding-left:24px;border-left:1px solid #cdd8c6}
  .social-detail>.profile-detail-head:first-child{margin-top:0;padding-top:0;border:0}
  .resident-slot .profile-heading h4{display:block;font-size:23px}
- #traditionsBody,#interventionBody,.dev-disclosure>.dev-grid{max-height:49dvh;overflow-y:auto;scrollbar-width:thin}
+ #traditionsBody,.dev-disclosure>.dev-grid{max-height:49dvh;overflow-y:auto;scrollbar-width:thin}
  .dev-disclosure>.dev-grid{padding:4px}
  body.desktop-map-docked .map-toolbar,body.desktop-map-docked #aroundPanel{display:none}
  body.desktop-map-docked .town-overview{grid-template-columns:1fr;gap:12px}
@@ -502,10 +502,14 @@ body.desktop-map-docked .map-cue{width:32px;height:29px;font-size:16px}
  body.desktop-map-docked #residentsPanel{min-height:0}
  body.desktop-map-docked main{min-height:calc(100dvh + var(--boundary,0px))}
  body:is(.desktop-map-docked,.reading-post) .world-slot .mapwrap{
-  display:grid;grid-template-columns:1fr min(60dvh,50vw,780px) 1fr;
+  display:grid;grid-template-columns:minmax(0,1fr) min(66dvh,55vw,858px) minmax(0,1fr);
   grid-template-rows:1fr auto auto 1fr;align-items:center;gap:0 clamp(12px,2vw,30px);
   padding:7px 3%;background:#e7ecdf;border-bottom:1px solid #bdcbb4;
  }
+ body.desktop-map-docked.shortcuts-hidden .world-slot .mapwrap{
+  grid-template-columns:minmax(0,1fr) min(72dvh,60vw,936px) minmax(0,1fr);
+ }
+ #interventionBody #eventStatus{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
  .desktop-map-docked .world-slot .mapwrap{position:fixed;inset:0 0 auto;z-index:20}
  body:is(.desktop-map-docked,.reading-post) .world-slot .mapwrap .map-scene{grid-area:1/2/-1/3;max-width:none}
  body:is(.desktop-map-docked,.reading-post) #dockSide{display:flex!important;flex-direction:column;align-items:center;justify-self:end;gap:8px;grid-area:1/1/-1/2}
@@ -513,11 +517,13 @@ body.desktop-map-docked .map-cue{width:32px;height:29px;font-size:16px}
  #dockTools .desktop-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
  #dockTools .desktop-nav button{flex-direction:column;font-size:12px;padding:6px}
  #dockTools #toolToggle{min-height:28px}
+ #dockSide{min-width:0;max-width:100%}
+ #dockSide button{max-width:100%;white-space:normal}
  #dockTools:empty,.reading-post #dockPost{display:none}
  #dockPost,#toTown{font-size:13px;text-align:center;padding:5px 10px}
  .desktop-map-docked #dockSide{display:grid!important;grid-template-columns:auto auto}
  #dockTools{grid-column:1/-1}
- .desktop-map-docked:has(#toolStrip:not([hidden])):not(.visitor-view) #toTown{display:none}
+ .desktop-map-docked:has(#toolStrip:not([hidden])):not(.shortcuts-hidden) #toTown{display:none}
  body:is(.desktop-map-docked,.reading-post) .mobile-map-clock{grid-area:2/3;display:flex;width:100%;max-width:295px;margin:0;padding-bottom:7px}
  body:is(.desktop-map-docked,.reading-post) .map-status{grid-area:3/3;margin:0;max-width:295px;gap:6px;padding:0;overflow-wrap:anywhere}
  .reading-post main{margin-top:0}
@@ -552,6 +558,7 @@ body.desktop-map-docked .map-cue{width:32px;height:29px;font-size:16px}
  #eventHome .map-event{font-size:12px;padding:6px}
  #postHeadline{font-size:12px}
  .maphead{flex-wrap:wrap;gap:6px}
+ #toolHome:has(#desktopDevTab[hidden]){display:none}
  #toolStrip{flex-wrap:wrap}
  #toolStrip button{min-width:32px;min-height:36px;padding:5px}
  .desktop-nav button span{display:none}

@@ -257,7 +257,7 @@ function placeNotices(){
  if(banner.parentElement!==home)home.prepend(banner);
  const dockTools=docked&&!isResidentMobile();
  const host=$(dockTools?"dockTools":"toolHome");
- if(sandboxMode&&$("toolStrip").parentElement!==host)host.append($("toolStrip"));
+ if($("toolStrip").parentElement!==host)host.append($("toolStrip"));
 }
 function openPost(){
  edition=null;expandedEdition=null;
@@ -328,7 +328,7 @@ function initDesktopScroll(){
   settle();
   const map=scene.getBoundingClientRect();
   if(!oldMap.width||!map.width)return;
-  const timing={duration:310,easing:"cubic-bezier(.2,.75,.25,1)"};
+  const timing={duration:700,easing:"cubic-bezier(.37,0,.25,1)"};
   const move=(el,transform)=>transitions.push(el.animate([
    {transformOrigin:"top left",transform},{transformOrigin:"top left",transform:"none"}
   ],timing));
@@ -427,14 +427,18 @@ function initMobileNavigation(){
  letter.onclick=e=>{if(pressedOutside&&outside(e))letter.close();pressedOutside=false;};
  $("postLink").onclick=$("dockPost").onclick=openPost;
  $("backTown").onclick=$("toTown").onclick=()=>jumpDesktopSection("town");
+ $("toolStrip").hidden=false;
+ $("desktopDevTab").hidden=!sandboxMode;
+ const toggleLabel=()=>{ $("toolToggle").textContent=(toolsHidden?"Show ":"Hide ")+(sandboxMode?"tools":"shortcuts"); };
+ toggleLabel();
  $("toolToggle").onclick=()=>{
-  if(!sandboxMode)return;
   toolsHidden=!toolsHidden;
-  document.body.classList.toggle("visitor-view",toolsHidden);
-  $("mobileMode").hidden=toolsHidden;
-  $("toolToggle").textContent=toolsHidden?"Show tools":"Hide tools";
+  document.body.classList.toggle("shortcuts-hidden",toolsHidden);
+  document.body.classList.toggle("visitor-view",sandboxMode&&toolsHidden);
+  $("mobileMode").hidden=!sandboxMode||toolsHidden;
+  toggleLabel();
   $("toolToggle").setAttribute("aria-pressed",String(toolsHidden));
-  $("sandboxPanel").hidden=toolsHidden;
+  $("sandboxPanel").hidden=!sandboxMode||toolsHidden;
   updateLayout();
  };
  placeNotices();
@@ -836,7 +840,6 @@ function initSandbox(){
  s=loaded.town||Town.fresh();
  TownSandbox.advanceClock(s,Date.now());positions=TownMotion.create(s.people,LOC);hideGate();
  window.addEventListener?.("storage",event=>{if(event.key===sandboxStore.key||event.key===null)advanceSandbox(true);});
- $("toolStrip").hidden=false;
  $("sandboxPanel").hidden=false;$("sandboxLink").hidden=true;$("sandboxExit").hidden=!liveDeployment;
  $("townTitle").textContent="Evermere";$("clockCaption").textContent="Sandbox clock · no cloud connection";$("reset").textContent="Reset sandbox";$("import").hidden=true;$("signOut").hidden=true;
  $("devLocation").innerHTML=Object.entries(LOC).map(([id,l])=>'<option value="'+id+'">'+escape(l.name)+'</option>').join("");

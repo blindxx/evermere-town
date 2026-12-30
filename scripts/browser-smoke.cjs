@@ -21,8 +21,8 @@ function localPreview(){
   }
   if(pathname==="/deployment-mode.js"){res.setHeader("Content-Type","application/javascript");return res.end(clientConfig(env));}
   const file=pathname==="/"?"index.html":pathname.slice(1);
-  if(!/^[a-z-]+\.(html|js|css)$/.test(file)||!fs.existsSync(path.join(publicDir,file))){res.statusCode=404;return res.end("Not found");}
-  res.setHeader("Content-Type",{"html":"text/html","js":"application/javascript","css":"text/css"}[file.split(".").at(-1)]);
+  if(!/^[a-z-]+\.(html|js|css|svg)$/.test(file)||!fs.existsSync(path.join(publicDir,file))){res.statusCode=404;return res.end("Not found");}
+  res.setHeader("Content-Type",{"html":"text/html","js":"application/javascript","css":"text/css","svg":"image/svg+xml"}[file.split(".").at(-1)]);
   res.end(fs.readFileSync(path.join(publicDir,file)));
  });
 }
@@ -42,6 +42,33 @@ async function denied(base){
    assert.match((await response.json()).error,/disabled outside production/);
   }
  }
+}
+// Exercise the live navigation with a synthetic snapshot on localhost only.
+async function checkLiveNavigation(browser,base){
+ assert.equal(new URL(base).hostname,"127.0.0.1");
+ const page=await browser.newPage({viewport:{width:1360,height:900},reducedMotion:"no-preference"});
+ try{
+  await page.route("**/deployment-mode.js",r=>r.fulfill({contentType:"application/javascript",body:"globalThis.EVERMERE_LIVE=true;"}));
+  await page.route("**/api/town",r=>r.fulfill({json:{town:globalThis.Town.fresh(),revision:1}}));
+  await page.addInitScript(()=>sessionStorage.setItem("evermere.cloud.key","qa-fixture"));
+  await page.goto(base);
+  await page.waitForSelector("#cloudGate",{state:"hidden",timeout:5000});
+  const toggle=page.locator("#toolToggle");
+  assert.equal(await toggle.textContent(),"Hide shortcuts");
+  assert.equal(await page.locator(".desktop-nav button:visible").count(),5);
+  await toggle.click();
+  assert.equal(await toggle.textContent(),"Show shortcuts");
+  assert(await page.locator(".desktop-nav").isHidden());
+  assert(await page.locator("#saveStatus").isVisible());
+  await toggle.click();
+  assert(await page.locator("#desktopDevTab").isHidden());
+  assert(await page.locator("#sandboxPanel").isHidden());
+  await page.evaluate(()=>scrollTo(0,400));
+  await page.waitForSelector("body.desktop-map-docked",{timeout:5000});
+  await page.evaluate(()=>Promise.all(document.querySelector(".map-scene").getAnimations().map(a=>a.finished.then(()=>true))));
+  assert.equal(await page.locator("#dockTools .desktop-nav button:visible").count(),5);
+  await page.screenshot({path:path.join(screenshots,"live-navigation-fixture.png")});
+ }finally{await page.close();}
 }
 async function checkView(browser,base,width,height,scope){
  const context=await browser.newContext({viewport:{width,height},reducedMotion:"reduce"});
@@ -71,6 +98,10 @@ async function checkView(browser,base,width,height,scope){
   };
   const dockReady=async()=>page.waitForFunction(()=>document.body.classList.contains("desktop-map-docked")&&Math.abs(document.querySelector(".mapwrap").getBoundingClientRect().y)<2);
   await page.goto(base,{waitUntil:"domcontentloaded"});await ready();
+  assert.equal(await page.title(),"Evermere");
+  assert.equal(await page.locator(".tagline").textContent(),"The Little Town That Keeps Going");
+  const icon=await page.request.get(await page.locator('link[rel="icon"]').evaluate(el=>el.href));
+  assert.equal(icon.status(),200);assert.match(icon.headers()["content-type"],/image\/svg\+xml/);
   assert.equal((await state()).tick,16);assert.equal((await state()).people.length,6);assert.equal((await state()).news.length,1);
   assert(await page.locator("#map").isVisible());assert.equal(await page.locator("#map").count(),1);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
@@ -352,9 +383,9 @@ async function checkView(browser,base,width,height,scope){
     assert.equal(await pin.evaluate(el=>getComputedStyle(el).position),"fixed");
     const mapRect=await page.locator("#map").boundingBox(),dock=await pin.boundingBox(),viewport=await page.evaluate(()=>innerHeight);
     assert(mapRect.y>=0&&mapRect.y+mapRect.height<=viewport);
-    assert(mapRect.width<initialMapSize.width*.88,"Dock map is meaningfully smaller");
-    assert(dock.height<viewport*.43,"Dock leaves most of the screen for reading");
-    assert(mapRect.width>=Math.min(viewport*.59,width*.49,780),"Dock uses extra space");
+    assert(mapRect.width<initialMapSize.width*.94,"Dock map is meaningfully smaller");
+    assert(dock.height<viewport*.47,"Dock leaves most of the screen for reading");
+    assert(Math.abs(mapRect.width-Math.min(viewport*.66,width*.55,858))<2,"Dock uses extra space");
     assert(Math.abs(mapRect.x+mapRect.width/2-dock.width/2)<3,"Map is centered");
     assert(await page.locator(".mobile-map-clock").isVisible());
     assert(await page.locator(".desktop-nav").isVisible());
@@ -362,6 +393,21 @@ async function checkView(browser,base,width,height,scope){
     assert.equal(await page.locator("#map").count(),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    };
+   await checkPin();
+   const beforeToggle=await state();
+   const noInnerScroll=()=>page.locator("#interventionBody").evaluate(el=>el.clientHeight>0&&el.scrollHeight<=el.clientHeight+1);
+   assert(await noInnerScroll(),"All interventions and the sandbox note fit");
+   await page.locator("#toolToggle").click();
+   assert(await page.locator(".desktop-nav").isHidden());
+   assert(await page.locator("#toTown").isVisible());
+   assert(await page.locator("#dockPost").isVisible());
+   const enlarged=await page.locator("#map").boundingBox();
+   assert(Math.abs(enlarged.width-Math.min(height*.72,width*.60,936))<2);
+   assert(Math.abs(enlarged.x+enlarged.width/2-width/2)<3);
+   assert(await noInnerScroll());
+   await page.screenshot({path:path.join(screenshots,width+"-larger-map.png")});
+   await page.locator("#toolToggle").click();
+   assert.deepEqual(await state(),beforeToggle);
    await checkPin();
    assert(Math.abs((await page.locator("#residentsPanel").boundingBox()).y-(await pin.boundingBox()).height)<32,"No gap below compact map");
    await page.evaluate(()=>scrollBy(0,65));
@@ -577,6 +623,7 @@ async function checkView(browser,base,width,height,scope){
    assert(await page.locator("#encounters .symbol svg").first().isVisible());
    const chat=await page.locator("#devChat").textContent();
    assert.match(chat,/Sunpatch Garden.*Mara.*Juniper/);
+   assert.deepEqual(await page.locator("#encounters article").last().locator("[data-speaker]").allTextContents(),["Mara","Juniper","Mara","Juniper"]);
    assert(chat.includes(await page.locator("#encounterStatus").textContent()));
    assert.equal((await state()).socialSeq,undefined);
    assert.equal(await page.locator('[data-event="puppy"]').count(),1);
@@ -648,7 +695,9 @@ async function checkView(browser,base,width,height,scope){
   const scope=JSON.parse(match[1]);if(process.env.PREVIEW_URL)assert.equal(scope,"preview:"+process.env.EXPECTED_PREVIEW_BRANCH);
   await denied(base);
   browser=await chromium.launch();
-  const runs=await Promise.allSettled([[1360,900],[1024,768],[390,844]].map(([w,h])=>checkView(browser,base,w,h,scope)));
+  const layouts=[[1360,900],[1024,768],[390,844]].map(([w,h])=>checkView(browser,base,w,h,scope));
+  if(!process.env.PREVIEW_URL)layouts.push(checkLiveNavigation(browser,base));
+  const runs=await Promise.allSettled(layouts);
   for(const run of runs)if(run.status==="rejected")console.error(run.reason);
   assert(runs.every(run=>run.status==="fulfilled"),"One or more browser layouts failed");
   console.log("Preview browser checks passed; both APIs denied GET and POST.");

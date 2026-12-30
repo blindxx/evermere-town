@@ -250,9 +250,38 @@ const exchanges={
   "At the kitchen door.","The end of the dock.","Under a flowerpot.","At a point we can measure.","On the back of a library card.",""]
 };
 const personal=["mara","finn","juniper","otto","bea","pip"];
+// The first reply varies by resident. The next two turns stay on that topic.
+// Old records have no turns field and keep the exact exchange visitors saw.
+const followUps={
+ square:["Do you have to say the wish out loud?","Only if you want the ducks to hear it."],
+ bakery:["And if it rains halfway through lunch?","We’ll picnic under the table at the inn."],
+ garden:["Should we leave the laces in?","Of course. Something might need to climb."],
+ workshop:["I’ll draw up a plan on this napkin.","Leave a corner for the on switch."],
+ library:["Save me a place beside you?","Look for the chair with the squeaky leg."],
+ river:["It’s gone all wobbly.","That’s my fault. I dipped a toe in."],
+ inn:["Shall I pour us a cup?","Please. I’ll warm my hands on mine."],
+ rain:["Listen. There’s a little beat behind it.","That’s a drip landing in a tin pail."],
+ puppy:["There goes one ear. Did you see?","I did. Let’s give the little thing a minute."],
+ tired:["Just till that cloud clears the rooftops.","I hope it’s a slow one."],
+ wary:["Thanks. I needed that.","Take your time."],
+ familiar:["Shall we meet by the fountain after lunch?","I’ll be on the sunny side."],
+ lunch:["My half comes with a rather squashed pear.","Good. Mine comes with a spoon."],
+ after:["Let’s start over after a little quiet.","I’d like that."],
+ mara:["You can have the end of the next loaf.","I’ll bring the butter."],
+ finn:["My best one has a white stripe all the way round.","Bring it tomorrow. I’d like to see that."],
+ juniper:["I’ll try a little patch beside the gate.","I’ll be the first to look when it blooms."],
+ otto:["Maybe I should start with a very small bell.","Try it on a day when nobody’s napping."],
+ bea:["I’ve left a space in the margin for a drawing.","I’ll sharpen a pencil."],
+ pip:["And where do we put the treasure?","Somewhere we’ll remember this time."]
+};
 function dialogue(e){
- const lines=exchanges[e.topic];
- return [{id:e.ids[0],text:lines[0]},{id:e.ids[1],text:lines[1+e.ids[1]]}];
+ const [a,b]=e.ids,lines=exchanges[e.topic];
+ const exchange=[{id:a,text:lines[0]},{id:b,text:lines[1+b]}];
+ if(e.turns===4){
+  const [question,reply]=followUps[e.topic];
+  exchange.push({id:a,text:question},{id:b,text:reply});
+ }
+ return exchange;
 }
 function validChats(s){
  if(s.chats===undefined)return true;
@@ -262,7 +291,7 @@ function validChats(s){
   if(!e||!Number.isSafeInteger(e.tick)||e.tick<=prev||e.tick>s.tick||e.id!=="chat-"+e.tick||
      e.kind!=="chat"||!publicPlace(e.loc)||!Array.isArray(e.ids)||e.ids.length!==2||
      !e.ids.every(residentId)||e.ids[0]===e.ids[1]||typeof e.topic!=="string"||
-     !Object.hasOwn(exchanges,e.topic)||Object.keys(e).length!==6)return false;
+     !Object.hasOwn(exchanges,e.topic)||Object.keys(e).length!==(e.turns===4?7:6))return false;
   if(personal.includes(e.topic)&&personal[e.ids[0]]!==e.topic)return false;
   if(publicPlace(e.topic)&&e.loc!==e.topic||e.topic==="puppy"&&e.loc!=="garden")return false;
   prev=e.tick;
@@ -313,7 +342,7 @@ function writeChat(s,a,b,forced=false){
  const topic=topics.find(key=>!recent.some(e=>e.topic===key))||
   topics.find(key=>!recent.some(e=>e.topic===key&&e.ids[1]===b))||(forced&&loc);
  if(!topic)return;
- history.push({id:"chat-"+s.tick,tick:s.tick,kind:"chat",ids:[a,b],loc,topic});
+ history.push({id:"chat-"+s.tick,tick:s.tick,kind:"chat",ids:[a,b],loc,topic,turns:4});
  if(history.length>CHAT_LIMIT)history.shift();
  s.chats=history;
 }
