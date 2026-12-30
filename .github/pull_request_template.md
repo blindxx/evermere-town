@@ -13,7 +13,7 @@ In scope:
 Out of scope:
 Reuse and risks:
 Done when:
-Owner approval: <date, plus a quote or link> (required for Major)
+Owner approval: <date, plus a quote or link> (required for Standard and Major)
 
 ## Status
 
