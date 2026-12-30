@@ -9,6 +9,7 @@ Any agent (GPT, Claude Code, Codex) should be able to continue approved work fro
 | Director final review and code review findings | That PR's comments and reviews |
 | Approved work that has no PR yet | An open GitHub issue holding the Director scope |
 | Direction, phase order and creative vision | `ROADMAP.md`: the Vision and the section the PR names |
+| Scott's ideas for later (not approved) | The "Future ideas" issue, #11 |
 | Standing engineering, testing and review rules | `AGENTS.md` |
 | How the code works and how to run the checks | `README.md` |
 | Proposed cleanup (not approved) | `docs/technical-debt.md` |

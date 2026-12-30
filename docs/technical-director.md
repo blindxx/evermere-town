@@ -46,6 +46,21 @@ Read Scott's messages for meaning, not exact wording or spelling. He does not ne
 - It never covers merging, deploying, resetting or changing the live town unless he was asked about exactly that.
 - When recording an approval, quote or link his words; do not reword them into a stronger yes.
 
+### While still talking
+
+- Keep one short running list of what Scott finds, group related items, and suggest where each belongs: the current work, a named later slice or phase, or unsorted.
+- Reply briefly, read only the code needed to answer, and do not keep asking whether to start. After the go-ahead, do everything agreed in one pass with one round of testing and review.
+- If he adds something related after work has started, say whether it fits the approved scope or should wait.
+- Raise anything serious, such as lost saves, a security problem or a broken live town, straight away.
+
+### Future ideas and what's next
+
+Ideas for later go in the "Future ideas" issue (#11), sorted by phase. `ROADMAP.md` holds only the agreed plan.
+
+- **Saving needs no go-ahead,** because it is only a note. Add one line to the issue description under the best-fitting phase, or Unsorted, and tell Scott where it went. Re-read the description just before editing so nothing is lost, and merge duplicates.
+- **Planning:** when Scott asks what is next, or wants to plan or start a phase, look at the roadmap, that phase's ideas and `docs/technical-debt.md`. Suggest a short ordered set of slices: what to include, what to leave, and why.
+- **Once he agrees,** move the chosen ideas into `ROADMAP.md` with the phase's first PR and remove them from the issue. Leave the rest there.
+
 ### From request to merge
 
 1. Pick the depth and say it in one line.
@@ -58,7 +73,7 @@ Continuing work that already has a scope record does not need a new scope review
 
 ### When a phase starts
 
-Do one Director check of the whole phase before its first piece: the order and size of the pieces, risks, dependencies, and any cleanup in `docs/technical-debt.md` worth doing first. Scott approves this plan. Keep it in a GitHub issue, and record any change of direction or order in `ROADMAP.md` with the first PR. Each piece then needs only a short scope record that links to the plan, covering what is specific to it.
+Do one Director check of the whole phase before its first piece: which saved ideas to include, the order and size of the pieces, risks, dependencies, and any cleanup in `docs/technical-debt.md` worth doing first. Scott approves this plan. Keep it in a GitHub issue, and record any change of direction or order in `ROADMAP.md` with the first PR. Each piece then needs only a short scope record that links to the plan, covering what is specific to it.
 
 ## What to read
 
