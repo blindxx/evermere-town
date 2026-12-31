@@ -203,12 +203,14 @@ async function checkMap(browser,base,width,height,reducedMotion){
   }
   // One real encounter, described the same way everywhere until it ends.
   if(phone)await page.locator('[data-mobile-tab="town"]').tap();
-  await page.evaluate(()=>{
+  const encounter=await page.evaluate(()=>{
    action("reset",{confirm:true});scrollTo(0,0);
    action("stageEncounter",{kind:"repair",first:0,second:2,loc:"garden"});
    selected=0;openResident=0;refresh();
+   return s.social.at(-1).id;
   });
-  const cue=page.locator(".map-cue").first();
+  // Another pair may start talking first, so wait for this one's own bubble.
+  const cue=page.locator("#cue-"+encounter);
   await cue.waitFor({state:"visible",timeout:25000});
   const wording=()=>page.evaluate(()=>["residentActivity0","currentActivity","followedActivity","residentActivity2"].map(id=>document.getElementById(id).textContent));
   assert.deepEqual(await wording(),["Apologizing to Juniper","Apologizing to Juniper"," · Sunpatch Garden · Apologizing to Juniper","Listening to Mara’s apology"]);
