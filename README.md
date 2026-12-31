@@ -30,7 +30,7 @@ Live Redis, HTTPS deployment and real browser verification must be completed aft
 
 ### Phase 3B.0 testing
 
-**Browser QA.** GitHub Actions runs the Node tests and Playwright desktop (1360×900 and 1024×768) and phone (390×844 and 360×740) checks on PRs and main. The browser suite starts a local preview fixture using the actual preview mode and API handlers. It checks navigation, profile selection, guide, saved state, reload, catch-up, pause, reset, and both direct API denials; the page must make zero API requests. Its screenshots contain only disposable sandbox history and can be downloaded from the workflow artifacts.
+**Browser QA.** GitHub Actions runs the Node tests, a formatting check and Playwright desktop (1360×900 and 1024×768) and phone (390×844 and 360×740) checks on PRs and main. The browser suite starts a local preview fixture using the actual preview mode and API handlers. It checks navigation, profile selection, guide, saved state, reload, catch-up, pause, reset, and both direct API denials; the page must make zero API requests. Its screenshots contain only disposable sandbox history and can be downloaded from the workflow artifacts.
 
 Run locally with Node 22:
 

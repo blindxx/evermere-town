@@ -1,0 +1,6 @@
+# Laid out by hand: the page, docs and settings.
+*.html
+*.md
+*.yml
+# Settings, plus old saves and test data that must never change.
+*.json

@@ -31,6 +31,9 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+      - run: npm install --no-save --package-lock=false --ignore-scripts prettier@3.10.3
+      - name: Check code formatting
+        run: npx prettier --check .
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
       - run: npx playwright install --with-deps chromium
       - name: Local preview browser QA
