@@ -23,8 +23,8 @@
   const KINDS = {
     moment: "Friendly moments",
     dispute: "Arguments",
-    repair: "Reconciliations",
-    apology: "Apologies",
+    repair: "Apologies after an argument",
+    apology: "Apologies without a recent argument",
     space: "Choosing to give space",
     gathering: "Gatherings",
   };
@@ -369,6 +369,9 @@
         .map(entry)
         .reverse();
 
+    // The lowest score that carries each mood, so that a change has a direction.
+    const rank = (label) =>
+      Array.from({ length: 101 }, (_, mood) => T.mood({ mood })).indexOf(label);
     const residents = town.people.flatMap((a, i) => {
       if (chosen.length && !chosen.includes(i)) return [];
       const shift = T.lastMoodChange(a);
@@ -391,7 +394,16 @@
               "."
             : "None in the last three town hours.",
           since: shift
-            ? T.mood(a) + " since " + when(shift.tick) + ": " + T.shiftReason(shift, i) + "."
+            ? (rank(shift.to) > rank(shift.from) ? "Rose" : "Fell") +
+              " from " +
+              shift.from +
+              " to " +
+              shift.to +
+              " at " +
+              when(shift.tick) +
+              ": " +
+              T.shiftReason(shift, i) +
+              "."
             : "No recorded change explains this mood.",
           chapter: num(a.progress) + " of 100, " + (a.accomplished || 0) + " finished",
         },
@@ -448,11 +460,11 @@
     const repeated = (rows, key) => tally(rows, key).filter(([, n]) => n > 1);
     const repeats = [
       {
-        name: "Same pair",
+        name: "Same pair in encounters",
         rows: repeated(met, (e) => names(e.ids.slice().sort((a, b) => a - b))),
       },
       {
-        name: "Same topic",
+        name: "Same topic in encounters",
         rows: repeated(met, (e) => KINDS[e.kind] + ": " + tidy(e.topic)),
       },
       {

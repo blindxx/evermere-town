@@ -205,6 +205,40 @@ test("the copied text says where each encounter happened and who came to a gathe
   assert(R.text(report).includes(gathering.place + ": " + gathering.text));
 });
 
+test("a change of mood says which way it went, as the town's own scores do", () => {
+  const order = ["Grumpy", "Uneasy", "Quiet", "Content", "Delighted"],
+    seen = new Set();
+  for (let seed = 1; seed <= 12; seed++) {
+    const town = lived(3, seed),
+      { residents } = R.build(town);
+    for (const [i, a] of town.people.entries()) {
+      const shift = T.lastMoodChange(a);
+      if (!shift) continue;
+      const [, way, from, to] = residents[i].since.match(
+        /^(Rose|Fell) from (\w+) to (\w+) at Day /,
+      );
+      assert.deepEqual([from, to], [shift.from, T.mood(a)]);
+      assert.equal(way, order.indexOf(to) > order.indexOf(from) ? "Rose" : "Fell");
+      seen.add(way);
+    }
+  }
+  assert.equal(seen.size, 2);
+});
+
+test("labels say which records they count", () => {
+  const town = lived(20),
+    c = compared(town),
+    kept = (kind) => town.social.filter((e) => e.kind === kind && e.tick > town.social[0].tick);
+  assert.equal(value(c, "Apologies after an argument").value, kept("repair").length);
+  assert.equal(value(c, "Apologies without a recent argument").value, kept("apology").length);
+  const names = R.build(town).repeats.map((group) => group.name);
+  assert.deepEqual(names, [
+    "Same pair in encounters",
+    "Same topic in encounters",
+    "Same spoken words",
+  ]);
+});
+
 test("staged encounters and older mood rules are labeled", () => {
   const town = lived(3);
   T.tick(town, { kind: "dispute", ids: [3, 5], loc: "bakery" });
