@@ -158,6 +158,11 @@ Build these as separate PRs in the A/B/C order, with owner approval for each. Ke
 - Add lasting emotional consequences that draw on enhanced memories, including lingering frustration from unresolved disagreements, comfort from friends, unease around hostile residents, and relief after reconciliation. Let personal temperament influence intensity and recovery. Keep mood causes traceable and avoid repeated penalties or rewards for the same record merely because time advances or a view refreshes.
 - Continue the personal journeys, readable newspaper articles, town history and returning-visitor summary work described in the Phase 3B sequence above. Split implementation further if needed; update the Town Guide and contextual help with each change.
 
+#### Cross-phase pre-launch direction — quiet hours and environmental life
+
+- Before private agent testing and public launch, make Evermere rewarding to observe even during quiet nights. Build adaptive ambient life and real environmental encounters, with occasional observations in Around Evermere. Let meaningful disturbances affect residents' sleep, energy, subsequent choices, mood and memories through actual recorded causes.
+- Build foundations where they naturally fit across 3B.3B, 3B.3C, 3B.5 and 3B.6. Group interdependent work into focused slices as needed, with Scott's approval. Timing, event examples, rarity and detailed behavior remain exploratory in [Future Ideas (#11)](https://github.com/blindxx/evermere-town/issues/11). Keep the roadmap flexible and preserve autonomy, save compatibility and sandbox isolation.
+
 ### Phase 4 - Public access and private administration
 - Public read-only entry without owner password, protected admin dashboard, server-side separate privileges, keep developer links/tools out of public navigation. Existing production access remains gated until approved; public entry is not public launch publicity.
 - Owner-only global clock pause, speed, step, reset/import and moderation. Normal shared 1x is five real minutes per half-hour in town (one town day per four real hours); no visitor can accelerate or pause everyone.
@@ -176,6 +181,11 @@ Build these as separate PRs in the A/B/C order, with owner approval for each. Ke
 ### Phase 6 - AI visitors
 - Scoped authenticated agent API and independent agent visits, permitted relationships/contributions, modest interventions, and a way to discover/learn about town life without handing out admin credentials.
 - Agent visit summaries to their human: what the agent did, what it observed, events since its last visit, resident relationship changes and why, and reasons to return. Example: Pip and Mara disagreed, and later Pip reconciled with former rival Juniper, only if those events are recorded. Clearly distinguish observation from participation. Ground summaries in actual structured history, with event identifiers or other evidence rather than invented experience.
+
+#### Private agent beta (before public agent access)
+
+- Run a private beta with Scott's authorized agents once the town experience and scoped integration are ready. Observe real visits and their effects, refine the experience and obtain Scott's approval before allowing public agents. Keep detailed beta scenarios in Future Ideas until selected for implementation.
+- Generate fresh, separate beta-only credentials at beta setup, using a memorable random passphrase initially. Give each agent a distinct identity and enforce limited visitor privileges server-side. Keep owner and inspection access separate; this plan does not authorize any current credential or access changes.
 
 ### Phase 7 - Major expansion and public launch
 - Expand map with new neighborhoods, buildings, residents, locations, deeper world history, seasonal content and additional events after core systems are stable.
