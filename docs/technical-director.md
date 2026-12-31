@@ -87,7 +87,7 @@ Keep the approved plan in a GitHub issue, and record any change of direction or 
 Start small and stop when you can decide. For a Director review, this replaces reading the full roadmap.
 
 1. The request, plan or PR description, including any earlier Director record.
-2. The matching `ROADMAP.md` section only (`grep -n '^#' ROADMAP.md`) and the `AGENTS.md` rules that apply.
+2. The matching `ROADMAP.md` section and its Still in force list only (`grep -n '^#' ROADMAP.md`) and the `AGENTS.md` rules that apply.
 3. For a final review: `git diff --stat <base>...<head>`, then the diff.
 4. Only the functions the change touches or should reuse. Search by name; do not read `public/app.js`, `public/engine.js` or `public/style.css` end to end.
 5. `docs/technical-debt.md` when the change touches a listed area. A phase review always reads it, along with that phase's ideas in #11.
