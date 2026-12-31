@@ -86,7 +86,11 @@ async function checkMap(browser,base,width,height,reducedMotion){
    return {x:r.left+p.x*r.width/1000,y:r.top+(p.y-17)*r.height/660};
   },id);
   const press=async({x,y})=>phone?page.touchscreen.tap(x,y):page.mouse.click(x,y);
-  const settle=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  // Let the map finish docking, which takes longer on a busy machine, then draw twice.
+  const settle=()=>page.evaluate(async()=>{
+   await Promise.allSettled(document.querySelector(".map-scene").getAnimations().map(a=>a.finished));
+   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+  });
   // Everything a map interaction must leave alone.
   const place=()=>page.evaluate(()=>[scrollY,document.querySelector("#residentsBody").scrollTop,document.querySelector("#newsStories").scrollTop,
    document.body.dataset.mobileView,document.body.classList.contains("desktop-map-docked"),document.activeElement===document.body]);
@@ -131,7 +135,9 @@ async function checkMap(browser,base,width,height,reducedMotion){
    await press(await at(1));await settle();await contained("scrolled map");
    assert.deepEqual(await place(),scrolled);
    // The same neighbor closes the tip, and so does the page around the map.
+   await page.waitForFunction(()=>!ring);
    await press(await at(1));await settle();assert(await tip.isHidden());
+   assert(await page.evaluate(()=>!ring),"Closing a tip does not repeat the ring");
    await press(await at(1));await settle();assert(await tip.isVisible());
    await page.locator("#aroundHeading").tap({position:{x:4,y:4}});await settle();
    assert(await tip.isHidden());
@@ -164,7 +170,7 @@ async function checkMap(browser,base,width,height,reducedMotion){
    // Switching an open profile near the end of the list used to scroll far away.
    await page.locator('[data-mobile-tab="residents"]').tap();
    await page.locator("#residentButton3").tap();
-   await page.evaluate(()=>{scrollBy(0,150);document.activeElement.blur();});await settle();
+   await page.evaluate(()=>{scrollBy(0,250);document.activeElement.blur();});await settle();
    await sweep("open profile");
    await press(await at(0));await page.waitForTimeout(150);
    assert(await page.locator("#residentSlot0 #profile").isVisible(),"An open profile follows the selected neighbor");
@@ -185,7 +191,7 @@ async function checkMap(browser,base,width,height,reducedMotion){
    // The miniature follows the same rules, with and without an open profile.
    await page.evaluate(()=>scrollTo(0,document.querySelector("#mapSlot").getBoundingClientRect().top+scrollY+innerHeight*.45));
    await page.waitForFunction(()=>document.body.classList.contains("desktop-map-docked"));
-   await page.waitForTimeout(800);
+   await settle();
    await sweep("mini map");
    await page.locator("#residentButton3").evaluate(el=>el.click());
    await page.evaluate(()=>{document.querySelector("#residentsBody").scrollTop=60;document.activeElement.blur();});await settle();
@@ -200,13 +206,17 @@ async function checkMap(browser,base,width,height,reducedMotion){
    await page.waitForFunction(()=>!document.body.classList.contains("reading-post")&&document.activeElement.id==="residentButton5");
    await page.evaluate(()=>scrollTo(0,0));
    await page.waitForFunction(()=>!document.body.classList.contains("desktop-map-docked"));
+   await settle();
   }
   // One real encounter, described the same way everywhere until it ends.
   if(phone)await page.locator('[data-mobile-tab="town"]').tap();
   const encounter=await page.evaluate(()=>{
-   action("reset",{confirm:true});scrollTo(0,0);
-   action("stageEncounter",{kind:"repair",first:0,second:2,loc:"garden"});
-   selected=0;openResident=0;refresh();
+   // Taps pick the nearest neighbor, so keep the garden to this pair.
+   do{
+    action("reset",{confirm:true});
+    action("stageEncounter",{kind:"repair",first:0,second:2,loc:"garden"});
+   }while(s.people.some((a,i)=>i!==0&&i!==2&&a.loc==="garden"));
+   scrollTo(0,0);selected=0;openResident=0;refresh();
    return s.social.at(-1).id;
   });
   // Another pair may start talking first, so wait for this one's own bubble.
@@ -239,6 +249,8 @@ async function checkMap(browser,base,width,height,reducedMotion){
   await press(center);await settle();
   await page.locator("#tipRead").click();
   assert(await page.locator("#encounters .exchange").last().evaluate(el=>el===document.activeElement));
+  // The mouse may now rest on another pair's bubble. An opened tip would survive leaving the map.
+  if(!phone){await page.mouse.move(4,4);await settle();}
   assert(await tip.isHidden());
   // Pausing retires the bubble. Ordinary life resumes in every view at once.
   await page.evaluate(()=>{scrollTo(0,0);selectResident(0);});
@@ -247,6 +259,22 @@ async function checkMap(browser,base,width,height,reducedMotion){
   assert.equal(await page.locator(".map-cue").count(),0);
   assert.deepEqual(await wording(),["Out for a visit","Out for a visit"," · Sunpatch Garden · Out for a visit","Out for a visit"]);
   assert.match(await tip.innerText(),/Out for a visit/);
+  if(phone){
+   // The following bar is hidden here, so a bubble that ends hands the keyboard to the current tab.
+   const next=await page.evaluate(()=>{
+    action("pause",{paused:false});
+    action("stageEncounter",{kind:"dispute",first:0,second:2,loc:"garden"});
+    return s.social.at(-1).id;
+   });
+   await page.locator('[data-mobile-tab="residents"]').tap();
+   const again=page.locator("#cue-"+next);
+   await again.waitFor({state:"visible",timeout:25000});
+   await again.focus();await page.keyboard.press("Enter");
+   assert(await page.locator("#tipRead").evaluate(el=>el===document.activeElement));
+   await page.evaluate(()=>action("pause",{paused:true}));await settle();
+   assert(await tip.isHidden());
+   assert(await page.locator('[data-mobile-tab="residents"]').evaluate(el=>el===document.activeElement),"The keyboard keeps its place when a bubble ends");
+  }
   assert.deepEqual(apiCalls,[]);assert.deepEqual(errors,[]);
   console.log(width+"x"+height+" ("+reducedMotion+" motion): map selection, tips, bubbles and activity wording passed.");
  }catch(error){

@@ -840,7 +840,9 @@ function hideTip(){
  // Do not strand the keyboard when a bubble ends or its tip is dismissed.
  if(focused){
   returningFocus=true;
-  (cue||$("followedName")).focus({preventScroll:true});
+  // The following bar is hidden in the other phone views.
+  const visible=isResidentMobile()&&mobileView!=="town"?document.querySelector('[data-mobile-tab="'+mobileView+'"]'):$("followedName");
+  (cue||visible).focus({preventScroll:true});
   returningFocus=false;
  }
 }
@@ -1011,7 +1013,7 @@ canvas.addEventListener("click",e=>{
  // A second tap on the same neighbor puts the tip away.
  const close=touched&&tip?.pinned&&tip.person===i;
  followOnMap(i);
- if(touched||isResidentMobile())ring={person:i,start:performance.now()};
+ if(!close&&(touched||isResidentMobile()))ring={person:i,start:performance.now()};
  if(close)hideTip();
  else showTip({person:i,pinned:touched});
 });
