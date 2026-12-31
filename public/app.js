@@ -583,11 +583,11 @@ function updatePostLink(onLatest){
  }
  const unread=!!marker&&marker!==readStory;
  const major=unread&&["Milestones","Town traditions"].includes(latest.kind);
- $("postLabel").textContent=major?"Breaking news · Evening Post":"Evening Post";
+ $("postLabel").textContent=major?"Breaking news · Evermere Post":"Evermere Post";
  $("unread").hidden=!unread;
  $("postHeadline").textContent=latest?.title||"Browse editions";
- $("dockPost").textContent=unread?"Evening Post · New":"Evening Post";
- $("postLink").title=latest?.title||"Evening Post";
+ $("dockPost").textContent=unread?"The Post · New":"The Post";
+ $("postLink").title=latest?.title||"Evermere Post";
  document.querySelectorAll('[data-mobile-tab="news"]').forEach(b=>b.classList.toggle("has-news",unread));
 }
 function newspaper(){

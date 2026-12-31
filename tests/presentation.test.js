@@ -177,3 +177,20 @@ test("map cues and residents no longer carry native tooltips or a crosshair",()=
  assert.doesNotMatch(read("app.js"),/canvas\.title|button\.title=description|crosshair/);
  assert.doesNotMatch(read("style.css"),/crosshair/);
 });
+test("the newspaper uses one name in the masthead, header, mini map and guide",()=>{
+ const file=name=>fs.readFileSync(path.join(__dirname,"../public",name),"utf8"),html=file("index.html");
+ assert.match(html,/<h2 id="newsHeading" tabindex="-1">The Evermere<br> Post<\/h2>/);
+ assert.match(html,/<strong id="postLabel">Evermere Post<\/strong>/);
+ assert.match(html,/<button id="dockPost"[^>]*>The Post<\/button>/);
+ assert.match(html,/data-mobile-tab="news"[^>]*><span[^>]*>[^<]*<\/span>News<\/button>/);
+ for(const name of ["index.html","app.js","guide.js","engine.js","chronicle.js"])assert.doesNotMatch(file(name),/Evening Post/);
+ assert.match(globalThis.TownGuide.content("newspaper",T),/<h3>The Evermere Post<\/h3><p>Open the Evermere Post /);
+ // Unread and breaking headlines change the labels, never the name.
+ const page=openPage(false),labels=(kind,read)=>{
+  page.run("s.news[0].kind="+JSON.stringify(kind)+";readStory="+(read?"JSON.stringify([s.news[0].day,s.news[0].id,s.news[0].title])":'"older"')+";updatePostLink(false)");
+  return [page.elem("postLabel").textContent,page.elem("dockPost").textContent];
+ };
+ assert.deepEqual(labels("Town news",true),["Evermere Post","The Post"]);
+ assert.deepEqual(labels("Town news",false),["Evermere Post","The Post · New"]);
+ assert.deepEqual(labels("Milestones",false),["Breaking news · Evermere Post","The Post · New"]);
+});

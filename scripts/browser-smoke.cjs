@@ -201,7 +201,7 @@ async function checkMap(browser,base,width,height,reducedMotion){
    await page.waitForFunction(()=>document.activeElement.id==="residentButton5");
    await page.locator("#dockPost").click();await settle();
    await page.evaluate(()=>document.activeElement.blur());
-   await sweep("Evening Post map");
+   await sweep("Evermere Post map");
    await page.locator("#followedName").click();
    await page.waitForFunction(()=>!document.body.classList.contains("reading-post")&&document.activeElement.id==="residentButton5");
    await page.evaluate(()=>scrollTo(0,0));
@@ -386,8 +386,10 @@ async function checkView(browser,base,width,height,scope){
    assert(!(await page.locator("#profile").isVisible()));
    assert(!(await page.locator("#newsPanel").isVisible()));
    assert(await page.locator("#unread").isVisible());
+   assert.match(await page.locator("#postLabel").innerText(),/^(Breaking news · )?Evermere Post$/);
    await page.locator("#postLink").click();
    assert(await page.locator("#newsPanel").isVisible());
+   assert.equal((await page.locator("#newsHeading").innerText()).replace(/\s+/g," ").trim(),"The Evermere Post");
    await page.locator("#toTown").click();
    assert(!(await page.locator("#unread").isVisible()));
    await page.locator("#toolToggle").click();
@@ -633,6 +635,7 @@ async function checkView(browser,base,width,height,scope){
    assert(await page.locator(".desktop-nav").isHidden());
    assert(await page.locator("#toTown").isVisible());
    assert(await page.locator("#dockPost").isVisible());
+   assert.match(await page.locator("#dockPost").innerText(),/^The Post( · New)?$/);
    const enlarged=await page.locator("#map").boundingBox();
    assert(Math.abs(enlarged.width-Math.min(height*.72,width*.60,936))<2);
    assert(Math.abs(enlarged.x+enlarged.width/2-width/2)<3);
