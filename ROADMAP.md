@@ -1,12 +1,12 @@
 # Evermere - Project direction and continuation handoff
 
-This is the canonical, living roadmap for Evermere Town. At the beginning of a new development chat, read this file, AGENTS.md and README.md from the current GitHub branch. Check the actual PR, deployment and test status before claiming a phase is complete. Update this roadmap whenever Scott approves a new direction or changes the scope. Future ideas are not current implemented capabilities or permission to advance a phase.
+This is the canonical, living roadmap for Evermere Town. At the beginning of a new development chat, read this file, AGENTS.md and README.md from the current GitHub branch. Check the actual PR, deployment and test status before claiming a phase is complete. Update this roadmap whenever Scott approves a new direction or changes the scope. Future ideas are not current implemented capabilities or permission to advance a phase. The roadmap is a flexible development guide. Its order and scope may be adjusted with owner approval.
 
 ## Vision
 
 Evermere is an original, persistent, cozy miniature town with autonomous residents and stories worth following. Its founding prototype began December 24, 2026. The core loop is **see it, understand it, remember it**: visible resident actions, understandable motivations and relationships, and meaningful recorded consequences. Humans and future AI visitors should have a reason to return even when they are not actively controlling anything. Residents remain autonomous; visitors influence the town rather than direct every decision.
 
-Keep the warm illustrated art direction, simple controls, and practical cloud usage. No paid AI API is required for the autonomous simulation. Make common statuses readable at a glance without memorizing numbers; exact values remain available for interested visitors. Do not fabricate visual events or stories that the simulation did not produce.
+Keep the warm illustrated art direction, simple controls, and practical cloud usage. No paid AI API is required for the autonomous simulation. Make common statuses readable at a glance without memorizing numbers; exact values remain available for interested visitors. Do not fabricate visual events or stories that the simulation did not produce. Prioritize making the town’s stories understandable through visible activity and concise contextual information. Reserve the Town Guide for deeper explanations.
 
 ## Current town and launch decision
 
@@ -120,9 +120,10 @@ Build these as separate PRs in the A/B/C order, with owner approval for each. Ke
 
 ##### 3B.3A — emotional simulation and mood balancing (current slice)
 
-- Preserve saved encounter outcomes when tuning temperaments. Smooth minor mood fluctuations while letting consequential events have immediate effects. Show the resulting mood in memories and date its cause in the profile. Let real work progress surface on otherwise quiet first mornings.
+- Preserve saved encounter outcomes when tuning temperaments. Smooth minor mood fluctuations while letting consequential events have immediate effects. Keep dated causes and the resulting mood in Personal memories, and describe the current feeling in one short undated line beneath Mood. Let real work progress surface on otherwise quiet first mornings.
 - Explain mood changes in profiles and personal memories using actual influences. Keep routine changes out of Around Evermere. Give new arguments, apologies and some friendly moments four spoken lines alongside the consequences. Vary disputes by place and recent topics. Give the Evening Post more specific headlines and short accounts of real outcomes.
 - Let early risers and late walkers occasionally cross paths. Show occasional solo outings. Show the trip home before sleep or a nap, correct Otto’s detour, and include a resident selector for existing sandbox movement and inspection.
+- Final presentation pass: selecting a resident on either map follows them without moving the page, and their name in the following bar opens the profile. Compact map tips replace native tooltips. A bubble opens a short tip with a link to its full exchange in Around Evermere. The tip, following bar, card and profile describe a visible encounter in the same words, then return to the ordinary activity. Broader activity variety stays in 3B.3B, and the mini chat, resident overview and profile redesign stay in 3B.3C.
 
 - Add individual sleep and wake schedules, occasional late activities, sleeping in after a short night and sustained naps when tired. Keep this in the town clock so ordinary play and catch-up agree.
 - Fix navigation from Around Evermere to a resident so their expanded card stays in view after docking. Keep the Evermere title and flower icon, and include a short page and sharing description.

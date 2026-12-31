@@ -70,6 +70,188 @@ async function checkLiveNavigation(browser,base){
   await page.screenshot({path:path.join(screenshots,"live-navigation-fixture.png")});
  }finally{await page.close();}
 }
+// The map selects and explains. It must never move the page or open a section.
+async function checkMap(browser,base,width,height,reducedMotion){
+ const phone=width<781;
+ const context=await browser.newContext({viewport:{width,height},hasTouch:phone,isMobile:phone,reducedMotion});
+ const page=await context.newPage(),errors=[],apiCalls=[];
+ page.setDefaultTimeout(6500);
+ page.on("pageerror",error=>errors.push(error.message));
+ page.on("request",request=>{if(new URL(request.url()).pathname.startsWith("/api/"))apiCalls.push(request.url());});
+ try{
+  await page.goto(base);
+  await page.waitForFunction(()=>document.querySelector("#cloudGate").hidden&&displayPos.length===6);
+  const at=id=>page.evaluate(id=>{
+   const p=positions[id],r=document.querySelector("#map").getBoundingClientRect();
+   return {x:r.left+p.x*r.width/1000,y:r.top+(p.y-17)*r.height/660};
+  },id);
+  const press=async({x,y})=>phone?page.touchscreen.tap(x,y):page.mouse.click(x,y);
+  const settle=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  // Everything a map interaction must leave alone.
+  const place=()=>page.evaluate(()=>[scrollY,document.querySelector("#residentsBody").scrollTop,document.querySelector("#newsStories").scrollTop,
+   document.body.dataset.mobileView,document.body.classList.contains("desktop-map-docked"),document.activeElement===document.body]);
+  const tip=page.locator("#mapTip");
+  const contained=async label=>{
+   const [box,limit]=await page.evaluate(()=>{
+    const rect=el=>{const {left,top,right,bottom}=el.getBoundingClientRect();return {left,top,right,bottom};};
+    const nav=document.querySelector(".mobile-nav").getBoundingClientRect();
+    return [rect(document.querySelector("#mapTip")),{...rect(document.querySelector("#map")),screen:nav.height?nav.top:innerHeight}];
+   });
+   assert(box.right-box.left>50&&box.left>=limit.left-1&&box.right<=limit.right+1&&box.top>=Math.max(0,limit.top)-1&&
+    box.bottom<=Math.min(limit.screen,limit.bottom)+1,label+" tip left the map: "+JSON.stringify([box,limit]));
+  };
+  // Paused neighbors stand still at the outermost places on the map.
+  await page.evaluate(()=>{
+   action("pause",{paused:true});
+   ["home0","home1","home2","river","inn","home5"].forEach((loc,person)=>action("move",{person,loc}));
+  });
+  await settle();
+  const sweep=async label=>{
+   const before=await place();
+   for(let id=0;id<6;id++){
+    await press(await at(id));await settle();
+    const name=await page.locator("#residentButton"+id+" b").evaluate(el=>el.firstChild.data);
+    assert.equal(await page.locator("#followedName").textContent(),name,label);
+    assert.deepEqual((await tip.innerText()).split("\n"),[name,"Exploring "+await page.evaluate(id=>Town.LOC[s.people[id].loc].name,id)],label);
+    await contained(label+" "+name);
+    assert.deepEqual(await place(),before,label+": selecting "+name+" moved the page");
+   }
+   // Open ground dismisses the tip and moves nothing.
+   const river=await page.evaluate(()=>{const r=document.querySelector("#map").getBoundingClientRect();return {x:r.left+r.width*.72,y:r.top+r.height*.82};});
+   await press(river);await settle();
+   assert(await tip.isHidden(),label+": tapping open ground closes the tip");
+   assert.deepEqual(await place(),before);
+  };
+  await sweep("full map");
+  assert(await page.locator("#profile").isHidden(),"Following does not open a profile");
+  if(phone){
+   // Partly scrolled away: stay inside what is still on screen.
+   await page.evaluate(()=>scrollTo(0,document.querySelector("#map").getBoundingClientRect().top+scrollY+30));await settle();
+   const scrolled=await place();
+   await press(await at(1));await settle();await contained("scrolled map");
+   assert.deepEqual(await place(),scrolled);
+   // The same neighbor closes the tip, and so does the page around the map.
+   await press(await at(1));await settle();assert(await tip.isHidden());
+   await press(await at(1));await settle();assert(await tip.isVisible());
+   await page.locator("#aroundHeading").tap({position:{x:4,y:4}});await settle();
+   assert(await tip.isHidden());
+   assert.equal(await page.locator("#followedName").textContent(),"Finn");
+   // The golden ring is brief, and holds still when motion is reduced.
+   const ringPixels=()=>page.evaluate(()=>{
+    const p=positions[3];
+    return ctx.getImageData(p.x-60,p.y-75,120,130).data.reduce((sum,v,i)=>(sum*31+v+i)>>>0,7);
+   });
+   await page.waitForFunction(()=>!ring);
+   await page.evaluate(()=>scrollTo(0,0));
+   await press(await at(3));await settle();
+   assert(await page.evaluate(()=>ring?.person===3),"A tap shows the ring");
+   await page.screenshot({path:path.join(screenshots,width+"-"+reducedMotion+"-ring.png")});
+   if(reducedMotion==="reduce"){
+    // The town is paused, so only a moving ring could change these pixels.
+    await press(await at(3));await settle();
+    const still=await ringPixels();
+    await page.waitForTimeout(250);
+    assert(await page.evaluate(()=>!!ring));
+    assert.equal(await ringPixels(),still,"Reduced motion keeps the ring still");
+   }
+   await page.waitForFunction(()=>!ring,null,{timeout:2500});
+   for(const view of ["events","news"]){
+    await page.locator('[data-mobile-tab="'+view+'"]').tap();
+    await page.evaluate(()=>scrollTo(0,120));await settle();
+    await page.evaluate(()=>document.activeElement.blur());
+    await sweep(view+" mini map");
+   }
+   // Switching an open profile near the end of the list used to scroll far away.
+   await page.locator('[data-mobile-tab="residents"]').tap();
+   await page.locator("#residentButton3").tap();
+   await page.evaluate(()=>{scrollBy(0,150);document.activeElement.blur();});await settle();
+   await sweep("open profile");
+   await press(await at(0));await page.waitForTimeout(150);
+   assert(await page.locator("#residentSlot0 #profile").isVisible(),"An open profile follows the selected neighbor");
+   await page.screenshot({path:path.join(screenshots,width+"-"+reducedMotion+"-map-tip.png")});
+  }else{
+   const cursor=()=>page.locator("#map").evaluate(el=>getComputedStyle(el).cursor);
+   const finn=await at(1);
+   await page.mouse.move(finn.x,finn.y);await settle();
+   assert.equal(await cursor(),"pointer");assert(await tip.isVisible());await contained("hover");
+   assert(await tip.evaluate(el=>el.scrollWidth<=el.clientWidth));
+   await page.screenshot({path:path.join(screenshots,width+"-map-tip.png")});
+   await page.keyboard.press("Escape");assert(await tip.isHidden(),"Escape dismisses a hovered tip");
+   await page.mouse.move(finn.x+90,finn.y);await settle();
+   assert.equal(await cursor(),"default");
+   await page.mouse.move(finn.x,finn.y);await settle();assert(await tip.isVisible());
+   await page.mouse.move(4,4);await settle();assert(await tip.isHidden());
+   assert.equal(await page.locator("#map").getAttribute("title"),null);
+   // The miniature follows the same rules, with and without an open profile.
+   await page.evaluate(()=>scrollTo(0,document.querySelector("#mapSlot").getBoundingClientRect().top+scrollY+innerHeight*.45));
+   await page.waitForFunction(()=>document.body.classList.contains("desktop-map-docked"));
+   await page.waitForTimeout(800);
+   await sweep("mini map");
+   await page.locator("#residentButton3").evaluate(el=>el.click());
+   await page.evaluate(()=>{document.querySelector("#residentsBody").scrollTop=60;document.activeElement.blur();});await settle();
+   await sweep("open profile");
+   assert(await page.locator("#residentSlot5 #profile").isVisible(),"An open profile follows the selected neighbor");
+   await page.locator("#followedName").click();
+   await page.waitForFunction(()=>document.activeElement.id==="residentButton5");
+   await page.locator("#dockPost").click();await settle();
+   await page.evaluate(()=>document.activeElement.blur());
+   await sweep("Evening Post map");
+   await page.locator("#followedName").click();
+   await page.waitForFunction(()=>!document.body.classList.contains("reading-post")&&document.activeElement.id==="residentButton5");
+   await page.evaluate(()=>scrollTo(0,0));
+   await page.waitForFunction(()=>!document.body.classList.contains("desktop-map-docked"));
+  }
+  // One real encounter, described the same way everywhere until it ends.
+  if(phone)await page.locator('[data-mobile-tab="town"]').tap();
+  await page.evaluate(()=>{
+   action("reset",{confirm:true});scrollTo(0,0);
+   action("stageEncounter",{kind:"repair",first:0,second:2,loc:"garden"});
+   selected=0;openResident=0;refresh();
+  });
+  const cue=page.locator(".map-cue").first();
+  await cue.waitFor({state:"visible",timeout:25000});
+  const wording=()=>page.evaluate(()=>["residentActivity0","currentActivity","followedActivity","residentActivity2"].map(id=>document.getElementById(id).textContent));
+  assert.deepEqual(await wording(),["Apologizing to Juniper","Apologizing to Juniper"," · Sunpatch Garden · Apologizing to Juniper","Listening to Mara’s apology"]);
+  assert.equal(await cue.getAttribute("title"),null);
+  assert.equal(await cue.getAttribute("aria-label"),"Apology: Mara and Juniper, Sunpatch Garden");
+  await page.evaluate(()=>document.activeElement.blur());
+  const before=await place(),spot=await cue.boundingBox(),center={x:spot.x+spot.width/2,y:spot.y+spot.height/2};
+  if(!phone){
+   await page.mouse.move(center.x,center.y);await settle();
+   assert.equal(await tip.innerText(),"Mara & Juniper\nMara is apologizing\nSunpatch Garden");await contained("bubble hover");
+  }
+  await press(center);await settle();
+  assert.equal(await tip.innerText(),"Mara & Juniper\nMara is apologizing\nSunpatch Garden\nRead in Around Evermere");
+  await contained("bubble");
+  assert.deepEqual((await place()).slice(0,5),before.slice(0,5),"Opening a bubble moved the page");
+  if(!phone)assert(await page.locator(".exchange.chosen").isVisible(),"The feed beside the map points out the exchange");
+  await page.screenshot({path:path.join(screenshots,width+"-"+reducedMotion+"-bubble-tip.png")});
+  // From the keyboard: open, step into the tip, and return to the bubble.
+  await page.keyboard.press("Escape");assert(await tip.isHidden());
+  await cue.focus();await page.keyboard.press("Enter");
+  assert(await page.locator("#tipRead").evaluate(el=>el===document.activeElement));
+  await page.keyboard.press("Escape");
+  assert(await tip.isHidden());assert(await cue.evaluate(el=>el===document.activeElement));
+  await press(await at(2));await settle();
+  assert.equal(await tip.innerText(),"Juniper\nListening to Mara’s apology\nSunpatch Garden");
+  await press(center);await settle();
+  await page.locator("#tipRead").click();
+  assert(await page.locator("#encounters .exchange").last().evaluate(el=>el===document.activeElement));
+  assert(await tip.isHidden());
+  // Pausing retires the bubble. Ordinary life resumes in every view at once.
+  await page.evaluate(()=>{scrollTo(0,0);selectResident(0);});
+  await press(await at(0));await settle();
+  await page.evaluate(()=>action("pause",{paused:true}));await settle();
+  assert.equal(await page.locator(".map-cue").count(),0);
+  assert.deepEqual(await wording(),["Out for a visit","Out for a visit"," · Sunpatch Garden · Out for a visit","Out for a visit"]);
+  assert.match(await tip.innerText(),/Out for a visit/);
+  assert.deepEqual(apiCalls,[]);assert.deepEqual(errors,[]);
+  console.log(width+"x"+height+" ("+reducedMotion+" motion): map selection, tips, bubbles and activity wording passed.");
+ }catch(error){
+  await page.screenshot({path:path.join(screenshots,width+"-"+reducedMotion+"-map-failure.png")});
+  console.error("map",width,reducedMotion,errors.slice(0,5));throw error;
+ }finally{await context.close();}
+}
 async function checkView(browser,base,width,height,scope){
  const context=await browser.newContext({viewport:{width,height},hasTouch:width<781,reducedMotion:"reduce"});
  const page=await context.newPage(),apiCalls=[],errors=[];
@@ -137,8 +319,13 @@ async function checkView(browser,base,width,height,scope){
     return {x:p.x*r.width/1000,y:(p.y-17)*r.height/660};
    });
    await map.tap({position:point});
-   await page.waitForFunction(()=>document.querySelector("#residentButton1").getAttribute("aria-expanded")==="true");
    assert.match(await page.locator("#mapHint").textContent(),/Following Finn/);
+   assert.equal(await page.locator("body").getAttribute("data-mobile-view"),"town","A map tap stays in Town");
+   assert.equal(await page.locator("#residentButton1").getAttribute("aria-expanded"),"false");
+   // The name is the deliberate way to the profile.
+   await page.locator("#followedName").tap();
+   await page.waitForFunction(()=>document.querySelector("#residentButton1").getAttribute("aria-expanded")==="true");
+   assert.equal(await page.locator("body").getAttribute("data-mobile-view"),"residents");
    await page.locator("#residentButton0").click();
    await page.locator('[data-mobile-tab="town"]').click();
    await page.locator("#quickProfile").click();
@@ -679,6 +866,11 @@ async function checkView(browser,base,width,height,scope){
   await bubble.waitFor({state:"visible",timeout:5000});
   await page.screenshot({path:path.join(screenshots,width+"-staged.png")});
   await bubble.focus();await bubble.press("Enter");
+  // The bubble opens a short tip. Reading the exchange is a second step.
+  assert(await page.locator("#tipRead").evaluate(el=>el===document.activeElement));
+  assert.equal(await page.locator("#mapTip").innerText(),"Mara & Pip\nHaving an argument\nSunpatch Garden\nRead in Around Evermere");
+  await page.keyboard.press("Enter");
+  assert(await page.locator("#mapTip").isHidden());
   assert(await row.evaluate(el=>el===document.activeElement));
   assert(await row.evaluate(el=>el.classList.contains("chosen")));
   await page.waitForFunction(()=>!document.querySelector(".exchange.chosen"),null,{timeout:3500});
@@ -726,9 +918,9 @@ async function checkView(browser,base,width,height,scope){
   await page.reload();await ready();
   if(width<781)await page.locator('[data-mobile-tab="residents"]').click();
   await page.locator("#residentButton3").evaluate(el=>el.click());
-  assert.match(await page.locator(".mood-reason").innerText(),/Last mood change · Day 1 · 8:30 AM .*An argument weighed heavily/);
+  assert.equal(await page.locator(".mood-reason").innerText(),"Upset after an argument with Pip.");
   const memory=page.locator("#profile .memory-list li").first();
-  assert.match(await memory.innerText(),/Otto and Pip argued/);
+  assert.match(await memory.innerText(),/Day 1 · 8:30 AM[\s\S]*Otto and Pip argued/);
   assert.doesNotMatch(await memory.innerText(),/Uneasy to|weighed heavily|Both felt worse/);
   assert.match(await memory.locator(".memory-shift").innerText(),/Became\s+😠\s+Grumpy/);
   await memory.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
@@ -757,6 +949,7 @@ async function checkView(browser,base,width,height,scope){
   await denied(base);
   browser=await chromium.launch();
   const layouts=[[1360,900],[1024,768],[390,844]].map(([w,h])=>checkView(browser,base,w,h,scope));
+  for(const [w,h,motion] of [[1360,900,"no-preference"],[1024,768,"reduce"],[390,844,"no-preference"],[360,740,"reduce"]])layouts.push(checkMap(browser,base,w,h,motion));
   if(!process.env.PREVIEW_URL)layouts.push(checkLiveNavigation(browser,base));
   const runs=await Promise.allSettled(layouts);
   for(const run of runs)if(run.status==="rejected")console.error(run.reason);

@@ -75,7 +75,7 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
  assert.equal(vm.runInContext('JSON.stringify(s)',box),beforeViews);
  mobileTabs[0].onclick();
 
- elem('quickResident').value='4';elem('quickResident').onchange();assert.match(elem('mapHint').textContent,/Following Bea/);assert.match(elem('profile').innerHTML,/Bea/);
+ elem('quickResident').value='4';elem('quickResident').onchange();assert.equal(elem('followedName').textContent,'Bea');assert.match(elem('profile').innerHTML,/Bea/);
  elem('quickProfile').onclick();assert.equal(elem('body').attrs['data-mobile-view'],'residents');assert.equal(elem('profile').parentElement,elem('residentSlot4'));assert.equal(elem('profile').hidden,false);
  mobileTabs[0].onclick();assert.equal(elem('quickResident').value,'4');assert.match(elem('quickGoal').textContent,/history/i);
  elem('quickResident').value='0';elem('quickResident').onchange();assert.equal(vm.runInContext('JSON.stringify(s)',box),beforeViews);
@@ -98,7 +98,7 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
  assert.equal(isPulsing(),true);mobileTabs[1].onclick();assert.equal(isPulsing(),false);
  mobileTabs[0].onclick();vm.runInContext('refresh()',box);assert.equal(isPulsing(),false);assert.equal(pulses,2);
 
- assert.match(elem('mapHint').textContent,/Following Mara/);
+ assert.equal(elem('followedName').textContent,'Mara');
  vm.runInContext('action("event",{event:"rain"})',box);assert.match(elem('mapEvent').textContent,/Sudden rainstorm/);assert.equal(pulses,3);
  const obsoleteTimer=timers.at(-1);
 
@@ -133,7 +133,7 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
 
 test('event status strip follows the map and precedes resident label; pulse respects reduced motion',()=>{
  const html=fs.readFileSync(path.join(__dirname,'../public/index.html'),'utf8'),css=fs.readFileSync(path.join(__dirname,'../public/style.css'),'utf8');
- assert.match(html,/<\/canvas><div id="mapCues"><\/div><\/div><div class="map-status" id="mapStatus"><div class="map-event" id="mapEvent" role="status"[^>]*hidden><\/div><div class="maphint" id="mapHint">/);
+ assert.match(html,/<\/canvas><div id="mapCues"><\/div><div id="mapTip" [^>]*hidden>.*?<\/div><\/div><div class="map-status" id="mapStatus"><div class="map-event" id="mapEvent" role="status"[^>]*hidden><\/div><div class="maphint" id="mapHint">/);
  assert.match(css,/animation:event-arrival 850ms ease-out 1/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.map-event\.event-arrival\{animation:none\}/);
 });
