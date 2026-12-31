@@ -73,7 +73,14 @@ Design a backward-compatible structured event/history model first. Extend the si
 
 Build these as separate PRs in the A/B/C order, with owner approval for each. Keep the approved 3B.2B map and overall dashboard layout stable.
 
-**Next:** plan 3B.3B. The technical debt cleanup before it is finished ([issue #13](https://github.com/blindxx/evermere-town/issues/13)). First check the developer diagnostics idea in [Future Ideas (#11)](https://github.com/blindxx/evermere-town/issues/11), which Scott would like considered before 3B.3B; it is not approved yet.
+**Next:** the Developer Observatory, then plan 3B.3B. The technical debt cleanup before it is finished ([issue #13](https://github.com/blindxx/evermere-town/issues/13)).
+
+##### Developer Observatory (before 3B.3B)
+
+A private, read-only page that shows what really happens in the town, how often and why, so that 3B.3B and later slices are tuned on evidence. It changes nothing visitors see and nothing about how the town behaves. The plan is in [issue #18](https://github.com/blindxx/evermere-town/issues/18), as two separate PRs.
+
+- **A. Page and comparison.** Read the live town through the existing inspection API, or the sandbox in that browser. Show residents, relationships, encounters, repeats and how far records go back, compare them with simulated towns, and copy the report as text. No API, save, engine or Redis change.
+- **B. Bounded history and trends.** Record compact history from real ticks, with date ranges, gaps and coverage shown. Not approved to build. It first needs a check of the actual storage plan, usage and cost, then Scott's approval of the design and its risks. The baseline it collects starts when it is deployed, so it comes before 3B.3B changes the rules.
 
 ##### 3B.3B — expressive residents, activities and movement
 

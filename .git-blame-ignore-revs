@@ -1,0 +1,6 @@
+# Commits that only changed layout, so that blame shows who wrote each line.
+# GitHub reads this file. Locally, run once:
+# git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# One formatting pass over all JavaScript and CSS (#17)
+3129b24c9ec6034b7e9a48be8208b8d528ff92ab
