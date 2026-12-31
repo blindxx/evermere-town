@@ -34,7 +34,7 @@ Choose the lowest depth that fits. If unsure between two, say why and pick the h
 
 **Independence.** Standard and Major final reviews run in a session or agent that did not write the code. A different platform is useful but not required. If that is impossible, mark the record `self-review` so Scott can weigh it.
 
-**Coordination.** Scott's request to implement something also asks for the Director reviews it needs; agents do not wait to be told. Launch the platform's Director agent where that is possible. Otherwise the working session does the scope review itself from this file, and asks Scott to run the final review in another chat. The Director may recommend other agents or platforms, but launching those still needs Scott's request.
+**Coordination.** Scott's request to implement something also asks for the Director reviews it needs; agents do not wait to be told. Launch the platform's Director agent where that is possible. Otherwise the working session does the scope review itself from this file, and asks Scott to run the final review in another chat. A phase review is never done by the session that wrote the plan. The Director may recommend other agents or platforms, but launching those still needs Scott's request.
 
 ### Scott's go-ahead
 
@@ -58,7 +58,7 @@ Read Scott's messages for meaning, not exact wording or spelling. He does not ne
 Ideas for later go in the "Future ideas" issue (#11), sorted by phase. `ROADMAP.md` holds only the agreed plan.
 
 - **Saving needs no go-ahead,** because it is only a note. Add one line to the issue description under the best-fitting phase, or Unsorted, and tell Scott where it went. Re-read the description just before editing so nothing is lost, and merge duplicates.
-- **Planning:** when Scott asks what is next, or wants to plan or start a phase, look at the roadmap, that phase's ideas and `docs/technical-debt.md`. Suggest a short ordered set of slices: what to include, what to leave, and why.
+- **Planning:** when Scott asks what is next, suggest a short ordered set of slices from the roadmap, saved ideas and `docs/technical-debt.md`: what to include, what to leave, and why. To plan or start a phase, follow "When a phase starts".
 - **Once he agrees,** move the chosen ideas into `ROADMAP.md` with the phase's first PR and remove them from the issue. Leave the rest there.
 - **Documentation-only passes:** the Director's short final check must verify the split between agreed direction or selected scope in `ROADMAP.md` and exploratory examples, timing, mechanics or unselected ideas in Future Ideas (#11). Check both destinations for misplaced or duplicate material, including changes made to the issue outside the PR. Keep roadmap milestones concise, preserve the details in the idea list, and confirm that neither document grants implementation approval. No application testing is needed for a purely documentary change.
 
@@ -70,11 +70,17 @@ Ideas for later go in the "Future ideas" issue (#11), sorted by phase. `ROADMAP.
 4. **Major:** the same, but the plan also covers the risks and alternatives, and says that it is a major change.
 5. After the go-ahead, build without asking again unless the scope must change. Finish with the independent code review and final review, then leave the merge to Scott.
 
-Continuing work that already has a scope record does not need a new scope review.
+Work that already has a scope record, or that follows an approved phase plan, does not need a new scope review.
 
 ### When a phase starts
 
-Do one Director check of the whole phase before its first piece: which saved ideas to include, the order and size of the pieces, risks, dependencies, and any cleanup in `docs/technical-debt.md` worth doing first. Scott approves this plan. Keep it in a GitHub issue, and record any change of direction or order in `ROADMAP.md` with the first PR. Each piece then needs only a short scope record that links to the plan, covering what is specific to it.
+Do this once per phase, before its first piece. Do not repeat it for each slice or follow-up.
+
+1. **Plan.** The planning agent reviews the phase's roadmap section, Future ideas (#11) and `docs/technical-debt.md` for enhancements or foundations that naturally fit. It drafts the pieces, their order and size, and the risks and dependencies.
+2. **Independent review.** The Director, in a separate agent or session, checks the scope and the relevant ideas for missed opportunities, dependencies and unnecessary complexity. If one cannot be launched, ask Scott to run it in another chat.
+3. **Approval.** Scott approves the plan and any recommended scope changes, and says whether that starts every piece or only the first. It covers the risks of a Major piece only if the plan spells them out; otherwise he approves those before that piece starts. It never covers a merge.
+
+Keep the approved plan in a GitHub issue, and record any change of direction or order in `ROADMAP.md` with the first PR. Each piece follows the plan and needs only a short scope record that links to it, covering what is specific to that piece. If it departs from the plan, stop and agree the change with Scott. Final reviews still apply to every piece.
 
 ## What to read
 
@@ -84,7 +90,7 @@ Start small and stop when you can decide. For a Director review, this replaces r
 2. The matching `ROADMAP.md` section only (`grep -n '^#' ROADMAP.md`) and the `AGENTS.md` rules that apply.
 3. For a final review: `git diff --stat <base>...<head>`, then the diff.
 4. Only the functions the change touches or should reuse. Search by name; do not read `public/app.js`, `public/engine.js` or `public/style.css` end to end.
-5. `docs/technical-debt.md` only when the change touches a listed area.
+5. `docs/technical-debt.md` when the change touches a listed area. A phase review always reads it, along with that phase's ideas in #11.
 
 On a later round, review only what changed since the last recorded commit. Do not repeat the line-by-line code review; use its result.
 

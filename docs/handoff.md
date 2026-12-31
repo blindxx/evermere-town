@@ -12,7 +12,7 @@ Any agent (GPT, Claude Code, Codex) should be able to continue approved work fro
 | Scott's ideas for later (not approved) | The "Future ideas" issue, #11 |
 | Standing engineering, testing and review rules | `AGENTS.md` |
 | How the code works and how to run the checks | `README.md` |
-| Proposed cleanup (not approved) | `docs/technical-debt.md` |
+| Proposed cleanup (approved items link to their plan) | `docs/technical-debt.md` |
 
 There is deliberately no separate status file; it would go stale. When a decision outlives its PR, move it in that same PR: a rule to `AGENTS.md`, behavior to `README.md`, direction to `ROADMAP.md`.
 

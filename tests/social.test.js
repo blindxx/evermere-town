@@ -70,7 +70,15 @@ test("gatherings have a single record for all participants, drift is separate, m
  assert(group);assert.equal(group.bonds.length,group.ids.length*(group.ids.length-1)/2);
  assert.equal(s.news.filter(x=>x.socialId===group.id&&x.kind==="Town traditions").length,1);
  assert(s.social.some(e=>e.kind==="drift"&&e.tick%48===0));
- assert(s.social.some(e=>["apology","repair"].includes(e.kind)&&e.moods.some(([a,b])=>a>93&&b===100)));
+ // Making amends near the top stops at 100, whatever its usual effect.
+ const random=Math.random;
+ try{
+  Math.random=()=>.99;
+  Object.assign(s.people[2],{mood:99,energy:80});
+  T.tick(s,{kind:"repair",ids:[2,3],loc:"garden"});
+ }finally{Math.random=random;}
+ const [before,after]=s.social.at(-1).moods[0];
+ assert(before<100);assert.equal(after,100);
  assert(validImport(s));assert.deepEqual(readLocal(s).town,s);
  const old=s.news.find(x=>x.socialId&&x.socialId<s.social[0].id);
  assert(old.body);assert.equal(linkedHistory(s,T,String,old),"");
