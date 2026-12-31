@@ -812,16 +812,20 @@ async function checkMap(browser, base, width, height, reducedMotion) {
       assert.match(await tip.innerText(), /Pip & Mara\nPip is apologizing\nBellflower Square/);
       await page.screenshot({ path: path.join(screenshots, width + "-reverse-apology-tip.png") });
       await page.locator("#tipRead").click();
-      const log = page
-        .locator("#encounters .exchange")
-        .filter({ hasText: "Pip apologized to Mara" });
-      assert(await log.last().isVisible());
-      await log.last().scrollIntoViewIfNeeded();
+      const log = page.locator("#exchange-" + apology.id);
+      assert(await log.isVisible());
+      assert.match(await log.innerText(), /Pip apologized to Mara/);
+      await log.scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(screenshots, width + "-reverse-apology-feed.png") });
       if (phone) await page.locator('[data-mobile-tab="residents"]').tap();
       await page.locator("#residentButton5").evaluate((el) => el.click());
       assert.match(await page.locator("#profile").innerText(), /Pip apologized to Mara/);
-      await page.locator("#profile").scrollIntoViewIfNeeded();
+      assert.match(await page.locator("#profile").innerText(), /apologizing to Mara/);
+      await page
+        .locator("#profile .memory-list li")
+        .filter({ hasText: "Pip apologized to Mara" })
+        .first()
+        .scrollIntoViewIfNeeded();
       await page.screenshot({
         path: path.join(screenshots, width + "-reverse-apology-profile.png"),
       });
@@ -1650,11 +1654,11 @@ async function checkView(browser, base, width, height, scope) {
       // Replay a real seeded dispute, a choice to give space, and a repair.
       await page.evaluate((key) => {
         const random = Math.random;
-        let n = 55;
+        let n = 36;
         try {
           Math.random = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
           const town = Town.fresh();
-          while (town.tick < 116) Town.tick(town);
+          while (town.tick < 497) Town.tick(town);
           town.paused = true;
           town.traditions = [
             "Teatime tales",
@@ -1698,7 +1702,7 @@ async function checkView(browser, base, width, height, scope) {
         await history.evaluate((el) => el.scrollIntoView({ block: "center" }));
         const copy = await history.innerText();
         assert.match(copy, /Pip apologized to Otto/);
-        assert.match(copy, /Otto chose Sunpatch Garden/);
+        assert.match(copy, /Pip chose The Book Nook/);
         assert.match(copy, /(?:Otto and Pip|Pip and Otto) argued/);
         assert.match(copy, /remained rivals/);
         assert.doesNotMatch(copy, /What changed|→/);
