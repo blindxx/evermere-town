@@ -1,997 +1,1794 @@
 "use strict";
-const assert=require("node:assert/strict");
-const fs=require("node:fs"),path=require("node:path"),http=require("node:http");
-const {chromium}=require("playwright");
-const {clientConfig,assertPreviewIsolation}=require("../lib/deployment-mode");
-const {createHandler}=require("../lib/cloud-town");
-const {createInspectHandler}=require("../lib/town-inspection");
-const publicDir=path.join(__dirname,"../public");
-const screenshots=path.join(__dirname,"../qa-artifacts");
-const fixtureBranch="qa/isolated-preview";
-function localPreview(){
- const env={VERCEL_ENV:"preview",VERCEL_GIT_COMMIT_REF:fixtureBranch};
- assertPreviewIsolation(env);
- const forbidden=()=>{throw Error("Preview must never open a database");};
- const handlers={"/api/town":createHandler({env,dbFactory:forbidden}),"/api/inspect-town":createInspectHandler({env,dbFactory:forbidden})};
- return http.createServer((req,res)=>{
-  const pathname=new URL(req.url,"http://localhost").pathname;
-  if(handlers[pathname]){
-   const adapter={setHeader:(k,v)=>res.setHeader(k,v),status(n){res.statusCode=n;return this;},json(v){res.setHeader("Content-Type","application/json");res.end(JSON.stringify(v));return this;}};
-   handlers[pathname](req,adapter);return;
-  }
-  if(pathname==="/deployment-mode.js"){res.setHeader("Content-Type","application/javascript");return res.end(clientConfig(env));}
-  const file=pathname==="/"?"index.html":pathname.slice(1);
-  if(!/^[a-z-]+\.(html|js|css|svg)$/.test(file)||!fs.existsSync(path.join(publicDir,file))){res.statusCode=404;return res.end("Not found");}
-  res.setHeader("Content-Type",{"html":"text/html","js":"application/javascript","css":"text/css","svg":"image/svg+xml"}[file.split(".").at(-1)]);
-  res.end(fs.readFileSync(path.join(publicDir,file)));
- });
+const assert = require("node:assert/strict");
+const fs = require("node:fs"),
+  path = require("node:path"),
+  http = require("node:http");
+const { chromium } = require("playwright");
+const { clientConfig, assertPreviewIsolation } = require("../lib/deployment-mode");
+const { createHandler } = require("../lib/cloud-town");
+const { createInspectHandler } = require("../lib/town-inspection");
+const publicDir = path.join(__dirname, "../public");
+const screenshots = path.join(__dirname, "../qa-artifacts");
+const fixtureBranch = "qa/isolated-preview";
+function localPreview() {
+  const env = { VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: fixtureBranch };
+  assertPreviewIsolation(env);
+  const forbidden = () => {
+    throw Error("Preview must never open a database");
+  };
+  const handlers = {
+    "/api/town": createHandler({ env, dbFactory: forbidden }),
+    "/api/inspect-town": createInspectHandler({ env, dbFactory: forbidden }),
+  };
+  return http.createServer((req, res) => {
+    const pathname = new URL(req.url, "http://localhost").pathname;
+    if (handlers[pathname]) {
+      const adapter = {
+        setHeader: (k, v) => res.setHeader(k, v),
+        status(n) {
+          res.statusCode = n;
+          return this;
+        },
+        json(v) {
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify(v));
+          return this;
+        },
+      };
+      handlers[pathname](req, adapter);
+      return;
+    }
+    if (pathname === "/deployment-mode.js") {
+      res.setHeader("Content-Type", "application/javascript");
+      return res.end(clientConfig(env));
+    }
+    const file = pathname === "/" ? "index.html" : pathname.slice(1);
+    if (!/^[a-z-]+\.(html|js|css|svg)$/.test(file) || !fs.existsSync(path.join(publicDir, file))) {
+      res.statusCode = 404;
+      return res.end("Not found");
+    }
+    res.setHeader(
+      "Content-Type",
+      { html: "text/html", js: "application/javascript", css: "text/css", svg: "image/svg+xml" }[
+        file.split(".").at(-1)
+      ],
+    );
+    res.end(fs.readFileSync(path.join(publicDir, file)));
+  });
 }
-function previewUrl(input){
- const url=new URL(input);
- // Never point browser tests or their direct denial checks at a production or arbitrary host.
- assert.equal(url.protocol,"https:");
- assert.match(url.hostname,/^evermere-town-git-[a-z0-9-]+-scotts-projects-b7c2d62b\.vercel\.app$/);
- assert.equal(url.pathname,"/");assert.equal(url.search,"");assert.equal(url.username,"");assert.equal(url.password,"");assert.equal(url.port,"");assert.equal(url.hash,"");
- return url.origin+"/";
+function previewUrl(input) {
+  const url = new URL(input);
+  // Never point browser tests or their direct denial checks at a production or arbitrary host.
+  assert.equal(url.protocol, "https:");
+  assert.match(
+    url.hostname,
+    /^evermere-town-git-[a-z0-9-]+-scotts-projects-b7c2d62b\.vercel\.app$/,
+  );
+  assert.equal(url.pathname, "/");
+  assert.equal(url.search, "");
+  assert.equal(url.username, "");
+  assert.equal(url.password, "");
+  assert.equal(url.port, "");
+  assert.equal(url.hash, "");
+  return url.origin + "/";
 }
-async function denied(base){
- for(const endpoint of ["api/town","api/inspect-town"]){
-  for(const method of ["GET","POST"]){
-   const response=await fetch(new URL(endpoint,base),{method,redirect:"error",...(method==="POST"?{headers:{"Content-Type":"application/json"},body:"{}"}:{})});
-   assert.equal(response.status,403,endpoint+" "+method+" must deny preview access");
-   assert.match((await response.json()).error,/disabled outside production/);
+async function denied(base) {
+  for (const endpoint of ["api/town", "api/inspect-town"]) {
+    for (const method of ["GET", "POST"]) {
+      const response = await fetch(new URL(endpoint, base), {
+        method,
+        redirect: "error",
+        ...(method === "POST"
+          ? { headers: { "Content-Type": "application/json" }, body: "{}" }
+          : {}),
+      });
+      assert.equal(response.status, 403, endpoint + " " + method + " must deny preview access");
+      assert.match((await response.json()).error, /disabled outside production/);
+    }
   }
- }
 }
 // Exercise the live navigation with a synthetic snapshot on localhost only.
-async function checkLiveNavigation(browser,base){
- assert.equal(new URL(base).hostname,"127.0.0.1");
- const page=await browser.newPage({viewport:{width:1360,height:900},reducedMotion:"no-preference"});
- try{
-  await page.route("**/deployment-mode.js",r=>r.fulfill({contentType:"application/javascript",body:"globalThis.EVERMERE_LIVE=true;"}));
-  await page.route("**/api/town",r=>r.fulfill({json:{town:globalThis.Town.fresh(),revision:1}}));
-  await page.addInitScript(()=>sessionStorage.setItem("evermere.cloud.key","qa-fixture"));
-  await page.goto(base);
-  await page.waitForSelector("#cloudGate",{state:"hidden",timeout:5000});
-  const toggle=page.locator("#toolToggle");
-  assert.equal(await toggle.textContent(),"Hide shortcuts");
-  assert.equal(await page.locator(".desktop-nav button:visible").count(),5);
-  await toggle.click();
-  assert.equal(await toggle.textContent(),"Show shortcuts");
-  assert(await page.locator(".desktop-nav").isHidden());
-  assert(await page.locator("#saveStatus").isVisible());
-  await toggle.click();
-  assert(await page.locator("#desktopDevTab").isHidden());
-  assert(await page.locator("#sandboxPanel").isHidden());
-  await page.evaluate(()=>scrollTo(0,400));
-  await page.waitForSelector("body.desktop-map-docked",{timeout:5000});
-  await page.evaluate(()=>Promise.all(document.querySelector(".map-scene").getAnimations().map(a=>a.finished.then(()=>true))));
-  assert.equal(await page.locator("#dockTools .desktop-nav button:visible").count(),5);
-  await page.screenshot({path:path.join(screenshots,"live-navigation-fixture.png")});
- }finally{await page.close();}
+async function checkLiveNavigation(browser, base) {
+  assert.equal(new URL(base).hostname, "127.0.0.1");
+  const page = await browser.newPage({
+    viewport: { width: 1360, height: 900 },
+    reducedMotion: "no-preference",
+  });
+  try {
+    await page.route("**/deployment-mode.js", (r) =>
+      r.fulfill({ contentType: "application/javascript", body: "globalThis.EVERMERE_LIVE=true;" }),
+    );
+    await page.route("**/api/town", (r) =>
+      r.fulfill({ json: { town: globalThis.Town.fresh(), revision: 1 } }),
+    );
+    await page.addInitScript(() => sessionStorage.setItem("evermere.cloud.key", "qa-fixture"));
+    await page.goto(base);
+    await page.waitForSelector("#cloudGate", { state: "hidden", timeout: 5000 });
+    const toggle = page.locator("#toolToggle");
+    assert.equal(await toggle.textContent(), "Hide shortcuts");
+    assert.equal(await page.locator(".desktop-nav button:visible").count(), 5);
+    await toggle.click();
+    assert.equal(await toggle.textContent(), "Show shortcuts");
+    assert(await page.locator(".desktop-nav").isHidden());
+    assert(await page.locator("#saveStatus").isVisible());
+    await toggle.click();
+    assert(await page.locator("#desktopDevTab").isHidden());
+    assert(await page.locator("#sandboxPanel").isHidden());
+    await page.evaluate(() => scrollTo(0, 400));
+    await page.waitForSelector("body.desktop-map-docked", { timeout: 5000 });
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .querySelector(".map-scene")
+          .getAnimations()
+          .map((a) => a.finished.then(() => true)),
+      ),
+    );
+    assert.equal(await page.locator("#dockTools .desktop-nav button:visible").count(), 5);
+    await page.screenshot({ path: path.join(screenshots, "live-navigation-fixture.png") });
+  } finally {
+    await page.close();
+  }
 }
 // The map selects and explains. It must never move the page or open a section.
-async function checkMap(browser,base,width,height,reducedMotion){
- const phone=width<781;
- const context=await browser.newContext({viewport:{width,height},hasTouch:phone,isMobile:phone,reducedMotion});
- const page=await context.newPage(),errors=[],apiCalls=[];
- page.setDefaultTimeout(6500);
- page.on("pageerror",error=>errors.push(error.message));
- page.on("request",request=>{if(new URL(request.url()).pathname.startsWith("/api/"))apiCalls.push(request.url());});
- try{
-  await page.goto(base);
-  await page.waitForFunction(()=>document.querySelector("#cloudGate").hidden&&displayPos.length===6);
-  const at=id=>page.evaluate(id=>{
-   const p=positions[id],r=document.querySelector("#map").getBoundingClientRect();
-   return {x:r.left+p.x*r.width/1000,y:r.top+(p.y-17)*r.height/660};
-  },id);
-  const press=async({x,y})=>phone?page.touchscreen.tap(x,y):page.mouse.click(x,y);
-  // Let the map finish docking, which takes longer on a busy machine, then draw twice.
-  const settle=()=>page.evaluate(async()=>{
-   await Promise.allSettled(document.querySelector(".map-scene").getAnimations().map(a=>a.finished));
-   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+async function checkMap(browser, base, width, height, reducedMotion) {
+  const phone = width < 781;
+  const context = await browser.newContext({
+    viewport: { width, height },
+    hasTouch: phone,
+    isMobile: phone,
+    reducedMotion,
   });
-  // Everything a map interaction must leave alone.
-  const place=()=>page.evaluate(()=>[scrollY,document.querySelector("#residentsBody").scrollTop,document.querySelector("#newsStories").scrollTop,
-   document.body.dataset.mobileView,document.body.classList.contains("desktop-map-docked"),document.activeElement===document.body]);
-  const tip=page.locator("#mapTip");
-  const contained=async label=>{
-   const [box,limit]=await page.evaluate(()=>{
-    const rect=el=>{const {left,top,right,bottom}=el.getBoundingClientRect();return {left,top,right,bottom};};
-    const nav=document.querySelector(".mobile-nav").getBoundingClientRect();
-    return [rect(document.querySelector("#mapTip")),{...rect(document.querySelector("#map")),screen:nav.height?nav.top:innerHeight}];
-   });
-   assert(box.right-box.left>50&&box.left>=limit.left-1&&box.right<=limit.right+1&&box.top>=Math.max(0,limit.top)-1&&
-    box.bottom<=Math.min(limit.screen,limit.bottom)+1,label+" tip left the map: "+JSON.stringify([box,limit]));
-  };
-  // Paused neighbors stand still at the outermost places on the map.
-  await page.evaluate(()=>{
-   action("pause",{paused:true});
-   ["home0","home1","home2","river","inn","home5"].forEach((loc,person)=>action("move",{person,loc}));
+  const page = await context.newPage(),
+    errors = [],
+    apiCalls = [];
+  page.setDefaultTimeout(6500);
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) apiCalls.push(request.url());
   });
-  await settle();
-  const sweep=async label=>{
-   const before=await place();
-   for(let id=0;id<6;id++){
-    await press(await at(id));await settle();
-    const name=await page.locator("#residentButton"+id+" b").evaluate(el=>el.firstChild.data);
-    assert.equal(await page.locator("#followedName").textContent(),name,label);
-    assert.deepEqual((await tip.innerText()).split("\n"),[name,"Exploring "+await page.evaluate(id=>Town.LOC[s.people[id].loc].name,id)],label);
-    await contained(label+" "+name);
-    assert.deepEqual(await place(),before,label+": selecting "+name+" moved the page");
-   }
-   // Open ground dismisses the tip and moves nothing.
-   const river=await page.evaluate(()=>{const r=document.querySelector("#map").getBoundingClientRect();return {x:r.left+r.width*.72,y:r.top+r.height*.82};});
-   await press(river);await settle();
-   assert(await tip.isHidden(),label+": tapping open ground closes the tip");
-   assert.deepEqual(await place(),before);
-  };
-  await sweep("full map");
-  assert(await page.locator("#profile").isHidden(),"Following does not open a profile");
-  if(phone){
-   // Partly scrolled away: stay inside what is still on screen.
-   await page.evaluate(()=>scrollTo(0,document.querySelector("#map").getBoundingClientRect().top+scrollY+30));await settle();
-   const scrolled=await place();
-   await press(await at(1));await settle();await contained("scrolled map");
-   assert.deepEqual(await place(),scrolled);
-   // The same neighbor closes the tip, and so does the page around the map.
-   await page.waitForFunction(()=>!ring);
-   await press(await at(1));await settle();assert(await tip.isHidden());
-   assert(await page.evaluate(()=>!ring),"Closing a tip does not repeat the ring");
-   await press(await at(1));await settle();assert(await tip.isVisible());
-   await page.locator("#aroundHeading").tap({position:{x:4,y:4}});await settle();
-   assert(await tip.isHidden());
-   assert.equal(await page.locator("#followedName").textContent(),"Finn");
-   // The golden ring is brief, and holds still when motion is reduced.
-   const ringPixels=()=>page.evaluate(()=>{
-    const p=positions[3];
-    return ctx.getImageData(p.x-60,p.y-75,120,130).data.reduce((sum,v,i)=>(sum*31+v+i)>>>0,7);
-   });
-   await page.waitForFunction(()=>!ring);
-   await page.evaluate(()=>scrollTo(0,0));
-   await press(await at(3));await settle();
-   assert(await page.evaluate(()=>ring?.person===3),"A tap shows the ring");
-   await page.screenshot({path:path.join(screenshots,width+"-"+reducedMotion+"-ring.png")});
-   if(reducedMotion==="reduce"){
-    // The town is paused, so only a moving ring could change these pixels.
-    await press(await at(3));await settle();
-    const still=await ringPixels();
-    await page.waitForTimeout(250);
-    assert(await page.evaluate(()=>!!ring));
-    assert.equal(await ringPixels(),still,"Reduced motion keeps the ring still");
-   }
-   await page.waitForFunction(()=>!ring,null,{timeout:2500});
-   for(const view of ["events","news"]){
-    await page.locator('[data-mobile-tab="'+view+'"]').tap();
-    await page.evaluate(()=>scrollTo(0,120));await settle();
-    await page.evaluate(()=>document.activeElement.blur());
-    await sweep(view+" mini map");
-   }
-   // Switching an open profile near the end of the list used to scroll far away.
-   await page.locator('[data-mobile-tab="residents"]').tap();
-   await page.locator("#residentButton3").tap();
-   await page.evaluate(()=>{scrollBy(0,250);document.activeElement.blur();});await settle();
-   await sweep("open profile");
-   await press(await at(0));await page.waitForTimeout(150);
-   assert(await page.locator("#residentSlot0 #profile").isVisible(),"An open profile follows the selected neighbor");
-   await page.screenshot({path:path.join(screenshots,width+"-"+reducedMotion+"-map-tip.png")});
-  }else{
-   const cursor=()=>page.locator("#map").evaluate(el=>getComputedStyle(el).cursor);
-   const finn=await at(1);
-   await page.mouse.move(finn.x,finn.y);await settle();
-   assert.equal(await cursor(),"pointer");assert(await tip.isVisible());await contained("hover");
-   assert(await tip.evaluate(el=>el.scrollWidth<=el.clientWidth));
-   await page.screenshot({path:path.join(screenshots,width+"-map-tip.png")});
-   await page.keyboard.press("Escape");assert(await tip.isHidden(),"Escape dismisses a hovered tip");
-   await page.mouse.move(finn.x+90,finn.y);await settle();
-   assert.equal(await cursor(),"default");
-   await page.mouse.move(finn.x,finn.y);await settle();assert(await tip.isVisible());
-   await page.mouse.move(4,4);await settle();assert(await tip.isHidden());
-   assert.equal(await page.locator("#map").getAttribute("title"),null);
-   // The miniature follows the same rules, with and without an open profile.
-   await page.evaluate(()=>scrollTo(0,document.querySelector("#mapSlot").getBoundingClientRect().top+scrollY+innerHeight*.45));
-   await page.waitForFunction(()=>document.body.classList.contains("desktop-map-docked"));
-   await settle();
-   await sweep("mini map");
-   await page.locator("#residentButton3").evaluate(el=>el.click());
-   await page.evaluate(()=>{document.querySelector("#residentsBody").scrollTop=60;document.activeElement.blur();});await settle();
-   await sweep("open profile");
-   assert(await page.locator("#residentSlot5 #profile").isVisible(),"An open profile follows the selected neighbor");
-   await page.locator("#followedName").click();
-   await page.waitForFunction(()=>document.activeElement.id==="residentButton5");
-   await page.locator("#dockPost").click();await settle();
-   await page.evaluate(()=>document.activeElement.blur());
-   await sweep("Evermere Post map");
-   await page.locator("#followedName").click();
-   await page.waitForFunction(()=>!document.body.classList.contains("reading-post")&&document.activeElement.id==="residentButton5");
-   await page.evaluate(()=>scrollTo(0,0));
-   await page.waitForFunction(()=>!document.body.classList.contains("desktop-map-docked"));
-   await settle();
+  try {
+    await page.goto(base);
+    await page.waitForFunction(
+      () => document.querySelector("#cloudGate").hidden && displayPos.length === 6,
+    );
+    const at = (id) =>
+      page.evaluate((id) => {
+        const p = positions[id],
+          r = document.querySelector("#map").getBoundingClientRect();
+        return { x: r.left + (p.x * r.width) / 1000, y: r.top + ((p.y - 17) * r.height) / 660 };
+      }, id);
+    const press = async ({ x, y }) => (phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+    // Let the map finish docking, which takes longer on a busy machine, then draw twice.
+    const settle = () =>
+      page.evaluate(async () => {
+        await Promise.allSettled(
+          document
+            .querySelector(".map-scene")
+            .getAnimations()
+            .map((a) => a.finished),
+        );
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      });
+    // Everything a map interaction must leave alone.
+    const place = () =>
+      page.evaluate(() => [
+        scrollY,
+        document.querySelector("#residentsBody").scrollTop,
+        document.querySelector("#newsStories").scrollTop,
+        document.body.dataset.mobileView,
+        document.body.classList.contains("desktop-map-docked"),
+        document.activeElement === document.body,
+      ]);
+    const tip = page.locator("#mapTip");
+    const contained = async (label) => {
+      const [box, limit] = await page.evaluate(() => {
+        const rect = (el) => {
+          const { left, top, right, bottom } = el.getBoundingClientRect();
+          return { left, top, right, bottom };
+        };
+        const nav = document.querySelector(".mobile-nav").getBoundingClientRect();
+        return [
+          rect(document.querySelector("#mapTip")),
+          { ...rect(document.querySelector("#map")), screen: nav.height ? nav.top : innerHeight },
+        ];
+      });
+      assert(
+        box.right - box.left > 50 &&
+          box.left >= limit.left - 1 &&
+          box.right <= limit.right + 1 &&
+          box.top >= Math.max(0, limit.top) - 1 &&
+          box.bottom <= Math.min(limit.screen, limit.bottom) + 1,
+        label + " tip left the map: " + JSON.stringify([box, limit]),
+      );
+    };
+    // Paused neighbors stand still at the outermost places on the map.
+    await page.evaluate(() => {
+      action("pause", { paused: true });
+      ["home0", "home1", "home2", "river", "inn", "home5"].forEach((loc, person) =>
+        action("move", { person, loc }),
+      );
+    });
+    await settle();
+    const sweep = async (label) => {
+      const before = await place();
+      for (let id = 0; id < 6; id++) {
+        await press(await at(id));
+        await settle();
+        const name = await page
+          .locator("#residentButton" + id + " b")
+          .evaluate((el) => el.firstChild.data);
+        assert.equal(await page.locator("#followedName").textContent(), name, label);
+        assert.deepEqual(
+          (await tip.innerText()).split("\n"),
+          [name, "Exploring " + (await page.evaluate((id) => Town.LOC[s.people[id].loc].name, id))],
+          label,
+        );
+        await contained(label + " " + name);
+        assert.deepEqual(await place(), before, label + ": selecting " + name + " moved the page");
+      }
+      // Open ground dismisses the tip and moves nothing.
+      const river = await page.evaluate(() => {
+        const r = document.querySelector("#map").getBoundingClientRect();
+        return { x: r.left + r.width * 0.72, y: r.top + r.height * 0.82 };
+      });
+      await press(river);
+      await settle();
+      assert(await tip.isHidden(), label + ": tapping open ground closes the tip");
+      assert.deepEqual(await place(), before);
+    };
+    await sweep("full map");
+    assert(await page.locator("#profile").isHidden(), "Following does not open a profile");
+    if (phone) {
+      // Partly scrolled away: stay inside what is still on screen.
+      await page.evaluate(() =>
+        scrollTo(0, document.querySelector("#map").getBoundingClientRect().top + scrollY + 30),
+      );
+      await settle();
+      const scrolled = await place();
+      await press(await at(1));
+      await settle();
+      await contained("scrolled map");
+      assert.deepEqual(await place(), scrolled);
+      // The same neighbor closes the tip, and so does the page around the map.
+      await page.waitForFunction(() => !ring);
+      await press(await at(1));
+      await settle();
+      assert(await tip.isHidden());
+      assert(await page.evaluate(() => !ring), "Closing a tip does not repeat the ring");
+      await press(await at(1));
+      await settle();
+      assert(await tip.isVisible());
+      await page.locator("#aroundHeading").tap({ position: { x: 4, y: 4 } });
+      await settle();
+      assert(await tip.isHidden());
+      assert.equal(await page.locator("#followedName").textContent(), "Finn");
+      // The golden ring is brief, and holds still when motion is reduced.
+      const ringPixels = () =>
+        page.evaluate(() => {
+          const p = positions[3];
+          return ctx
+            .getImageData(p.x - 60, p.y - 75, 120, 130)
+            .data.reduce((sum, v, i) => (sum * 31 + v + i) >>> 0, 7);
+        });
+      await page.waitForFunction(() => !ring);
+      await page.evaluate(() => scrollTo(0, 0));
+      await press(await at(3));
+      await settle();
+      assert(await page.evaluate(() => ring?.person === 3), "A tap shows the ring");
+      await page.screenshot({
+        path: path.join(screenshots, width + "-" + reducedMotion + "-ring.png"),
+      });
+      if (reducedMotion === "reduce") {
+        // The town is paused, so only a moving ring could change these pixels.
+        await press(await at(3));
+        await settle();
+        const still = await ringPixels();
+        await page.waitForTimeout(250);
+        assert(await page.evaluate(() => !!ring));
+        assert.equal(await ringPixels(), still, "Reduced motion keeps the ring still");
+      }
+      await page.waitForFunction(() => !ring, null, { timeout: 2500 });
+      for (const view of ["events", "news"]) {
+        await page.locator('[data-mobile-tab="' + view + '"]').tap();
+        await page.evaluate(() => scrollTo(0, 120));
+        await settle();
+        await page.evaluate(() => document.activeElement.blur());
+        await sweep(view + " mini map");
+      }
+      // Switching an open profile near the end of the list used to scroll far away.
+      await page.locator('[data-mobile-tab="residents"]').tap();
+      await page.locator("#residentButton3").tap();
+      await page.evaluate(() => {
+        scrollBy(0, 250);
+        document.activeElement.blur();
+      });
+      await settle();
+      await sweep("open profile");
+      await press(await at(0));
+      await page.waitForTimeout(150);
+      assert(
+        await page.locator("#residentSlot0 #profile").isVisible(),
+        "An open profile follows the selected neighbor",
+      );
+      await page.screenshot({
+        path: path.join(screenshots, width + "-" + reducedMotion + "-map-tip.png"),
+      });
+    } else {
+      const cursor = () => page.locator("#map").evaluate((el) => getComputedStyle(el).cursor);
+      const finn = await at(1);
+      await page.mouse.move(finn.x, finn.y);
+      await settle();
+      assert.equal(await cursor(), "pointer");
+      assert(await tip.isVisible());
+      await contained("hover");
+      assert(await tip.evaluate((el) => el.scrollWidth <= el.clientWidth));
+      await page.screenshot({ path: path.join(screenshots, width + "-map-tip.png") });
+      await page.keyboard.press("Escape");
+      assert(await tip.isHidden(), "Escape dismisses a hovered tip");
+      await page.mouse.move(finn.x + 90, finn.y);
+      await settle();
+      assert.equal(await cursor(), "default");
+      await page.mouse.move(finn.x, finn.y);
+      await settle();
+      assert(await tip.isVisible());
+      await page.mouse.move(4, 4);
+      await settle();
+      assert(await tip.isHidden());
+      assert.equal(await page.locator("#map").getAttribute("title"), null);
+      // The miniature follows the same rules, with and without an open profile.
+      await page.evaluate(() =>
+        scrollTo(
+          0,
+          document.querySelector("#mapSlot").getBoundingClientRect().top +
+            scrollY +
+            innerHeight * 0.45,
+        ),
+      );
+      await page.waitForFunction(() => document.body.classList.contains("desktop-map-docked"));
+      await settle();
+      await sweep("mini map");
+      await page.locator("#residentButton3").evaluate((el) => el.click());
+      await page.evaluate(() => {
+        document.querySelector("#residentsBody").scrollTop = 60;
+        document.activeElement.blur();
+      });
+      await settle();
+      await sweep("open profile");
+      assert(
+        await page.locator("#residentSlot5 #profile").isVisible(),
+        "An open profile follows the selected neighbor",
+      );
+      await page.locator("#followedName").click();
+      await page.waitForFunction(() => document.activeElement.id === "residentButton5");
+      await page.locator("#dockPost").click();
+      await settle();
+      await page.evaluate(() => document.activeElement.blur());
+      await sweep("Evermere Post map");
+      await page.locator("#followedName").click();
+      await page.waitForFunction(
+        () =>
+          !document.body.classList.contains("reading-post") &&
+          document.activeElement.id === "residentButton5",
+      );
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.waitForFunction(() => !document.body.classList.contains("desktop-map-docked"));
+      await settle();
+    }
+    // One real encounter, described the same way everywhere until it ends.
+    if (phone) await page.locator('[data-mobile-tab="town"]').tap();
+    const encounter = await page.evaluate(() => {
+      // Taps pick the nearest neighbor, so keep the garden to this pair.
+      do {
+        action("reset", { confirm: true });
+        action("stageEncounter", { kind: "repair", first: 0, second: 2, loc: "garden" });
+      } while (s.people.some((a, i) => i !== 0 && i !== 2 && a.loc === "garden"));
+      scrollTo(0, 0);
+      selected = 0;
+      openResident = 0;
+      refresh();
+      return s.social.at(-1).id;
+    });
+    // Another pair may start talking first, so wait for this one's own bubble.
+    const cue = page.locator("#cue-" + encounter);
+    await cue.waitFor({ state: "visible", timeout: 25000 });
+    const wording = () =>
+      page.evaluate(() =>
+        ["residentActivity0", "currentActivity", "followedActivity", "residentActivity2"].map(
+          (id) => document.getElementById(id).textContent,
+        ),
+      );
+    assert.deepEqual(await wording(), [
+      "Apologizing to Juniper",
+      "Apologizing to Juniper",
+      " · Sunpatch Garden · Apologizing to Juniper",
+      "Listening to Mara’s apology",
+    ]);
+    assert.equal(await cue.getAttribute("title"), null);
+    assert.equal(
+      await cue.getAttribute("aria-label"),
+      "Apology: Mara and Juniper, Sunpatch Garden",
+    );
+    await page.evaluate(() => document.activeElement.blur());
+    const before = await place(),
+      spot = await cue.boundingBox(),
+      center = { x: spot.x + spot.width / 2, y: spot.y + spot.height / 2 };
+    if (!phone) {
+      await page.mouse.move(center.x, center.y);
+      await settle();
+      assert.equal(await tip.innerText(), "Mara & Juniper\nMara is apologizing\nSunpatch Garden");
+      await contained("bubble hover");
+    }
+    await press(center);
+    await settle();
+    assert.equal(
+      await tip.innerText(),
+      "Mara & Juniper\nMara is apologizing\nSunpatch Garden\nRead in Around Evermere",
+    );
+    await contained("bubble");
+    assert.deepEqual(
+      (await place()).slice(0, 5),
+      before.slice(0, 5),
+      "Opening a bubble moved the page",
+    );
+    if (!phone)
+      assert(
+        await page.locator(".exchange.chosen").isVisible(),
+        "The feed beside the map points out the exchange",
+      );
+    await page.screenshot({
+      path: path.join(screenshots, width + "-" + reducedMotion + "-bubble-tip.png"),
+    });
+    // From the keyboard: open, step into the tip, and return to the bubble.
+    await page.keyboard.press("Escape");
+    assert(await tip.isHidden());
+    await cue.focus();
+    await page.keyboard.press("Enter");
+    assert(await page.locator("#tipRead").evaluate((el) => el === document.activeElement));
+    await page.keyboard.press("Escape");
+    assert(await tip.isHidden());
+    assert(await cue.evaluate((el) => el === document.activeElement));
+    await press(await at(2));
+    await settle();
+    assert.equal(await tip.innerText(), "Juniper\nListening to Mara’s apology\nSunpatch Garden");
+    await press(center);
+    await settle();
+    await page.locator("#tipRead").click();
+    assert(
+      await page
+        .locator("#encounters .exchange")
+        .last()
+        .evaluate((el) => el === document.activeElement),
+    );
+    // The mouse may now rest on another pair's bubble. An opened tip would survive leaving the map.
+    if (!phone) {
+      await page.mouse.move(4, 4);
+      await settle();
+    }
+    assert(await tip.isHidden());
+    // Pausing retires the bubble. Ordinary life resumes in every view at once.
+    await page.evaluate(() => {
+      scrollTo(0, 0);
+      selectResident(0);
+    });
+    await press(await at(0));
+    await settle();
+    await page.evaluate(() => action("pause", { paused: true }));
+    await settle();
+    assert.equal(await page.locator(".map-cue").count(), 0);
+    assert.deepEqual(await wording(), [
+      "Out for a visit",
+      "Out for a visit",
+      " · Sunpatch Garden · Out for a visit",
+      "Out for a visit",
+    ]);
+    assert.match(await tip.innerText(), /Out for a visit/);
+    if (phone) {
+      // The following bar is hidden here, so a bubble that ends hands the keyboard to the current tab.
+      const next = await page.evaluate(() => {
+        action("pause", { paused: false });
+        action("stageEncounter", { kind: "dispute", first: 0, second: 2, loc: "garden" });
+        return s.social.at(-1).id;
+      });
+      await page.locator('[data-mobile-tab="residents"]').tap();
+      const again = page.locator("#cue-" + next);
+      await again.waitFor({ state: "visible", timeout: 25000 });
+      await again.focus();
+      await page.keyboard.press("Enter");
+      assert(await page.locator("#tipRead").evaluate((el) => el === document.activeElement));
+      await page.evaluate(() => action("pause", { paused: true }));
+      await settle();
+      assert(await tip.isHidden());
+      assert(
+        await page
+          .locator('[data-mobile-tab="residents"]')
+          .evaluate((el) => el === document.activeElement),
+        "The keyboard keeps its place when a bubble ends",
+      );
+    }
+    assert.deepEqual(apiCalls, []);
+    assert.deepEqual(errors, []);
+    console.log(
+      width +
+        "x" +
+        height +
+        " (" +
+        reducedMotion +
+        " motion): map selection, tips, bubbles and activity wording passed.",
+    );
+  } catch (error) {
+    await page.screenshot({
+      path: path.join(screenshots, width + "-" + reducedMotion + "-map-failure.png"),
+    });
+    console.error("map", width, reducedMotion, errors.slice(0, 5));
+    throw error;
+  } finally {
+    await context.close();
   }
-  // One real encounter, described the same way everywhere until it ends.
-  if(phone)await page.locator('[data-mobile-tab="town"]').tap();
-  const encounter=await page.evaluate(()=>{
-   // Taps pick the nearest neighbor, so keep the garden to this pair.
-   do{
-    action("reset",{confirm:true});
-    action("stageEncounter",{kind:"repair",first:0,second:2,loc:"garden"});
-   }while(s.people.some((a,i)=>i!==0&&i!==2&&a.loc==="garden"));
-   scrollTo(0,0);selected=0;openResident=0;refresh();
-   return s.social.at(-1).id;
-  });
-  // Another pair may start talking first, so wait for this one's own bubble.
-  const cue=page.locator("#cue-"+encounter);
-  await cue.waitFor({state:"visible",timeout:25000});
-  const wording=()=>page.evaluate(()=>["residentActivity0","currentActivity","followedActivity","residentActivity2"].map(id=>document.getElementById(id).textContent));
-  assert.deepEqual(await wording(),["Apologizing to Juniper","Apologizing to Juniper"," · Sunpatch Garden · Apologizing to Juniper","Listening to Mara’s apology"]);
-  assert.equal(await cue.getAttribute("title"),null);
-  assert.equal(await cue.getAttribute("aria-label"),"Apology: Mara and Juniper, Sunpatch Garden");
-  await page.evaluate(()=>document.activeElement.blur());
-  const before=await place(),spot=await cue.boundingBox(),center={x:spot.x+spot.width/2,y:spot.y+spot.height/2};
-  if(!phone){
-   await page.mouse.move(center.x,center.y);await settle();
-   assert.equal(await tip.innerText(),"Mara & Juniper\nMara is apologizing\nSunpatch Garden");await contained("bubble hover");
-  }
-  await press(center);await settle();
-  assert.equal(await tip.innerText(),"Mara & Juniper\nMara is apologizing\nSunpatch Garden\nRead in Around Evermere");
-  await contained("bubble");
-  assert.deepEqual((await place()).slice(0,5),before.slice(0,5),"Opening a bubble moved the page");
-  if(!phone)assert(await page.locator(".exchange.chosen").isVisible(),"The feed beside the map points out the exchange");
-  await page.screenshot({path:path.join(screenshots,width+"-"+reducedMotion+"-bubble-tip.png")});
-  // From the keyboard: open, step into the tip, and return to the bubble.
-  await page.keyboard.press("Escape");assert(await tip.isHidden());
-  await cue.focus();await page.keyboard.press("Enter");
-  assert(await page.locator("#tipRead").evaluate(el=>el===document.activeElement));
-  await page.keyboard.press("Escape");
-  assert(await tip.isHidden());assert(await cue.evaluate(el=>el===document.activeElement));
-  await press(await at(2));await settle();
-  assert.equal(await tip.innerText(),"Juniper\nListening to Mara’s apology\nSunpatch Garden");
-  await press(center);await settle();
-  await page.locator("#tipRead").click();
-  assert(await page.locator("#encounters .exchange").last().evaluate(el=>el===document.activeElement));
-  // The mouse may now rest on another pair's bubble. An opened tip would survive leaving the map.
-  if(!phone){await page.mouse.move(4,4);await settle();}
-  assert(await tip.isHidden());
-  // Pausing retires the bubble. Ordinary life resumes in every view at once.
-  await page.evaluate(()=>{scrollTo(0,0);selectResident(0);});
-  await press(await at(0));await settle();
-  await page.evaluate(()=>action("pause",{paused:true}));await settle();
-  assert.equal(await page.locator(".map-cue").count(),0);
-  assert.deepEqual(await wording(),["Out for a visit","Out for a visit"," · Sunpatch Garden · Out for a visit","Out for a visit"]);
-  assert.match(await tip.innerText(),/Out for a visit/);
-  if(phone){
-   // The following bar is hidden here, so a bubble that ends hands the keyboard to the current tab.
-   const next=await page.evaluate(()=>{
-    action("pause",{paused:false});
-    action("stageEncounter",{kind:"dispute",first:0,second:2,loc:"garden"});
-    return s.social.at(-1).id;
-   });
-   await page.locator('[data-mobile-tab="residents"]').tap();
-   const again=page.locator("#cue-"+next);
-   await again.waitFor({state:"visible",timeout:25000});
-   await again.focus();await page.keyboard.press("Enter");
-   assert(await page.locator("#tipRead").evaluate(el=>el===document.activeElement));
-   await page.evaluate(()=>action("pause",{paused:true}));await settle();
-   assert(await tip.isHidden());
-   assert(await page.locator('[data-mobile-tab="residents"]').evaluate(el=>el===document.activeElement),"The keyboard keeps its place when a bubble ends");
-  }
-  assert.deepEqual(apiCalls,[]);assert.deepEqual(errors,[]);
-  console.log(width+"x"+height+" ("+reducedMotion+" motion): map selection, tips, bubbles and activity wording passed.");
- }catch(error){
-  await page.screenshot({path:path.join(screenshots,width+"-"+reducedMotion+"-map-failure.png")});
-  console.error("map",width,reducedMotion,errors.slice(0,5));throw error;
- }finally{await context.close();}
 }
-async function checkView(browser,base,width,height,scope){
- const context=await browser.newContext({viewport:{width,height},hasTouch:width<781,reducedMotion:"reduce"});
- const page=await context.newPage(),apiCalls=[],errors=[];
- page.setDefaultTimeout(6500);
- try{
-  const key="evermere.sandbox.v1:"+scope,prior="evermere.sandbox.v1:preview:qa-previous-phase";
-  await page.addInitScript(({prior})=>{
-   const get=Storage.prototype.getItem;
-   window.qaLiveKeyReads=0;
-   Storage.prototype.getItem=function(name){if(name==="evermere.cloud.key")window.qaLiveKeyReads++;return get.call(this,name);};
-   if(!localStorage.getItem(prior))localStorage.setItem(prior,"previous-preview");
-  },{prior});
-  page.on("request",request=>{if(new URL(request.url()).pathname.startsWith("/api/"))apiCalls.push(request.method());});
-  page.on("pageerror",error=>errors.push(error.message));
-  const state=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
-  const ready=async()=>{
-   await page.waitForFunction(()=>document.querySelector("#cloudGate")?.hidden&&document.querySelector("#townTitle")?.textContent==="Evermere"&&!document.querySelector("#mobileMode").hidden);
-   await page.waitForFunction(key=>!!localStorage.getItem(key),key);
-   assert.equal(await page.evaluate(()=>window.qaLiveKeyReads),0);
-  };
-  const scrollToSection=async(id)=>{
-   await page.evaluate(id=>{
-    const section=document.querySelector(id).getBoundingClientRect();
-    scrollTo(0,Math.max(0,section.top+scrollY-innerHeight*.26));
-   },id);
-  };
-  const dockReady=async()=>page.waitForFunction(()=>document.body.classList.contains("desktop-map-docked")&&Math.abs(document.querySelector(".mapwrap").getBoundingClientRect().y)<2);
-  await page.goto(base,{waitUntil:"domcontentloaded"});await ready();
-  assert.equal(await page.title(),"Evermere");
-  assert.equal(await page.locator(".tagline").textContent(),"The Little Town That Keeps Going");
-  const icon=await page.request.get(await page.locator('link[rel="icon"]').evaluate(el=>el.href));
-  assert.equal(icon.status(),200);assert.match(icon.headers()["content-type"],/image\/svg\+xml/);
-  assert.equal((await state()).tick,16);assert.equal((await state()).people.length,6);assert.equal((await state()).news.length,1);
-  assert(await page.locator("#map").isVisible());assert.equal(await page.locator("#map").count(),1);
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
-  assert.match(await page.locator("#encounters").innerText(),/Waiting for the first conversation/);
-  assert.equal(await page.locator("#encounters button").count(),0,"Activities belong in resident cards");
-  if(width>=781){
-   const fit=async()=>page.waitForFunction(()=>{
-    const map=document.querySelector("#map").getBoundingClientRect();
-    const column=document.querySelector(".mapwrap").getBoundingClientRect();
-    const expected=Math.min(column.width,Math.floor(Math.max(160,innerHeight-map.top-12)*1000/660));
-    const feed=document.querySelector("#aroundPanel").getBoundingClientRect();
-    return Math.abs(feed.bottom-map.bottom)<2&&scrollY===0&&map.top>=0&&map.bottom<=innerHeight-8&&Math.abs(map.width/map.height-1000/660)<.01&&Math.abs(map.width-expected)<2;
-   });
-   await fit();
-   // A wide, short window is the worst case for the initial map height.
-   await page.setViewportSize({width:1600,height:720});
-   await fit();
-   const shortMap=await page.locator("#map").boundingBox(),shortWrap=await page.locator(".mapwrap").boundingBox();
-   assert(shortMap.width<shortWrap.width-10,"Wide, short displays constrain the map proportionally");
-   await page.screenshot({path:path.join(screenshots,width+"-wide-short.png")});
-   await page.setViewportSize({width,height});await fit();
+async function checkView(browser, base, width, height, scope) {
+  const context = await browser.newContext({
+    viewport: { width, height },
+    hasTouch: width < 781,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage(),
+    apiCalls = [],
+    errors = [];
+  page.setDefaultTimeout(6500);
+  try {
+    const key = "evermere.sandbox.v1:" + scope,
+      prior = "evermere.sandbox.v1:preview:qa-previous-phase";
+    await page.addInitScript(
+      ({ prior }) => {
+        const get = Storage.prototype.getItem;
+        window.qaLiveKeyReads = 0;
+        Storage.prototype.getItem = function (name) {
+          if (name === "evermere.cloud.key") window.qaLiveKeyReads++;
+          return get.call(this, name);
+        };
+        if (!localStorage.getItem(prior)) localStorage.setItem(prior, "previous-preview");
+      },
+      { prior },
+    );
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.startsWith("/api/")) apiCalls.push(request.method());
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    const state = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key);
+    const ready = async () => {
+      await page.waitForFunction(
+        () =>
+          document.querySelector("#cloudGate")?.hidden &&
+          document.querySelector("#townTitle")?.textContent === "Evermere" &&
+          !document.querySelector("#mobileMode").hidden,
+      );
+      await page.waitForFunction((key) => !!localStorage.getItem(key), key);
+      assert.equal(await page.evaluate(() => window.qaLiveKeyReads), 0);
+    };
+    const scrollToSection = async (id) => {
+      await page.evaluate((id) => {
+        const section = document.querySelector(id).getBoundingClientRect();
+        scrollTo(0, Math.max(0, section.top + scrollY - innerHeight * 0.26));
+      }, id);
+    };
+    const dockReady = async () =>
+      page.waitForFunction(
+        () =>
+          document.body.classList.contains("desktop-map-docked") &&
+          Math.abs(document.querySelector(".mapwrap").getBoundingClientRect().y) < 2,
+      );
+    await page.goto(base, { waitUntil: "domcontentloaded" });
+    await ready();
+    assert.equal(await page.title(), "Evermere");
+    assert.equal(await page.locator(".tagline").textContent(), "The Little Town That Keeps Going");
+    const icon = await page.request.get(
+      await page.locator('link[rel="icon"]').evaluate((el) => el.href),
+    );
+    assert.equal(icon.status(), 200);
+    assert.match(icon.headers()["content-type"], /image\/svg\+xml/);
+    assert.equal((await state()).tick, 16);
+    assert.equal((await state()).people.length, 6);
+    assert.equal((await state()).news.length, 1);
+    assert(await page.locator("#map").isVisible());
+    assert.equal(await page.locator("#map").count(), 1);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      true,
+    );
+    assert.match(
+      await page.locator("#encounters").innerText(),
+      /Waiting for the first conversation/,
+    );
+    assert.equal(
+      await page.locator("#encounters button").count(),
+      0,
+      "Activities belong in resident cards",
+    );
+    if (width >= 781) {
+      const fit = async () =>
+        page.waitForFunction(() => {
+          const map = document.querySelector("#map").getBoundingClientRect();
+          const column = document.querySelector(".mapwrap").getBoundingClientRect();
+          const expected = Math.min(
+            column.width,
+            Math.floor((Math.max(160, innerHeight - map.top - 12) * 1000) / 660),
+          );
+          const feed = document.querySelector("#aroundPanel").getBoundingClientRect();
+          return (
+            Math.abs(feed.bottom - map.bottom) < 2 &&
+            scrollY === 0 &&
+            map.top >= 0 &&
+            map.bottom <= innerHeight - 8 &&
+            Math.abs(map.width / map.height - 1000 / 660) < 0.01 &&
+            Math.abs(map.width - expected) < 2
+          );
+        });
+      await fit();
+      // A wide, short window is the worst case for the initial map height.
+      await page.setViewportSize({ width: 1600, height: 720 });
+      await fit();
+      const shortMap = await page.locator("#map").boundingBox(),
+        shortWrap = await page.locator(".mapwrap").boundingBox();
+      assert(
+        shortMap.width < shortWrap.width - 10,
+        "Wide, short displays constrain the map proportionally",
+      );
+      await page.screenshot({ path: path.join(screenshots, width + "-wide-short.png") });
+      await page.setViewportSize({ width, height });
+      await fit();
+    }
+    assert(await page.locator("#mobileMode").isVisible());
+    await page.screenshot({ path: path.join(screenshots, width + "-town.png") });
+    if (width < 781) {
+      assert(await page.locator(".desktop-nav").isVisible());
+      const map = page.locator("#map");
+      assert.equal(
+        await map.evaluate((el) => getComputedStyle(el).webkitTapHighlightColor),
+        "rgba(0, 0, 0, 0)",
+      );
+      // Tap Finn on the rendered map. Return to Mara for the profile checks below.
+      await page.waitForFunction(() => displayPos.some((p) => p.i === 1));
+      const point = await map.evaluate((el) => {
+        const p = displayPos.find((p) => p.i === 1),
+          r = el.getBoundingClientRect();
+        return { x: (p.x * r.width) / 1000, y: ((p.y - 17) * r.height) / 660 };
+      });
+      await map.tap({ position: point });
+      assert.match(await page.locator("#mapHint").textContent(), /Following Finn/);
+      assert.equal(
+        await page.locator("body").getAttribute("data-mobile-view"),
+        "town",
+        "A map tap stays in Town",
+      );
+      assert.equal(await page.locator("#residentButton1").getAttribute("aria-expanded"), "false");
+      // The name is the deliberate way to the profile.
+      await page.locator("#followedName").tap();
+      await page.waitForFunction(
+        () => document.querySelector("#residentButton1").getAttribute("aria-expanded") === "true",
+      );
+      assert.equal(await page.locator("body").getAttribute("data-mobile-view"), "residents");
+      await page.locator("#residentButton0").click();
+      await page.locator('[data-mobile-tab="town"]').click();
+      await page.locator("#quickProfile").click();
+      assert(await page.locator("#profile").isVisible());
+      await page.locator("#residentButton1").click();
+      assert.equal(await page.locator("#residentButton1").getAttribute("aria-expanded"), "true");
+      assert.equal(await page.locator("#residentButton0").getAttribute("aria-expanded"), "false");
+      assert.equal(await page.locator("#profile .profile-heading h4").textContent(), "Finn");
+      assert.match(await page.locator("#residentButton1").innerText(), /Finn/);
+      assert.match(await page.locator("#profile").innerText(), /Fisher/);
+      assert(await page.locator("#map").isVisible());
+      assert(!(await page.locator("#newsPanel").isVisible()));
+      await page.screenshot({ path: path.join(screenshots, width + "-residents.png") });
+      await page.locator('[data-mobile-tab="events"]').click();
+      assert(await page.locator("#eventsPanel").isVisible());
+      assert(await page.locator("#interventionBody").isVisible());
+      assert(!(await page.locator("#residentsPanel").isVisible()));
+      assert(!(await page.locator("#newsPanel").isVisible()));
+      await page.locator('[data-mobile-tab="news"]').click();
+      assert(await page.locator("#newsPanel").isVisible());
+      assert(!(await page.locator("#eventsPanel").isVisible()));
+      assert.equal(
+        await page.locator("#newsStories").evaluate((el) => getComputedStyle(el).overflowY),
+        "visible",
+      );
+      assert(await page.locator("#map").isVisible());
+      assert.equal(
+        await page.locator(".mapwrap").evaluate((el) => getComputedStyle(el).position),
+        "sticky",
+      );
+      await page.locator('[data-mobile-tab="town"]').click();
+    } else {
+      // A mature resident may have the maximum retained memories. Seed only
+      // this isolated browser fixture so we can test real overflow.
+      await page.evaluate((key) => {
+        const s = JSON.parse(localStorage.getItem(key));
+        s.people[1].mem = Array.from({ length: 35 }, (_, i) => ({
+          day: 1,
+          text: "Fixture memory " + i + ": Finn and Bea spent time together at the river.",
+        }));
+        localStorage.setItem(key, JSON.stringify(s));
+      }, key);
+      await page.reload();
+      await ready();
+      const beforeLayout = await state();
+      assert(!(await page.locator("#profile").isVisible()));
+      assert(!(await page.locator("#newsPanel").isVisible()));
+      assert(await page.locator("#unread").isVisible());
+      assert.match(
+        await page.locator("#postLabel").innerText(),
+        /^(Breaking news · )?Evermere Post$/,
+      );
+      await page.locator("#postLink").click();
+      assert(await page.locator("#newsPanel").isVisible());
+      assert.equal(
+        (await page.locator("#newsHeading").innerText()).replace(/\s+/g, " ").trim(),
+        "The Evermere Post",
+      );
+      await page.locator("#toTown").click();
+      assert(!(await page.locator("#unread").isVisible()));
+      await page.locator("#toolToggle").click();
+      assert(!(await page.locator(".desktop-nav").isVisible()));
+      assert(!(await page.locator("#sandboxPanel").isVisible()));
+      assert.equal(await page.locator("#townTitle").innerText(), "Evermere");
+      assert(!(await page.locator("#mobileMode").isVisible()));
+      await page.locator("#toolToggle").click();
+      assert.equal(await page.locator("#townTitle").innerText(), "Evermere");
+      assert(await page.locator("#mobileMode").isVisible());
+      assert(await page.locator("#eventsPanel").isVisible());
+      assert(await page.locator("#sandboxPanel").isVisible());
+      assert(await page.locator("#interventionBody").isVisible());
+      assert(await page.locator(".desktop-nav").isVisible());
+      const mapBox = await page.locator(".mapwrap").boundingBox(),
+        resBox = await page.locator("#residentsPanel").boundingBox(),
+        eventsBox = await page.locator("#eventsPanel").boundingBox();
+      const feed = await page.locator("#aroundPanel").boundingBox(),
+        trad = await page.locator("#traditionsPanel").boundingBox();
+      assert(feed.x >= mapBox.x + mapBox.width - 1 && Math.abs(feed.y - mapBox.y) < 3);
+      assert(Math.abs(resBox.x - mapBox.x) < 2 && resBox.y >= mapBox.y + mapBox.height);
+      assert(
+        Math.abs(resBox.width - mapBox.width - feed.width - (feed.x - mapBox.x - mapBox.width)) < 3,
+      );
+      assert(
+        Math.abs(trad.y - eventsBox.y) < 2 &&
+          trad.y >= resBox.y + resBox.height &&
+          eventsBox.x > trad.x,
+      );
+      const cards = await page
+        .locator(".person")
+        .evaluateAll((rows) => rows.map((el) => el.getBoundingClientRect().top));
+      assert.equal(new Set(cards).size, 2);
+      const overviewMap = await page.locator("#map").boundingBox();
+      assert(overviewMap.y + overviewMap.height <= height - 8, "Whole map fits on first screen");
+      assert(
+        Math.abs(overviewMap.width / overviewMap.height - 1000 / 660) < 0.01,
+        "Map preserves native proportions",
+      );
+      assert(
+        Math.abs(overviewMap.width - mapBox.width) < 2 ||
+          overviewMap.y + overviewMap.height >= height - 15,
+        "Map takes the greatest size that fits",
+      );
+      await page.locator("#residentButton1").click();
+      assert.match(await page.locator("#profile").innerText(), /Fisher/);
+      assert.equal(await page.locator("#residentSlot1 #profile").count(), 1);
+      const residentBody = page.locator("#residentsBody");
+      assert.equal(await page.locator("#profile .memory-list li").count(), 3);
+      assert.equal(await page.locator("#profile details").count(), 0);
+      await page.locator("#moreMemories").evaluate((el) => el.click());
+      assert.equal(await page.locator("#profile .memory-list li").count(), 35);
+      await page.locator('[data-desktop-jump="residents"]').click();
+      await dockReady();
+      assert(
+        await page.locator("#residentsPanel").evaluate((panel) => {
+          const title = panel.querySelector(".sectionhead").getBoundingClientRect();
+          return (
+            title.top >= document.querySelector(".mapwrap").getBoundingClientRect().bottom - 1 &&
+            title.bottom <= document.querySelector("#residentsBody").getBoundingClientRect().top
+          );
+        }),
+      );
+      assert(
+        await page
+          .locator("#profile .memory-list li")
+          .first()
+          .evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 16),
+      );
+      await page.screenshot({ path: path.join(screenshots, width + "-sticky-titles.png") });
+      await residentBody.evaluate((el) => (el.scrollTop = 0));
+      await page.waitForFunction(() =>
+        document.querySelector("#residentsBody").classList.contains("resident-overflow"),
+      );
+      assert(
+        await residentBody.evaluate((el) => el.scrollHeight > el.clientHeight),
+        "Long memories overflow only the resident body",
+      );
+      const expandedPanel = await page.locator("#residentsPanel").boundingBox();
+      assert(expandedPanel.height < height * 0.72, "Profile stays in a bounded panel");
+      const pageY = await page.evaluate(() => scrollY);
+      const mapY = (await page.locator("#map").boundingBox()).y;
+      const eventsTop = await page
+        .locator("#eventsPanel")
+        .evaluate((el) => el.getBoundingClientRect().top + scrollY);
+      const panelHeadingY = (await page.locator("#residentsHeading").boundingBox()).y;
+      const bodyRect = await residentBody.boundingBox();
+      await page.mouse.move(
+        bodyRect.x + bodyRect.width / 2,
+        Math.min(bodyRect.y + 180, height - 50),
+      );
+      await page.mouse.wheel(0, 420);
+      await page.waitForFunction(() => document.querySelector("#residentsBody").scrollTop > 100);
+      assert.equal(
+        await page.evaluate(() => scrollY),
+        pageY,
+        "Resident scrolling must not move the document",
+      );
+      assert(
+        Math.abs((await page.locator("#map").boundingBox()).y - mapY) < 2,
+        "Large map stays in place",
+      );
+      assert(
+        Math.abs((await page.locator("#residentsHeading").boundingBox()).y - panelHeadingY) < 2,
+        "Heading stays outside scrolling body",
+      );
+      assert(
+        Math.abs(
+          (await page
+            .locator("#eventsPanel")
+            .evaluate((el) => el.getBoundingClientRect().top + scrollY)) - eventsTop,
+        ) < 2,
+        "Events remain in place",
+      );
+      await residentBody.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await page.waitForFunction(() => {
+        const e = document.querySelector("#residentsBody");
+        return e.scrollTop + e.clientHeight >= e.scrollHeight - 2;
+      });
+      await page.mouse.wheel(0, 220);
+      await page.waitForTimeout(150);
+      assert.equal(
+        await page.evaluate(() => scrollY),
+        pageY,
+        "Wheel at end of resident panel must not scroll the page",
+      );
+      await page.locator("#residentButton4").click();
+      assert.equal(await page.locator("#residentButton1").getAttribute("aria-expanded"), "false");
+      assert.equal(await page.locator("#residentSlot4 #profile").count(), 1);
+      await page.screenshot({ path: path.join(screenshots, width + "-residents.png") });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator('[data-mobile-tab="residents"]').click();
+      assert.equal(
+        await page.locator("#residentsBody").evaluate((el) => getComputedStyle(el).overflowY),
+        "visible",
+        "Mobile continues page scrolling",
+      );
+      assert.equal(await page.locator("#residentSlot4 #profile").count(), 1);
+      assert(await page.locator("#profile").isVisible());
+      await page.setViewportSize({ width, height });
+      assert.equal(await page.locator("#residentSlot4 #profile").count(), 1);
+      await page.locator("#residentButton4").click();
+      assert(!(await page.locator("#profile").isVisible()));
+      assert.match(await page.locator("#mapHint").innerText(), /Following Bea/);
+      await page.locator('[data-panel-toggle="residentsBody"]').click();
+      assert(!(await page.locator("#people").isVisible()));
+      await page.locator('[data-panel-toggle="residentsBody"]').click();
+      assert(await page.locator("#people").isVisible());
+      await scrollToSection("#eventsPanel");
+      // Docking moves this button by hundreds of pixels, so let it finish first.
+      await dockReady();
+      await page.locator("#interventionToggle").click();
+      assert(!(await page.locator("#interventionBody").isVisible()));
+      await page.locator("#interventionToggle").click();
+      assert(await page.locator("#interventionBody").isVisible());
+      for (const [body, toggle] of [["#traditionsBody", "traditionsBody"]]) {
+        await page.locator('[data-panel-toggle="' + toggle + '"]').click();
+        assert(!(await page.locator(body).isVisible()));
+        await page.locator('[data-panel-toggle="' + toggle + '"]').click();
+        assert(await page.locator(body).isVisible());
+      }
+      assert.deepEqual(await state(), beforeLayout);
+    }
+    if (width >= 781) {
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.waitForFunction(() => !document.body.classList.contains("desktop-map-docked"));
+    }
+    const guide =
+      width < 781
+        ? page.getByRole("button", { name: "Guide", exact: true })
+        : page.locator("#mainHelp");
+    await guide.click();
+    assert(await page.locator("#townGuide").isVisible());
+    await page.locator("#guideClose").click();
+    assert(!(await page.locator("#townGuide").isVisible()));
+    const tools = page.locator(".dev-disclosure");
+    await tools.locator("summary").click();
+    await page.locator('[data-dev-ticks="2"]').click();
+    assert.equal((await state()).tick, 18);
+    await page.locator("#devEvent").selectOption("letter");
+    await page.locator("#devForceEvent").click();
+    assert.equal((await state()).event.id, "letter");
+    const before = await state();
+    await page.reload();
+    await ready();
+    assert.deepEqual(await state(), before);
+    const eventBanner = page.locator("#mapEvent");
+    assert.equal(await eventBanner.count(), 1);
+    assert.match(await eventBanner.innerText(), /Happening now:.*Mysterious letter/);
+    if (width >= 781) {
+      const verifyTopEvent = async () =>
+        page.waitForFunction(() => {
+          const e = document.querySelector("#mapEvent").getBoundingClientRect(),
+            m = document.querySelector("#map").getBoundingClientRect();
+          return (
+            scrollY === 0 &&
+            e.top >= 0 &&
+            e.bottom <= m.top &&
+            m.bottom <= innerHeight - 8 &&
+            e.width > 80 &&
+            !!document.querySelector("header #mapEvent") &&
+            (e.right <= document.querySelector("#postLink").getBoundingClientRect().left ||
+              e.bottom <= document.querySelector("#postLink").getBoundingClientRect().top)
+          );
+        });
+      await page.evaluate(() => scrollTo(0, 0));
+      await verifyTopEvent();
+      await page.screenshot({ path: path.join(screenshots, width + "-active-event-top.png") });
+      const read = eventBanner.getByRole("button", { name: "Read mysterious letter" });
+      await read.focus();
+      await page.keyboard.press("Enter");
+      const letter = page.locator("#letterDialog");
+      assert(await letter.isVisible());
+      assert.match(await letter.innerText(), /Dear neighbor/);
+      await page.screenshot({ path: path.join(screenshots, width + "-letter.png") });
+      await page.keyboard.press("Escape");
+      assert(!(await letter.isVisible()));
+      await eventBanner.click();
+      await page.mouse.click(4, 4);
+      assert(!(await letter.isVisible()));
+      assert.deepEqual(await state(), before);
+      await page.setViewportSize({ width: 1600, height: 720 });
+      await verifyTopEvent();
+      await page.screenshot({
+        path: path.join(screenshots, width + "-active-event-wide-short.png"),
+      });
+      const mapGeometry = () =>
+        page.locator("#map").evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return [r.width, r.height, r.top + scrollY];
+        });
+      assert(!(await page.evaluate(() => document.body.classList.contains("desktop-map-docked"))));
+      const verifyMidEvent = async () =>
+        page.waitForFunction(() => {
+          const e = document.querySelector("#mapEvent"),
+            r = e.getBoundingClientRect(),
+            m = document.querySelector("#map").getBoundingClientRect();
+          return (
+            document.querySelector("body>header").getBoundingClientRect().bottom <= 0 &&
+            !document.body.classList.contains("desktop-map-docked") &&
+            e.parentElement.id === "mapStatus" &&
+            !e.hidden &&
+            r.top >= m.bottom - 1 &&
+            r.bottom <= innerHeight &&
+            r.height > 0
+          );
+        });
+      const checkMiddle = async () => {
+        const initial = await mapGeometry();
+        await page.evaluate(() =>
+          scrollTo(
+            0,
+            Math.ceil(
+              document.querySelector("#mapSlot").getBoundingClientRect().top + scrollY + 50,
+            ),
+          ),
+        );
+        await verifyMidEvent();
+        const after = await mapGeometry();
+        assert(
+          initial.every((v, i) => Math.abs(v - after[i]) < 1),
+          "Moving the banner resized or shifted the map: " + initial + " vs " + after,
+        );
+        return initial;
+      };
+      await checkMiddle();
+      await page.evaluate(() => scrollTo(0, 0));
+      await verifyTopEvent();
+      await page.setViewportSize({ width, height });
+      await verifyTopEvent();
+      const geometry = await checkMiddle();
+      await page.screenshot({ path: path.join(screenshots, width + "-active-event-middle.png") });
+      await page.evaluate(() => scrollTo(0, 0));
+      await verifyTopEvent();
+      // A fresh edition may be too short to scroll the entire map out of view.
+      await tools.evaluate((el) => (el.open = true));
+      await page.evaluate(() => {
+        const s = document.querySelector("#mapSlot").getBoundingClientRect();
+        scrollTo(0, Math.ceil(s.top + scrollY + 50));
+      });
+      await verifyMidEvent();
+      const midY = await page.evaluate(() => scrollY);
+      await page.evaluate(() => {
+        const s = document.querySelector("#mapSlot").getBoundingClientRect();
+        scrollTo(0, Math.ceil(s.bottom + scrollY + 5));
+      });
+      await dockReady();
+      assert(await eventBanner.isVisible());
+      assert(
+        await eventBanner.evaluate(
+          (el) =>
+            el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().bottom <= innerHeight,
+        ),
+      );
+      await page.screenshot({ path: path.join(screenshots, width + "-active-event-docked.png") });
+      await read.click();
+      assert(await letter.isVisible());
+      await letter.getByRole("button", { name: "Close letter" }).click();
+      await page.evaluate((y) => scrollTo(0, y), midY);
+      await verifyMidEvent();
+      const returned = await mapGeometry();
+      assert(
+        geometry.every((v, i) => Math.abs(v - returned[i]) < 1),
+        "Undocking shifted the full map",
+      );
+      await page.evaluate(() => scrollTo(0, 0));
+      await verifyTopEvent();
+      assert.deepEqual(await state(), before, "Banner relocation never changes town history");
+    } else {
+      assert(
+        await eventBanner.evaluate(
+          (el) =>
+            el.getBoundingClientRect().bottom <=
+            document.querySelector("#map").getBoundingClientRect().top,
+        ),
+      );
+    }
+    if (width < 781) {
+      await page.locator('[data-mobile-tab="events"]').click();
+      await eventBanner.getByRole("button", { name: "Read mysterious letter" }).click();
+      assert(await page.locator("#letterDialog").isVisible());
+      await page.screenshot({ path: path.join(screenshots, width + "-letter.png") });
+      await page.getByRole("button", { name: "Close letter" }).click();
+      await page.locator('[data-mobile-tab="town"]').click();
+      assert.deepEqual(await state(), before);
+    }
+    // Backdate only this disposable browser's save, emulating a closed browser.
+    await page.evaluate((key) => {
+      const s = JSON.parse(localStorage.getItem(key));
+      s.lastReal -= 300001;
+      localStorage.setItem(key, JSON.stringify(s));
+    }, key);
+    await page.reload();
+    await ready();
+    assert.equal((await state()).tick, 19);
+    await page.locator("#play").click();
+    assert.equal((await state()).paused, true);
+    await page.evaluate((key) => {
+      const s = JSON.parse(localStorage.getItem(key));
+      s.lastReal -= 3600000;
+      localStorage.setItem(key, JSON.stringify(s));
+    }, key);
+    await page.reload();
+    await ready();
+    assert.equal((await state()).tick, 19);
+    // Seed a legitimate tradition in this disposable sandbox only; verify compact
+    // presentation, expanded details and refresh/resize behavior without live writes.
+    await page.evaluate((key) => {
+      const s = JSON.parse(localStorage.getItem(key));
+      s.traditions = [
+        {
+          name: "Teatime tales",
+          loc: "inn",
+          every: 2,
+          first: 1,
+          hour: 12,
+          founders: [0, 1],
+          gatherings: 2,
+          last: 1,
+        },
+      ];
+      for (let i = 0; i < 8; i++)
+        s.news.unshift({
+          ...s.news[0],
+          id: ++s.seq,
+          title: "Fixture story " + i,
+          body: "A long day in the garden. ".repeat(15),
+        });
+      localStorage.setItem(key, JSON.stringify(s));
+    }, key);
+    await page.reload();
+    await ready();
+    if (width < 781) await page.locator('[data-mobile-tab="events"]').click();
+    else {
+      await scrollToSection("#traditionsPanel");
+    }
+    assert.match(await page.locator(".holiday").innerText(), /Founders’ Day/);
+    const tradition = page.locator(".trad-card:not(.holiday)");
+    assert.equal(await tradition.evaluate((el) => el.open), width < 781);
+    assert.match(await tradition.innerText(), /Teatime tales/);
+    if (width >= 781) {
+      assert(await tradition.locator(".trad-next").isVisible());
+      await tradition.locator("summary").click();
+      assert(await tradition.locator(".trad-stats").isVisible());
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.waitForFunction(() => !document.body.classList.contains("desktop-map-docked"));
+      await page.locator("#residentButton0").click();
+      assert(await tradition.locator(".trad-stats").isVisible());
+      await tradition.locator("summary").click();
+      assert(!(await tradition.locator(".trad-stats").isVisible()));
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.waitForFunction(() => !document.body.classList.contains("desktop-map-docked"));
+      const pin = page.locator(".mapwrap"),
+        initialMapSize = await page.locator("#map").boundingBox();
+      const initialSlot = await page.locator("#mapSlot").boundingBox();
+      const beforeTabs = await state();
+      // Scroll partway down: original map still occupies normal document flow.
+      await page.evaluate(
+        (y) => scrollTo(0, y),
+        Math.floor(initialSlot.y + initialMapSize.height * 0.17),
+      );
+      await page.waitForTimeout(100);
+      assert(
+        !(await page.evaluate(() => document.body.classList.contains("desktop-map-docked"))),
+        "No premature dock",
+      );
+      assert(Math.abs((await page.locator("#map").boundingBox()).width - initialMapSize.width) < 2);
+      const framed = async (selector) =>
+        assert(
+          await page.locator(selector).evaluate((panel) => {
+            const title = panel.querySelector(".sectionhead").getBoundingClientRect(),
+              bounds = panel.getBoundingClientRect();
+            const inset = document.body.classList.contains("desktop-map-docked")
+              ? document.querySelector(".mapwrap").getBoundingClientRect().bottom
+              : 0;
+            return (
+              title.top >= inset - 1 &&
+              title.bottom <= bounds.bottom + 1 &&
+              Math.abs(title.left - bounds.left) < 2 &&
+              Math.abs(title.right - bounds.right) < 2
+            );
+          }),
+          selector + " heading stays visible within its panel",
+        );
+      await framed("#aroundPanel");
+      // Cross the 28% boundary and check that the overview gives way to the resident panel.
+      await page.evaluate(
+        (y) => scrollTo(0, y),
+        Math.ceil(initialMapSize.y + initialMapSize.height * 0.3),
+      );
+      await dockReady();
+      const checkPin = async () => {
+        await dockReady();
+        assert.equal(await pin.evaluate((el) => getComputedStyle(el).position), "fixed");
+        const mapRect = await page.locator("#map").boundingBox(),
+          dock = await pin.boundingBox(),
+          viewport = await page.evaluate(() => innerHeight);
+        assert(mapRect.y >= 0 && mapRect.y + mapRect.height <= viewport);
+        assert(mapRect.width < initialMapSize.width * 0.94, "Dock map is meaningfully smaller");
+        assert(dock.height < viewport * 0.47, "Dock leaves most of the screen for reading");
+        assert(
+          Math.abs(mapRect.width - Math.min(viewport * 0.66, width * 0.55, 858)) < 2,
+          "Dock uses extra space",
+        );
+        assert(Math.abs(mapRect.x + mapRect.width / 2 - dock.width / 2) < 3, "Map is centered");
+        assert(await page.locator(".mobile-map-clock").isVisible());
+        assert(await page.locator(".desktop-nav").isVisible());
+        assert(await page.locator("#desktopDevTab").isVisible());
+        assert.equal(await page.locator("#map").count(), 1);
+        assert.equal(
+          await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          true,
+        );
+      };
+      await checkPin();
+      const beforeToggle = await state(),
+        pinnedY = await page.evaluate(() => scrollY);
+      const noInnerScroll = () =>
+        page
+          .locator("#interventionBody")
+          .evaluate((el) => el.clientHeight > 0 && el.scrollHeight <= el.clientHeight + 1);
+      assert(await noInnerScroll(), "All interventions and the sandbox note fit");
+      await page.locator("#toolToggle").click();
+      assert(await page.locator(".desktop-nav").isHidden());
+      assert(await page.locator("#toTown").isVisible());
+      assert(await page.locator("#dockPost").isVisible());
+      assert.match(await page.locator("#dockPost").innerText(), /^The Post( · New)?$/);
+      const enlarged = await page.locator("#map").boundingBox();
+      assert(Math.abs(enlarged.width - Math.min(height * 0.72, width * 0.6, 936)) < 2);
+      assert(Math.abs(enlarged.x + enlarged.width / 2 - width / 2) < 3);
+      assert(await noInnerScroll());
+      await page.screenshot({ path: path.join(screenshots, width + "-larger-map.png") });
+      await page.locator("#toolToggle").click();
+      assert.deepEqual(await state(), beforeToggle);
+      assert.equal(
+        await page.evaluate(() => scrollY),
+        pinnedY,
+        "Toggling tools must preserve the pin boundary",
+      );
+      await checkPin();
+      assert(
+        Math.abs(
+          (await page.locator("#residentsPanel").boundingBox()).y -
+            (await pin.boundingBox()).height,
+        ) < 32,
+        "No gap below compact map",
+      );
+      await page.evaluate(() => scrollBy(0, 65));
+      await framed("#residentsPanel");
+      await page.screenshot({ path: path.join(screenshots, width + "-partial-scroll.png") });
+      const fontSize = (selector) =>
+        page
+          .locator(selector)
+          .first()
+          .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      assert((await fontSize("#eventsPanel .event")) >= 16);
+      assert((await fontSize("#eventsPanel .event-copy small")) >= 15);
+      await page.locator('[data-desktop-jump="events"]').click();
+      assert.equal(
+        await page.locator("#eventsHeading").evaluate((el) => el === document.activeElement),
+        true,
+      );
+      await page.evaluate(
+        (y) => scrollTo(0, y),
+        Math.ceil(initialMapSize.y + initialMapSize.height * 0.81),
+      );
+      await dockReady();
+      await page.locator('[data-desktop-jump="news"]').click();
+      assert.equal(
+        await page.locator("#newsHeading").evaluate((el) => el === document.activeElement),
+        true,
+      );
+      assert(await page.locator("#newsBody").isVisible());
+      assert(await page.locator("#map").isVisible());
+      assert(
+        (await page.locator("#map").boundingBox()).width >=
+          Math.min(height * 0.54, width * 0.49, 710),
+      );
+      await eventBanner.getByRole("button", { name: "Read mysterious letter" }).click();
+      assert(await page.locator("#letterDialog").isVisible());
+      await page.keyboard.press("Escape");
+      const cards = page.locator("#articles .article");
+      const first = await cards.nth(0).boundingBox(),
+        second = await cards.nth(1).boundingBox();
+      assert(
+        second.x > first.x + first.width - 1 && Math.abs(second.y - first.y) < 2,
+        "Newspaper uses two readable columns",
+      );
+      await page.screenshot({ path: path.join(screenshots, width + "-dashboard.png") });
+      assert(await page.locator("#toTown").isVisible());
+      const paperStories = page.locator("#newsStories");
+      await page.waitForFunction(() =>
+        document.querySelector("#newsStories").classList.contains("news-overflow"),
+      );
+      const newsY = await page.evaluate(() => scrollY),
+        mastheadY = (await page.locator("#newsHeading").boundingBox()).y,
+        footerY = (await page.locator(".paperfooter").boundingBox()).y;
+      const paperRect = await paperStories.boundingBox();
+      await page.mouse.move(
+        paperRect.x + paperRect.width / 2,
+        Math.min(paperRect.y + 80, height - 40),
+      );
+      await page.mouse.wheel(0, 380);
+      await page.waitForFunction(() => document.querySelector("#newsStories").scrollTop > 0);
+      assert.equal(
+        await page.evaluate(() => scrollY),
+        newsY,
+        "Reading newspaper does not scroll the document",
+      );
+      assert(
+        Math.abs((await page.locator("#newsHeading").boundingBox()).y - mastheadY) < 2,
+        "Masthead remains visible",
+      );
+      assert(
+        Math.abs((await page.locator(".paperfooter").boundingBox()).y - footerY) < 2,
+        "Edition controls remain outside the scrolling stories",
+      );
+      await paperStories.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await page.mouse.wheel(0, 260);
+      await page.waitForTimeout(120);
+      assert.equal(
+        await page.evaluate(() => scrollY),
+        newsY,
+        "Paper does not scroll the page at its end",
+      );
+      assert(await page.locator("#map").isVisible());
+      await page.screenshot({ path: path.join(screenshots, width + "-pinned-news.png") });
+      await page.locator("#toTown").click();
+      await page.locator('[data-desktop-jump="sandbox"]').click();
+      assert(await page.locator("#devReset").isVisible());
+      await page.setViewportSize({ width, height: 600 });
+      await scrollToSection("#sandboxPanel");
+      await checkPin();
+      await page.screenshot({ path: path.join(screenshots, width + "-pinned-tools.png") });
+      await page.setViewportSize({ width, height });
+      assert.deepEqual(await state(), beforeTabs);
+      await dockReady();
+      await page.locator('[data-desktop-jump="town"]').click();
+      await page.waitForFunction(() => !document.body.classList.contains("desktop-map-docked"));
+      assert.equal(await pin.evaluate((el) => getComputedStyle(el).position), "relative");
+      assert(Math.abs((await page.locator("#map").boundingBox()).width - initialMapSize.width) < 2);
+      assert.equal(await page.locator("#mapSlot").evaluate((el) => el.style.height), "");
+      await scrollToSection("#sandboxPanel");
+    } else {
+      assert(await tradition.locator(".trad-stats").isVisible());
+      await page.locator('[data-mobile-tab="town"]').click();
+    }
+    if (width < 781) await tools.locator("summary").click();
+    page.once("dialog", (d) => d.accept());
+    await page.locator("#devReset").click();
+    assert.equal((await state()).tick, 16);
+    assert.equal((await state()).paused, false);
+    assert.equal(
+      await page.evaluate((prior) => localStorage.getItem(prior), prior),
+      "previous-preview",
+    );
+    if (width !== 1024) {
+      // Replay a real seeded dispute, a choice to give space, and a repair.
+      await page.evaluate((key) => {
+        const random = Math.random;
+        let n = 88;
+        try {
+          Math.random = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
+          const town = Town.fresh();
+          while (town.tick < 451) Town.tick(town);
+          town.paused = true;
+          town.traditions = [
+            "Teatime tales",
+            "Seed-swap afternoon",
+            "Fountain wishes",
+            "Whisperbank lantern walk",
+            "The shared loaf",
+            "The secret story circle",
+          ].map((name, i) => ({
+            name,
+            loc: ["inn", "garden", "square", "river", "bakery", "library"][i],
+            every: 2,
+            first: 1,
+            hour: 19,
+            founders: [0, 1],
+            gatherings: 18,
+            last: 3,
+          }));
+          localStorage.setItem(key, JSON.stringify(town));
+        } finally {
+          Math.random = random;
+        }
+      }, key);
+      await page.reload();
+      await ready();
+      assert.equal(await page.locator("#encounterStatus").textContent(), "");
+      if (width >= 1150) {
+        await scrollToSection("#traditionsPanel");
+        await page.waitForTimeout(200);
+        assert.equal(await page.locator(".trad-card").count(), 7);
+        assert(
+          await page.locator("#traditionsPanel").evaluate((el) => el.scrollWidth <= el.clientWidth),
+        );
+        await page.screenshot({ path: path.join(screenshots, width + "-traditions.png") });
+        await page.evaluate(() => scrollTo(0, 0));
+      } else await page.locator('[data-mobile-tab="residents"]').click();
+      for (const id of [3, 5]) {
+        await page.locator("#residentButton" + id).evaluate((el) => el.click());
+        await page.locator('#profile [data-history="3-5"]').evaluate((el) => el.click());
+        const history = page.locator('#profile [data-evidence="3-5"]');
+        await history.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        const copy = await history.innerText();
+        assert.match(copy, /Otto apologized to Pip/);
+        assert.match(copy, /Otto chose The Book Nook/);
+        assert.match(copy, /Otto and Pip argued/);
+        assert.match(copy, /remained rivals/);
+        assert.doesNotMatch(copy, /What changed|→/);
+        if (id === 3) await page.screenshot({ path: path.join(screenshots, width + "-pair.png") });
+      }
+      if (width < 781) await page.locator('[data-mobile-tab="news"]').click();
+      else await page.locator("#dockPost").evaluate((el) => el.click());
+      const news = await page.locator("#newsPanel").innerText();
+      assert.match(news, /remained rivals/);
+      await page.screenshot({ path: path.join(screenshots, width + "-chronicle.png") });
+      assert.match(news, /Otto apologized to Pip/);
+      assert.doesNotMatch(news, /What changed|→/);
+      // All fifteen pair outcomes survive, with just three simultaneous cues.
+      if (width >= 1150) await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.evaluate((key) => {
+        const town = Town.fresh();
+        town.speed = 3;
+        town.people.forEach((p) => (p.loc = "square"));
+        localStorage.setItem(key, JSON.stringify(town));
+        scrollTo(0, 0);
+      }, key);
+      await page.reload();
+      await ready();
+      await page.evaluate(() => {
+        const random = Math.random;
+        let rolls = 0;
+        try {
+          Math.random = () => (++rolls <= 7 ? 0.9 : 0);
+          document.querySelector("#step").click();
+        } finally {
+          Math.random = random;
+        }
+      });
+      await page.waitForFunction(
+        () => document.querySelector("#encounterStatus").textContent.split("argued").length === 4,
+        null,
+        { timeout: 8000 },
+      );
+      assert.equal((await state()).social.length, 15);
+      assert.equal(
+        (await page.locator("#encounterStatus").textContent()).split("argued").length,
+        4,
+      );
+      if (width >= 1150) {
+        await page.waitForTimeout(4500);
+        assert.equal(
+          (await page.locator("#encounterStatus").textContent()).split("argued").length,
+          4,
+          "Walking residents hold the cues for reading",
+        );
+      }
+      await page.screenshot({ path: path.join(screenshots, width + "-bubbles.png") });
+      await page.reload();
+      await ready();
+      await page.waitForTimeout(120);
+      assert.equal(await page.locator("#encounterStatus").textContent(), "");
+      assert.equal((await state()).social.length, 15);
+      // Read an older entry while a deterministic ordinary chat arrives below it.
+      const feed = page.locator("#encounters");
+      const atEnd = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 2;
+      assert(await feed.evaluate(atEnd), "Reload opens the newest exchanges");
+      const anchor = await feed.evaluate((list) => {
+        list.scrollTop = 300;
+        const top = list.getBoundingClientRect().top;
+        const row = [...list.children].find((el) => el.getBoundingClientRect().bottom > top);
+        return { id: row.id, offset: row.getBoundingClientRect().top - top };
+      });
+      await page.evaluate(() => {
+        const random = Math.random;
+        try {
+          Math.random = () => 0.99;
+          document.querySelector("#step").click();
+        } finally {
+          Math.random = random;
+        }
+      });
+      const offset = await feed.evaluate(
+        (list, id) =>
+          document.getElementById(id).getBoundingClientRect().top -
+          list.getBoundingClientRect().top,
+        anchor.id,
+      );
+      assert(
+        Math.abs(offset - anchor.offset) < 2,
+        "An incoming exchange must preserve the reading position",
+      );
+      assert.equal(await page.locator("#newEntries").innerText(), "↓ New activity");
+      assert(
+        await page
+          .locator("#newEntries")
+          .evaluate(
+            (el) =>
+              el.getBoundingClientRect().top >=
+              document.querySelector("#encounters").getBoundingClientRect().bottom - 1,
+          ),
+      );
+      await page.locator("#newEntries").click();
+      assert(await feed.evaluate(atEnd));
+      assert(!(await page.locator("#newEntries").isVisible()));
+      await page.evaluate(() => {
+        const random = Math.random;
+        try {
+          Math.random = () => 0.99;
+          document.querySelector("#step").click();
+        } finally {
+          Math.random = random;
+        }
+      });
+      assert(await feed.evaluate(atEnd), "Follow newly appended activity");
+      assert.doesNotMatch(await feed.innerText(), /Recent/);
+      const toggle = page.locator('[data-panel-toggle="aroundBody"]');
+      await toggle.click();
+      assert(!(await feed.isVisible()));
+      // Collapsing chat puts its Show button below the taller map. Scrolling
+      // it to the center would cross the dock boundary and hide the button.
+      if (width >= 781)
+        await toggle.evaluate((el) => el.scrollIntoView({ block: "nearest", behavior: "instant" }));
+      await toggle.click();
+      assert(await feed.isVisible());
+      // Seed 2 naturally puts Finn and Pip at Whisperbank. Run the regular
+      // 1x clock over a five-minute boundary without clicking Step or Gather.
+      const seed = await page.evaluate((key) => {
+        const random = Math.random;
+        let n = 2;
+        try {
+          Math.random = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
+          const town = Town.fresh();
+          while (town.tick < 20) Town.tick(town);
+          localStorage.setItem(key, JSON.stringify(town));
+          return n;
+        } finally {
+          Math.random = random;
+        }
+      }, key);
+      await page.reload();
+      await ready();
+      await page.evaluate(() => scrollTo(0, 0));
+      assert.equal((await state()).speed, 1);
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: path.join(screenshots, width + "-together.png") });
+      await page.evaluate((n) => {
+        const clock = Date.now;
+        Math.random = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
+        Date.now = () => clock() + 300000;
+      }, seed);
+      const hasCue = () => document.querySelector("#encounterStatus").textContent.length > 0;
+      await page.waitForFunction(
+        () => document.querySelector("#encounterStatus").textContent.includes("Finn and Pip"),
+        null,
+        { timeout: 12000 },
+      );
+      assert.match(await page.locator("#encounterStatus").textContent(), /Finn and Pip/);
+      assert.equal((await state()).tick, 21);
+      await page.screenshot({ path: path.join(screenshots, width + "-natural.png") });
+      if (width >= 1150) {
+        await page.waitForFunction(
+          () => !document.querySelector("#encounterStatus").textContent,
+          null,
+          { timeout: 35000 },
+        );
+        await page.screenshot({ path: path.join(screenshots, width + "-recent.png") });
+      }
+      await page.reload();
+      await ready();
+      await tools.evaluate((el) => (el.open = true));
+      await page.evaluate(() => {
+        let n = 14;
+        Math.random = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
+      });
+      await page.locator("#devNextEncounter").click();
+      await page.waitForFunction(hasCue, null, { timeout: 5000 });
+      await page.waitForFunction(
+        () => scrollY === 0 && !document.body.classList.contains("desktop-map-docked"),
+      );
+      const jumped = await state();
+      assert(jumped.tick > 21 && jumped.tick <= 69);
+      assert(
+        jumped.social.some(
+          (e) =>
+            e.tick === jumped.tick && ["moment", "repair", "dispute", "apology"].includes(e.kind),
+        ),
+      );
+      await page.screenshot({ path: path.join(screenshots, width + "-next.png") });
+      await page.reload();
+      await ready();
+      assert.equal((await state()).tick, jumped.tick);
+      assert.equal(await page.locator("#encounterStatus").textContent(), "");
+      // One ordinary garden chat, with no consequential meeting on the tick.
+      await page.evaluate((key) => {
+        const town = Town.fresh();
+        town.people[0].loc = "garden";
+        localStorage.setItem(key, JSON.stringify(town));
+      }, key);
+      await page.reload();
+      await ready();
+      await page.evaluate(() => {
+        const random = Math.random;
+        try {
+          Math.random = () => 0.99;
+          document.querySelector("#step").click();
+        } finally {
+          Math.random = random;
+        }
+      });
+      await page.waitForFunction(hasCue, null, { timeout: 8000 });
+      assert(await page.locator(".chat-cue svg").first().isVisible());
+      assert(await page.locator("#encounters .symbol svg").first().isVisible());
+      const chat = await page.locator("#devChat").textContent();
+      assert.match(chat, /Sunpatch Garden.*Mara.*Juniper/);
+      assert.deepEqual(
+        await page
+          .locator("#encounters article")
+          .last()
+          .locator("[data-speaker]")
+          .allTextContents(),
+        ["Mara", "Juniper", "Mara", "Juniper"],
+      );
+      assert(chat.includes(await page.locator("#encounterStatus").textContent()));
+      assert.equal((await state()).socialSeq, undefined);
+      assert.equal(await page.locator('[data-event="puppy"]').count(), 1);
+      assert.equal(await page.locator('[data-event="kitten"]').count(), 0);
+      await page.reload();
+      await ready();
+      assert.equal(await page.locator("#devChat").textContent(), chat);
+      assert.equal(await page.locator("#encounterStatus").textContent(), "");
+      await tools.evaluate((el) => (el.open = true));
+      await page.locator("#devChat").evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await page.screenshot({ path: path.join(screenshots, width + "-chat.png") });
+    }
+    assert.equal(await page.evaluate(() => window.qaLiveKeyReads), 0);
+    // Exercise the sandbox tool, map, feed and profile as one visitor journey.
+    await tools.evaluate((el) => (el.open = true));
+    const originalFollow = await page.locator("#mapHint").textContent();
+    await page.locator("#devResident").selectOption("3");
+    assert.match(await page.locator("#devScores").textContent(), /^Otto/);
+    assert.equal(await page.locator("#mapHint").textContent(), originalFollow);
+    await page.locator("#devLocation").selectOption("workshop");
+    await page.locator("#devMove").click();
+    assert.equal((await state()).people[3].activity, "exploring The Tinkery");
+    await page.locator("#devResident").selectOption("follow");
+    await page.locator("#devRandom").uncheck();
+    await page.locator("#devFirst").selectOption("0");
+    await page.locator("#devSecond").selectOption("5");
+    await page.locator("#devKind").selectOption("dispute");
+    await page.locator("#devPlace").selectOption("garden");
+    await page.locator("#devStage").click();
+    const staged = (await state()).social.at(-1);
+    assert.deepEqual(staged.ids, [0, 5]);
+    assert.equal(staged.kind, "dispute");
+    const bubble = page.locator("#cue-" + staged.id),
+      row = page.locator("#exchange-" + staged.id);
+    assert.equal(
+      await page.locator("#encounters article").last().getAttribute("id"),
+      "exchange-" + staged.id,
+    );
+    assert.doesNotMatch(
+      await page.locator("#mapHint").textContent(),
+      /Sunpatch Garden.*Sunpatch Garden/,
+    );
+    await bubble.waitFor({ state: "visible", timeout: 5000 });
+    await page.screenshot({ path: path.join(screenshots, width + "-staged.png") });
+    await bubble.focus();
+    await bubble.press("Enter");
+    // The bubble opens a short tip. Reading the exchange is a second step.
+    assert(await page.locator("#tipRead").evaluate((el) => el === document.activeElement));
+    assert.equal(
+      await page.locator("#mapTip").innerText(),
+      "Mara & Pip\nHaving an argument\nSunpatch Garden\nRead in Around Evermere",
+    );
+    await page.keyboard.press("Enter");
+    assert(await page.locator("#mapTip").isHidden());
+    assert(await row.evaluate((el) => el === document.activeElement));
+    assert(await row.evaluate((el) => el.classList.contains("chosen")));
+    await page.waitForFunction(() => !document.querySelector(".exchange.chosen"), null, {
+      timeout: 3500,
+    });
+    await row.locator(".outcome").click();
+    assert(
+      !(await row.evaluate(
+        (el) => el.classList.contains("chosen") || getComputedStyle(el).outlineStyle === "solid",
+      )),
+    );
+    assert.match(await row.innerText(), /Sandbox test/);
+    assert.match(await row.innerText(), /Mara and Pip argued/);
+    if (width >= 781) await page.emulateMedia({ reducedMotion: "no-preference" });
+    assert.equal(await row.locator(".spoken").count(), 4);
+    await row.locator('.spoken [data-speaker="5"]').last().click();
+    if (width >= 781) {
+      // The card used to open, then the animated dock scrolled back to chat.
+      await page.waitForTimeout(850);
+      assert(
+        await page.evaluate(() => {
+          const dock = document.querySelector(".mapwrap").getBoundingClientRect();
+          const resident = document.querySelector("#residentButton5").getBoundingClientRect();
+          const profile = document.querySelector("#profile").getBoundingClientRect();
+          return (
+            document.body.classList.contains("desktop-map-docked") &&
+            resident.top >= dock.bottom - 1 &&
+            resident.bottom <= innerHeight &&
+            profile.top < innerHeight &&
+            profile.bottom > dock.bottom
+          );
+        }),
+        "The selected resident and start of their profile must stay below the pinned map",
+      );
+      await page.screenshot({ path: path.join(screenshots, width + "-chat-profile.png") });
+    }
+    assert.equal(await page.locator("#residentButton5").getAttribute("aria-expanded"), "true");
+    assert.match(await page.locator("#profile .memory-list").innerText(), /Mara and Pip argued/);
+    assert.doesNotMatch(await page.locator("#profile").innerText(), /What changed|→/);
+    await page.reload();
+    await ready();
+    // For a moment after a reload the page can be back at the resident panel,
+    // where the feed is not drawn. innerText then includes hidden words, so look
+    // at the Now label itself.
+    assert.equal(await bubble.count(), 0);
+    assert(await row.locator(".now").evaluate((el) => el.hidden));
+    await page.evaluate(() => scrollTo(0, 0));
+    await row.waitFor({ state: "visible" });
+    assert(await row.locator(".now").isHidden());
+    assert.doesNotMatch(await row.textContent(), /Recent/);
+    assert.equal(await page.evaluate(() => window.qaLiveKeyReads), 0);
+    assert.deepEqual(apiCalls, []);
+    assert.deepEqual(errors, []);
+    // Exercise the same profile after a new shift and a reload.
+    await page.evaluate((key) => {
+      const town = Town.fresh();
+      town.people[3].mood = 36;
+      Town.tick(town, { kind: "dispute", ids: [3, 5], loc: "bakery" });
+      town.paused = true;
+      localStorage.setItem(key, JSON.stringify(town));
+    }, key);
+    await page.reload();
+    await ready();
+    if (width < 781) await page.locator('[data-mobile-tab="residents"]').click();
+    await page.locator("#residentButton3").evaluate((el) => el.click());
+    assert.equal(
+      await page.locator(".mood-reason").innerText(),
+      "Upset after an argument with Pip.",
+    );
+    const memory = page.locator("#profile .memory-list li").first();
+    assert.match(await memory.innerText(), /Day 1 · 8:30 AM[\s\S]*Otto and Pip argued/);
+    assert.doesNotMatch(await memory.innerText(), /Uneasy to|weighed heavily|Both felt worse/);
+    assert.match(await memory.locator(".memory-shift").innerText(), /Became\s+😠\s+Grumpy/);
+    await memory.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.screenshot({ path: path.join(screenshots, width + "-mood.png") });
+    assert.deepEqual(apiCalls, []);
+    assert.deepEqual(errors, []);
+    console.log(
+      width +
+        "x" +
+        height +
+        ": sandbox, layout, profile, guide, reload, catch-up, pause and reset passed.",
+    );
+  } catch (error) {
+    await page.screenshot({ path: path.join(screenshots, width + "-failure.png") });
+    console.error(width, errors.slice(0, 5));
+    throw error;
+  } finally {
+    await context.close();
   }
-  assert(await page.locator("#mobileMode").isVisible());
-  await page.screenshot({path:path.join(screenshots,width+"-town.png")});
-  if(width<781){
-   assert(await page.locator(".desktop-nav").isVisible());
-   const map=page.locator("#map");
-   assert.equal(await map.evaluate(el=>getComputedStyle(el).webkitTapHighlightColor),"rgba(0, 0, 0, 0)");
-   // Tap Finn on the rendered map. Return to Mara for the profile checks below.
-   await page.waitForFunction(()=>displayPos.some(p=>p.i===1));
-   const point=await map.evaluate(el=>{
-    const p=displayPos.find(p=>p.i===1),r=el.getBoundingClientRect();
-    return {x:p.x*r.width/1000,y:(p.y-17)*r.height/660};
-   });
-   await map.tap({position:point});
-   assert.match(await page.locator("#mapHint").textContent(),/Following Finn/);
-   assert.equal(await page.locator("body").getAttribute("data-mobile-view"),"town","A map tap stays in Town");
-   assert.equal(await page.locator("#residentButton1").getAttribute("aria-expanded"),"false");
-   // The name is the deliberate way to the profile.
-   await page.locator("#followedName").tap();
-   await page.waitForFunction(()=>document.querySelector("#residentButton1").getAttribute("aria-expanded")==="true");
-   assert.equal(await page.locator("body").getAttribute("data-mobile-view"),"residents");
-   await page.locator("#residentButton0").click();
-   await page.locator('[data-mobile-tab="town"]').click();
-   await page.locator("#quickProfile").click();
-   assert(await page.locator("#profile").isVisible());
-   await page.locator("#residentButton1").click();
-   assert.equal(await page.locator("#residentButton1").getAttribute("aria-expanded"),"true");
-   assert.equal(await page.locator("#residentButton0").getAttribute("aria-expanded"),"false");
-   assert.equal(await page.locator("#profile .profile-heading h4").textContent(),"Finn");
-   assert.match(await page.locator("#residentButton1").innerText(),/Finn/);
-   assert.match(await page.locator("#profile").innerText(),/Fisher/);
-   assert(await page.locator("#map").isVisible());
-   assert(!(await page.locator("#newsPanel").isVisible()));
-   await page.screenshot({path:path.join(screenshots,width+"-residents.png")});
-   await page.locator('[data-mobile-tab="events"]').click();
-   assert(await page.locator("#eventsPanel").isVisible());assert(await page.locator("#interventionBody").isVisible());
-   assert(!(await page.locator("#residentsPanel").isVisible()));assert(!(await page.locator("#newsPanel").isVisible()));
-   await page.locator('[data-mobile-tab="news"]').click();
-   assert(await page.locator("#newsPanel").isVisible());assert(!(await page.locator("#eventsPanel").isVisible()));
-   assert.equal(await page.locator("#newsStories").evaluate(el=>getComputedStyle(el).overflowY),"visible");
-   assert(await page.locator("#map").isVisible());assert.equal(await page.locator(".mapwrap").evaluate(el=>getComputedStyle(el).position),"sticky");
-   await page.locator('[data-mobile-tab="town"]').click();
-  }else{
-   // A mature resident may have the maximum retained memories. Seed only
-   // this isolated browser fixture so we can test real overflow.
-   await page.evaluate(key=>{const s=JSON.parse(localStorage.getItem(key));s.people[1].mem=Array.from({length:35},(_,i)=>({day:1,text:"Fixture memory "+i+": Finn and Bea spent time together at the river."}));localStorage.setItem(key,JSON.stringify(s));},key);
-   await page.reload();await ready();
-   const beforeLayout=await state();
-   assert(!(await page.locator("#profile").isVisible()));
-   assert(!(await page.locator("#newsPanel").isVisible()));
-   assert(await page.locator("#unread").isVisible());
-   assert.match(await page.locator("#postLabel").innerText(),/^(Breaking news · )?Evermere Post$/);
-   await page.locator("#postLink").click();
-   assert(await page.locator("#newsPanel").isVisible());
-   assert.equal((await page.locator("#newsHeading").innerText()).replace(/\s+/g," ").trim(),"The Evermere Post");
-   await page.locator("#toTown").click();
-   assert(!(await page.locator("#unread").isVisible()));
-   await page.locator("#toolToggle").click();
-   assert(!(await page.locator(".desktop-nav").isVisible()));
-   assert(!(await page.locator("#sandboxPanel").isVisible()));
-   assert.equal(await page.locator("#townTitle").innerText(),"Evermere");
-   assert(!(await page.locator("#mobileMode").isVisible()));
-   await page.locator("#toolToggle").click();
-   assert.equal(await page.locator("#townTitle").innerText(),"Evermere");
-   assert(await page.locator("#mobileMode").isVisible());
-   assert(await page.locator("#eventsPanel").isVisible());
-   assert(await page.locator("#sandboxPanel").isVisible());
-   assert(await page.locator("#interventionBody").isVisible());
-   assert(await page.locator(".desktop-nav").isVisible());
-   const mapBox=await page.locator(".mapwrap").boundingBox(),resBox=await page.locator("#residentsPanel").boundingBox(),eventsBox=await page.locator("#eventsPanel").boundingBox();
-   const feed=await page.locator("#aroundPanel").boundingBox(),trad=await page.locator("#traditionsPanel").boundingBox();
-   assert(feed.x>=mapBox.x+mapBox.width-1&&Math.abs(feed.y-mapBox.y)<3);
-   assert(Math.abs(resBox.x-mapBox.x)<2&&resBox.y>=mapBox.y+mapBox.height);
-   assert(Math.abs(resBox.width-mapBox.width-feed.width-(feed.x-mapBox.x-mapBox.width))<3);
-   assert(Math.abs(trad.y-eventsBox.y)<2&&trad.y>=resBox.y+resBox.height&&eventsBox.x>trad.x);
-   const cards=await page.locator(".person").evaluateAll(rows=>rows.map(el=>el.getBoundingClientRect().top));
-   assert.equal(new Set(cards).size,2);
-   const overviewMap=await page.locator("#map").boundingBox();
-   assert(overviewMap.y+overviewMap.height<=height-8,"Whole map fits on first screen");
-   assert(Math.abs(overviewMap.width/overviewMap.height-1000/660)<.01,"Map preserves native proportions");
-   assert(Math.abs(overviewMap.width-mapBox.width)<2||overviewMap.y+overviewMap.height>=height-15,"Map takes the greatest size that fits");
-   await page.locator("#residentButton1").click();
-   assert.match(await page.locator("#profile").innerText(),/Fisher/);
-   assert.equal(await page.locator("#residentSlot1 #profile").count(),1);
-   const residentBody=page.locator("#residentsBody");
-   assert.equal(await page.locator("#profile .memory-list li").count(),3);
-   assert.equal(await page.locator("#profile details").count(),0);
-   await page.locator("#moreMemories").evaluate(el=>el.click());
-   assert.equal(await page.locator("#profile .memory-list li").count(),35);
-   await page.locator('[data-desktop-jump="residents"]').click();
-   await dockReady();
-   assert(await page.locator("#residentsPanel").evaluate(panel=>{
-    const title=panel.querySelector(".sectionhead").getBoundingClientRect();
-    return title.top>=document.querySelector(".mapwrap").getBoundingClientRect().bottom-1&&title.bottom<=document.querySelector("#residentsBody").getBoundingClientRect().top;
-   }));
-   assert(await page.locator("#profile .memory-list li").first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=16));
-   await page.screenshot({path:path.join(screenshots,width+"-sticky-titles.png")});
-   await residentBody.evaluate(el=>el.scrollTop=0);
-   await page.waitForFunction(()=>document.querySelector("#residentsBody").classList.contains("resident-overflow"));
-   assert(await residentBody.evaluate(el=>el.scrollHeight>el.clientHeight),"Long memories overflow only the resident body");
-   const expandedPanel=await page.locator("#residentsPanel").boundingBox();
-   assert(expandedPanel.height<height*.72,"Profile stays in a bounded panel");
-   const pageY=await page.evaluate(()=>scrollY);
-   const mapY=(await page.locator("#map").boundingBox()).y;
-   const eventsTop=await page.locator("#eventsPanel").evaluate(el=>el.getBoundingClientRect().top+scrollY);
-   const panelHeadingY=(await page.locator("#residentsHeading").boundingBox()).y;
-   const bodyRect=await residentBody.boundingBox();
-   await page.mouse.move(bodyRect.x+bodyRect.width/2,Math.min(bodyRect.y+180,height-50));
-   await page.mouse.wheel(0,420);
-   await page.waitForFunction(()=>document.querySelector("#residentsBody").scrollTop>100);
-   assert.equal(await page.evaluate(()=>scrollY),pageY,"Resident scrolling must not move the document");
-   assert(Math.abs((await page.locator("#map").boundingBox()).y-mapY)<2,"Large map stays in place");
-   assert(Math.abs((await page.locator("#residentsHeading").boundingBox()).y-panelHeadingY)<2,"Heading stays outside scrolling body");
-   assert(Math.abs(await page.locator("#eventsPanel").evaluate(el=>el.getBoundingClientRect().top+scrollY)-eventsTop)<2,"Events remain in place");
-   await residentBody.evaluate(el=>el.scrollTop=el.scrollHeight);
-   await page.waitForFunction(()=>{const e=document.querySelector("#residentsBody");return e.scrollTop+e.clientHeight>=e.scrollHeight-2;});
-   await page.mouse.wheel(0,220);
-   await page.waitForTimeout(150);
-   assert.equal(await page.evaluate(()=>scrollY),pageY,"Wheel at end of resident panel must not scroll the page");
-   await page.locator("#residentButton4").click();
-   assert.equal(await page.locator("#residentButton1").getAttribute("aria-expanded"),"false");
-   assert.equal(await page.locator("#residentSlot4 #profile").count(),1);
-   await page.screenshot({path:path.join(screenshots,width+"-residents.png")});
-   await page.setViewportSize({width:390,height:844});
-   await page.locator('[data-mobile-tab="residents"]').click();
-   assert.equal(await page.locator("#residentsBody").evaluate(el=>getComputedStyle(el).overflowY),"visible","Mobile continues page scrolling");
-   assert.equal(await page.locator("#residentSlot4 #profile").count(),1);
-   assert(await page.locator("#profile").isVisible());
-   await page.setViewportSize({width,height});
-   assert.equal(await page.locator("#residentSlot4 #profile").count(),1);
-   await page.locator("#residentButton4").click();
-   assert(!(await page.locator("#profile").isVisible()));
-   assert.match(await page.locator("#mapHint").innerText(),/Following Bea/);
-   await page.locator('[data-panel-toggle="residentsBody"]').click();
-   assert(!(await page.locator("#people").isVisible()));
-   await page.locator('[data-panel-toggle="residentsBody"]').click();
-   assert(await page.locator("#people").isVisible());
-   await scrollToSection("#eventsPanel");
-   // Docking moves this button by hundreds of pixels, so let it finish first.
-   await dockReady();
-   await page.locator("#interventionToggle").click();
-   assert(!(await page.locator("#interventionBody").isVisible()));
-   await page.locator("#interventionToggle").click();
-   assert(await page.locator("#interventionBody").isVisible());
-   for(const [body,toggle] of [["#traditionsBody","traditionsBody"]]){
-    await page.locator('[data-panel-toggle="'+toggle+'"]').click();assert(!(await page.locator(body).isVisible()));
-    await page.locator('[data-panel-toggle="'+toggle+'"]').click();assert(await page.locator(body).isVisible());
-   }
-   assert.deepEqual(await state(),beforeLayout);
-  }
-  if(width>=781){await page.evaluate(()=>scrollTo(0,0));await page.waitForFunction(()=>!document.body.classList.contains("desktop-map-docked"));}
-  const guide=width<781?page.getByRole("button",{name:"Guide",exact:true}):page.locator("#mainHelp");
-  await guide.click();assert(await page.locator("#townGuide").isVisible());
-  await page.locator("#guideClose").click();assert(!(await page.locator("#townGuide").isVisible()));
-  const tools=page.locator(".dev-disclosure");
-  await tools.locator("summary").click();
-  await page.locator('[data-dev-ticks="2"]').click();assert.equal((await state()).tick,18);
-  await page.locator("#devEvent").selectOption("letter");await page.locator("#devForceEvent").click();
-  assert.equal((await state()).event.id,"letter");
-  const before=await state();await page.reload();await ready();assert.deepEqual(await state(),before);
-  const eventBanner=page.locator("#mapEvent");
-  assert.equal(await eventBanner.count(),1);
-  assert.match(await eventBanner.innerText(),/Happening now:.*Mysterious letter/);
-  if(width>=781){
-   const verifyTopEvent=async()=>page.waitForFunction(()=>{
-    const e=document.querySelector("#mapEvent").getBoundingClientRect(),m=document.querySelector("#map").getBoundingClientRect();
-    return scrollY===0&&e.top>=0&&e.bottom<=m.top&&m.bottom<=innerHeight-8&&e.width>80&&
-     !!document.querySelector("header #mapEvent")&&(e.right<=document.querySelector("#postLink").getBoundingClientRect().left||e.bottom<=document.querySelector("#postLink").getBoundingClientRect().top);
-   });
-   await page.evaluate(()=>scrollTo(0,0));await verifyTopEvent();
-   await page.screenshot({path:path.join(screenshots,width+"-active-event-top.png")});
-   const read=eventBanner.getByRole("button",{name:"Read mysterious letter"});
-   await read.focus();await page.keyboard.press("Enter");
-   const letter=page.locator("#letterDialog");
-   assert(await letter.isVisible());assert.match(await letter.innerText(),/Dear neighbor/);
-   await page.screenshot({path:path.join(screenshots,width+"-letter.png")});
-   await page.keyboard.press("Escape");assert(!(await letter.isVisible()));
-   await eventBanner.click();await page.mouse.click(4,4);assert(!(await letter.isVisible()));
-   assert.deepEqual(await state(),before);
-   await page.setViewportSize({width:1600,height:720});await verifyTopEvent();
-   await page.screenshot({path:path.join(screenshots,width+"-active-event-wide-short.png")});
-   const mapGeometry=()=>page.locator("#map").evaluate(el=>{
-    const r=el.getBoundingClientRect();return [r.width,r.height,r.top+scrollY];
-   });
-   assert(!(await page.evaluate(()=>document.body.classList.contains("desktop-map-docked"))));
-   const verifyMidEvent=async()=>page.waitForFunction(()=>{
-    const e=document.querySelector("#mapEvent"),r=e.getBoundingClientRect(),m=document.querySelector("#map").getBoundingClientRect();
-    return document.querySelector("body>header").getBoundingClientRect().bottom<=0&&
-     !document.body.classList.contains("desktop-map-docked")&&e.parentElement.id==="mapStatus"&&
-     !e.hidden&&r.top>=m.bottom-1&&r.bottom<=innerHeight&&r.height>0;
-   });
-   const checkMiddle=async()=>{
-    const initial=await mapGeometry();
-    await page.evaluate(()=>scrollTo(0,Math.ceil(document.querySelector("#mapSlot").getBoundingClientRect().top+scrollY+50)));
-    await verifyMidEvent();
-    const after=await mapGeometry();
-    assert(initial.every((v,i)=>Math.abs(v-after[i])<1),"Moving the banner resized or shifted the map: "+initial+" vs "+after);
-    return initial;
-   };
-   await checkMiddle();
-   await page.evaluate(()=>scrollTo(0,0));await verifyTopEvent();
-   await page.setViewportSize({width,height});await verifyTopEvent();
-   const geometry=await checkMiddle();
-   await page.screenshot({path:path.join(screenshots,width+"-active-event-middle.png")});
-   await page.evaluate(()=>scrollTo(0,0));await verifyTopEvent();
-   // A fresh edition may be too short to scroll the entire map out of view.
-   await tools.evaluate(el=>el.open=true);
-   await page.evaluate(()=>{const s=document.querySelector("#mapSlot").getBoundingClientRect();scrollTo(0,Math.ceil(s.top+scrollY+50));});
-   await verifyMidEvent();
-   const midY=await page.evaluate(()=>scrollY);
-   await page.evaluate(()=>{const s=document.querySelector("#mapSlot").getBoundingClientRect();scrollTo(0,Math.ceil(s.bottom+scrollY+5));});
-   await dockReady();
-   assert(await eventBanner.isVisible());
-   assert(await eventBanner.evaluate(el=>el.getBoundingClientRect().top>=0&&el.getBoundingClientRect().bottom<=innerHeight));
-   await page.screenshot({path:path.join(screenshots,width+"-active-event-docked.png")});
-   await read.click();assert(await letter.isVisible());
-   await letter.getByRole("button",{name:"Close letter"}).click();
-   await page.evaluate(y=>scrollTo(0,y),midY);await verifyMidEvent();
-   const returned=await mapGeometry();
-   assert(geometry.every((v,i)=>Math.abs(v-returned[i])<1),"Undocking shifted the full map");
-   await page.evaluate(()=>scrollTo(0,0));await verifyTopEvent();
-   assert.deepEqual(await state(),before,"Banner relocation never changes town history");
-  }else{
-   assert(await eventBanner.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector("#map").getBoundingClientRect().top));
-  }
-  if(width<781){
-   await page.locator('[data-mobile-tab="events"]').click();
-   await eventBanner.getByRole("button",{name:"Read mysterious letter"}).click();
-   assert(await page.locator("#letterDialog").isVisible());
-   await page.screenshot({path:path.join(screenshots,width+"-letter.png")});
-   await page.getByRole("button",{name:"Close letter"}).click();
-   await page.locator('[data-mobile-tab="town"]').click();
-   assert.deepEqual(await state(),before);
-  }
-  // Backdate only this disposable browser's save, emulating a closed browser.
-  await page.evaluate(key=>{const s=JSON.parse(localStorage.getItem(key));s.lastReal-=300001;localStorage.setItem(key,JSON.stringify(s));},key);
-  await page.reload();await ready();assert.equal((await state()).tick,19);
-  await page.locator("#play").click();assert.equal((await state()).paused,true);
-  await page.evaluate(key=>{const s=JSON.parse(localStorage.getItem(key));s.lastReal-=3600000;localStorage.setItem(key,JSON.stringify(s));},key);
-  await page.reload();await ready();assert.equal((await state()).tick,19);
-  // Seed a legitimate tradition in this disposable sandbox only; verify compact
-  // presentation, expanded details and refresh/resize behavior without live writes.
-  await page.evaluate(key=>{const s=JSON.parse(localStorage.getItem(key));s.traditions=[{name:"Teatime tales",loc:"inn",every:2,first:1,hour:12,founders:[0,1],gatherings:2,last:1}];for(let i=0;i<8;i++)s.news.unshift({...s.news[0],id:++s.seq,title:"Fixture story "+i,body:"A long day in the garden. ".repeat(15)});localStorage.setItem(key,JSON.stringify(s));},key);
-  await page.reload();await ready();
-  if(width<781)await page.locator('[data-mobile-tab="events"]').click();
-  else {await scrollToSection("#traditionsPanel");}
-  assert.match(await page.locator(".holiday").innerText(),/Founders’ Day/);
-  const tradition=page.locator(".trad-card:not(.holiday)");
-  assert.equal(await tradition.evaluate(el=>el.open),width<781);
-  assert.match(await tradition.innerText(),/Teatime tales/);
-  if(width>=781){
-   assert(await tradition.locator(".trad-next").isVisible());
-   await tradition.locator("summary").click();assert(await tradition.locator(".trad-stats").isVisible());
-   await page.evaluate(()=>scrollTo(0,0));
-   await page.waitForFunction(()=>!document.body.classList.contains("desktop-map-docked"));
-   await page.locator("#residentButton0").click();
-   assert(await tradition.locator(".trad-stats").isVisible());
-   await tradition.locator("summary").click();assert(!(await tradition.locator(".trad-stats").isVisible()));
-   await page.evaluate(()=>scrollTo(0,0));
-   await page.waitForFunction(()=>!document.body.classList.contains("desktop-map-docked"));
-   const pin=page.locator(".mapwrap"),initialMapSize=await page.locator("#map").boundingBox();
-   const initialSlot=await page.locator("#mapSlot").boundingBox();
-   const beforeTabs=await state();
-   // Scroll partway down: original map still occupies normal document flow.
-   await page.evaluate(y=>scrollTo(0,y),Math.floor(initialSlot.y+initialMapSize.height*.17));
-   await page.waitForTimeout(100);
-   assert(!(await page.evaluate(()=>document.body.classList.contains("desktop-map-docked"))),"No premature dock");
-   assert(Math.abs((await page.locator("#map").boundingBox()).width-initialMapSize.width)<2);
-   const framed=async selector=>assert(await page.locator(selector).evaluate(panel=>{
-    const title=panel.querySelector(".sectionhead").getBoundingClientRect(),bounds=panel.getBoundingClientRect();
-    const inset=document.body.classList.contains("desktop-map-docked")?document.querySelector(".mapwrap").getBoundingClientRect().bottom:0;
-    return title.top>=inset-1&&title.bottom<=bounds.bottom+1&&Math.abs(title.left-bounds.left)<2&&Math.abs(title.right-bounds.right)<2;
-   }),selector+" heading stays visible within its panel");
-   await framed("#aroundPanel");
-   // Cross the 28% boundary and check that the overview gives way to the resident panel.
-   await page.evaluate(y=>scrollTo(0,y),Math.ceil(initialMapSize.y+initialMapSize.height*.30));
-   await dockReady();
-   const checkPin=async()=>{
-    await dockReady();
-    assert.equal(await pin.evaluate(el=>getComputedStyle(el).position),"fixed");
-    const mapRect=await page.locator("#map").boundingBox(),dock=await pin.boundingBox(),viewport=await page.evaluate(()=>innerHeight);
-    assert(mapRect.y>=0&&mapRect.y+mapRect.height<=viewport);
-    assert(mapRect.width<initialMapSize.width*.94,"Dock map is meaningfully smaller");
-    assert(dock.height<viewport*.47,"Dock leaves most of the screen for reading");
-    assert(Math.abs(mapRect.width-Math.min(viewport*.66,width*.55,858))<2,"Dock uses extra space");
-    assert(Math.abs(mapRect.x+mapRect.width/2-dock.width/2)<3,"Map is centered");
-    assert(await page.locator(".mobile-map-clock").isVisible());
-    assert(await page.locator(".desktop-nav").isVisible());
-    assert(await page.locator("#desktopDevTab").isVisible());
-    assert.equal(await page.locator("#map").count(),1);
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-   };
-   await checkPin();
-   const beforeToggle=await state(),pinnedY=await page.evaluate(()=>scrollY);
-   const noInnerScroll=()=>page.locator("#interventionBody").evaluate(el=>el.clientHeight>0&&el.scrollHeight<=el.clientHeight+1);
-   assert(await noInnerScroll(),"All interventions and the sandbox note fit");
-   await page.locator("#toolToggle").click();
-   assert(await page.locator(".desktop-nav").isHidden());
-   assert(await page.locator("#toTown").isVisible());
-   assert(await page.locator("#dockPost").isVisible());
-   assert.match(await page.locator("#dockPost").innerText(),/^The Post( · New)?$/);
-   const enlarged=await page.locator("#map").boundingBox();
-   assert(Math.abs(enlarged.width-Math.min(height*.72,width*.60,936))<2);
-   assert(Math.abs(enlarged.x+enlarged.width/2-width/2)<3);
-   assert(await noInnerScroll());
-   await page.screenshot({path:path.join(screenshots,width+"-larger-map.png")});
-   await page.locator("#toolToggle").click();
-   assert.deepEqual(await state(),beforeToggle);
-   assert.equal(await page.evaluate(()=>scrollY),pinnedY,"Toggling tools must preserve the pin boundary");
-   await checkPin();
-   assert(Math.abs((await page.locator("#residentsPanel").boundingBox()).y-(await pin.boundingBox()).height)<32,"No gap below compact map");
-   await page.evaluate(()=>scrollBy(0,65));
-   await framed("#residentsPanel");
-   await page.screenshot({path:path.join(screenshots,width+"-partial-scroll.png")});
-   const fontSize=selector=>page.locator(selector).first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
-   assert(await fontSize("#eventsPanel .event")>=16);
-   assert(await fontSize("#eventsPanel .event-copy small")>=15);
-   await page.locator('[data-desktop-jump="events"]').click();
-   assert.equal(await page.locator("#eventsHeading").evaluate(el=>el===document.activeElement),true);
-   await page.evaluate(y=>scrollTo(0,y),Math.ceil(initialMapSize.y+initialMapSize.height*.81));
-   await dockReady();
-   await page.locator('[data-desktop-jump="news"]').click();
-   assert.equal(await page.locator("#newsHeading").evaluate(el=>el===document.activeElement),true);
-   assert(await page.locator("#newsBody").isVisible());
-   assert(await page.locator("#map").isVisible());
-   assert((await page.locator("#map").boundingBox()).width>=Math.min(height*.54,width*.49,710));
-   await eventBanner.getByRole("button",{name:"Read mysterious letter"}).click();
-   assert(await page.locator("#letterDialog").isVisible());
-   await page.keyboard.press("Escape");
-   const cards=page.locator("#articles .article");
-   const first=await cards.nth(0).boundingBox(),second=await cards.nth(1).boundingBox();
-   assert(second.x>first.x+first.width-1&&Math.abs(second.y-first.y)<2,"Newspaper uses two readable columns");
-   await page.screenshot({path:path.join(screenshots,width+"-dashboard.png")});
-   assert(await page.locator("#toTown").isVisible());
-   const paperStories=page.locator("#newsStories");
-   await page.waitForFunction(()=>document.querySelector("#newsStories").classList.contains("news-overflow"));
-   const newsY=await page.evaluate(()=>scrollY),mastheadY=(await page.locator("#newsHeading").boundingBox()).y,footerY=(await page.locator(".paperfooter").boundingBox()).y;
-   const paperRect=await paperStories.boundingBox();
-   await page.mouse.move(paperRect.x+paperRect.width/2,Math.min(paperRect.y+80,height-40));
-   await page.mouse.wheel(0,380);
-   await page.waitForFunction(()=>document.querySelector("#newsStories").scrollTop>0);
-   assert.equal(await page.evaluate(()=>scrollY),newsY,"Reading newspaper does not scroll the document");
-   assert(Math.abs((await page.locator("#newsHeading").boundingBox()).y-mastheadY)<2,"Masthead remains visible");
-   assert(Math.abs((await page.locator(".paperfooter").boundingBox()).y-footerY)<2,"Edition controls remain outside the scrolling stories");
-   await paperStories.evaluate(el=>el.scrollTop=el.scrollHeight);
-   await page.mouse.wheel(0,260);
-   await page.waitForTimeout(120);
-   assert.equal(await page.evaluate(()=>scrollY),newsY,"Paper does not scroll the page at its end");
-   assert(await page.locator("#map").isVisible());
-   await page.screenshot({path:path.join(screenshots,width+"-pinned-news.png")});
-   await page.locator("#toTown").click();
-   await page.locator('[data-desktop-jump="sandbox"]').click();
-   assert(await page.locator("#devReset").isVisible());
-   await page.setViewportSize({width,height:600});
-   await scrollToSection("#sandboxPanel");
-   await checkPin();
-   await page.screenshot({path:path.join(screenshots,width+"-pinned-tools.png")});
-   await page.setViewportSize({width,height});
-   assert.deepEqual(await state(),beforeTabs);
-   await dockReady();
-   await page.locator('[data-desktop-jump="town"]').click();
-   await page.waitForFunction(()=>!document.body.classList.contains("desktop-map-docked"));
-   assert.equal(await pin.evaluate(el=>getComputedStyle(el).position),"relative");
-   assert(Math.abs((await page.locator("#map").boundingBox()).width-initialMapSize.width)<2);
-   assert.equal(await page.locator("#mapSlot").evaluate(el=>el.style.height),"");
-   await scrollToSection("#sandboxPanel");
-  }else{
-   assert(await tradition.locator(".trad-stats").isVisible());
-   await page.locator('[data-mobile-tab="town"]').click();
-  }
-  if(width<781)await tools.locator("summary").click();
-  page.once("dialog",d=>d.accept());await page.locator("#devReset").click();
-  assert.equal((await state()).tick,16);assert.equal((await state()).paused,false);
-  assert.equal(await page.evaluate(prior=>localStorage.getItem(prior),prior),"previous-preview");
-  if(width!==1024){
-   // Replay a real seeded dispute, a choice to give space, and a repair.
-   await page.evaluate(key=>{
-    const random=Math.random;let n=88;
-    try{
-     Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-     const town=Town.fresh();while(town.tick<451)Town.tick(town);town.paused=true;
-     town.traditions=["Teatime tales","Seed-swap afternoon","Fountain wishes","Whisperbank lantern walk","The shared loaf","The secret story circle"].map((name,i)=>({
-      name,loc:["inn","garden","square","river","bakery","library"][i],every:2,first:1,hour:19,founders:[0,1],gatherings:18,last:3
-     }));
-     localStorage.setItem(key,JSON.stringify(town));
-    }finally{Math.random=random;}
-   },key);
-   await page.reload();await ready();
-   assert.equal(await page.locator("#encounterStatus").textContent(),"");
-   if(width>=1150){
-    await scrollToSection("#traditionsPanel");await page.waitForTimeout(200);
-    assert.equal(await page.locator(".trad-card").count(),7);
-    assert(await page.locator("#traditionsPanel").evaluate(el=>el.scrollWidth<=el.clientWidth));
-    await page.screenshot({path:path.join(screenshots,width+"-traditions.png")});
-    await page.evaluate(()=>scrollTo(0,0));
-   }else await page.locator('[data-mobile-tab="residents"]').click();
-   for(const id of [3,5]){
-    await page.locator("#residentButton"+id).evaluate(el=>el.click());
-    await page.locator('#profile [data-history="3-5"]').evaluate(el=>el.click());
-    const history=page.locator('#profile [data-evidence="3-5"]');
-    await history.evaluate(el=>el.scrollIntoView({block:"center"}));
-    const copy=await history.innerText();
-    assert.match(copy,/Otto apologized to Pip/);assert.match(copy,/Otto chose The Book Nook/);
-    assert.match(copy,/Otto and Pip argued/);assert.match(copy,/remained rivals/);assert.doesNotMatch(copy,/What changed|→/);
-    if(id===3)await page.screenshot({path:path.join(screenshots,width+"-pair.png")});
-   }
-   if(width<781)await page.locator('[data-mobile-tab="news"]').click();
-   else await page.locator("#dockPost").evaluate(el=>el.click());
-   const news=await page.locator("#newsPanel").innerText();
-   assert.match(news,/remained rivals/);
-   await page.screenshot({path:path.join(screenshots,width+"-chronicle.png")});
-   assert.match(news,/Otto apologized to Pip/);assert.doesNotMatch(news,/What changed|→/);
-   // All fifteen pair outcomes survive, with just three simultaneous cues.
-   if(width>=1150)await page.emulateMedia({reducedMotion:"no-preference"});
-   await page.evaluate(key=>{
-    const town=Town.fresh();town.speed=3;town.people.forEach(p=>p.loc="square");
-    localStorage.setItem(key,JSON.stringify(town));scrollTo(0,0);
-   },key);
-   await page.reload();await ready();
-   await page.evaluate(()=>{
-    const random=Math.random;let rolls=0;
-    try{Math.random=()=>++rolls<=7?.9:0;document.querySelector("#step").click();}
-    finally{Math.random=random;}
-   });
-   await page.waitForFunction(()=>document.querySelector("#encounterStatus").textContent.split("argued").length===4,null,{timeout:8000});
-   assert.equal((await state()).social.length,15);
-   assert.equal((await page.locator("#encounterStatus").textContent()).split("argued").length,4);
-   if(width>=1150){
-    await page.waitForTimeout(4500);
-    assert.equal((await page.locator("#encounterStatus").textContent()).split("argued").length,4,"Walking residents hold the cues for reading");
-   }
-   await page.screenshot({path:path.join(screenshots,width+"-bubbles.png")});
-   await page.reload();await ready();await page.waitForTimeout(120);
-   assert.equal(await page.locator("#encounterStatus").textContent(),"");
-   assert.equal((await state()).social.length,15);
-   // Read an older entry while a deterministic ordinary chat arrives below it.
-   const feed=page.locator("#encounters");
-   const atEnd=el=>el.scrollHeight-el.scrollTop-el.clientHeight<2;
-   assert(await feed.evaluate(atEnd),"Reload opens the newest exchanges");
-   const anchor=await feed.evaluate(list=>{
-    list.scrollTop=300;
-    const top=list.getBoundingClientRect().top;
-    const row=[...list.children].find(el=>el.getBoundingClientRect().bottom>top);
-    return {id:row.id,offset:row.getBoundingClientRect().top-top};
-   });
-   await page.evaluate(()=>{
-    const random=Math.random;
-    try{Math.random=()=>.99;document.querySelector("#step").click();}
-    finally{Math.random=random;}
-   });
-   const offset=await feed.evaluate((list,id)=>document.getElementById(id).getBoundingClientRect().top-list.getBoundingClientRect().top,anchor.id);
-   assert(Math.abs(offset-anchor.offset)<2,"An incoming exchange must preserve the reading position");
-   assert.equal(await page.locator("#newEntries").innerText(),"↓ New activity");
-   assert(await page.locator("#newEntries").evaluate(el=>el.getBoundingClientRect().top>=document.querySelector("#encounters").getBoundingClientRect().bottom-1));
-   await page.locator("#newEntries").click();
-   assert(await feed.evaluate(atEnd));
-   assert(!(await page.locator("#newEntries").isVisible()));
-   await page.evaluate(()=>{
-    const random=Math.random;
-    try{Math.random=()=>.99;document.querySelector("#step").click();}
-    finally{Math.random=random;}
-   });
-   assert(await feed.evaluate(atEnd),"Follow newly appended activity");
-   assert.doesNotMatch(await feed.innerText(),/Recent/);
-   const toggle=page.locator('[data-panel-toggle="aroundBody"]');
-   await toggle.click();assert(!(await feed.isVisible()));
-   // Collapsing chat puts its Show button below the taller map. Scrolling
-   // it to the center would cross the dock boundary and hide the button.
-   if(width>=781)await toggle.evaluate(el=>el.scrollIntoView({block:"nearest",behavior:"instant"}));
-   await toggle.click();assert(await feed.isVisible());
-   // Seed 2 naturally puts Finn and Pip at Whisperbank. Run the regular
-   // 1x clock over a five-minute boundary without clicking Step or Gather.
-   const seed=await page.evaluate(key=>{
-    const random=Math.random;let n=2;
-    try{
-     Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-     const town=Town.fresh();while(town.tick<20)Town.tick(town);
-     localStorage.setItem(key,JSON.stringify(town));
-     return n;
-    }finally{Math.random=random;}
-   },key);
-   await page.reload();await ready();
-   await page.evaluate(()=>scrollTo(0,0));
-   assert.equal((await state()).speed,1);
-   await page.waitForTimeout(250);
-   await page.screenshot({path:path.join(screenshots,width+"-together.png")});
-   await page.evaluate(n=>{
-    const clock=Date.now;
-    Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-    Date.now=()=>clock()+300000;
-   },seed);
-   const hasCue=()=>document.querySelector("#encounterStatus").textContent.length>0;
-   await page.waitForFunction(()=>document.querySelector("#encounterStatus").textContent.includes("Finn and Pip"),null,{timeout:12000});
-   assert.match(await page.locator("#encounterStatus").textContent(),/Finn and Pip/);
-   assert.equal((await state()).tick,21);
-   await page.screenshot({path:path.join(screenshots,width+"-natural.png")});
-   if(width>=1150){
-    await page.waitForFunction(()=>!document.querySelector("#encounterStatus").textContent,null,{timeout:35000});
-    await page.screenshot({path:path.join(screenshots,width+"-recent.png")});
-   }
-   await page.reload();await ready();
-   await tools.evaluate(el=>el.open=true);
-   await page.evaluate(()=>{let n=14;Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);});
-   await page.locator("#devNextEncounter").click();
-   await page.waitForFunction(hasCue,null,{timeout:5000});
-   await page.waitForFunction(()=>scrollY===0&&!document.body.classList.contains("desktop-map-docked"));
-   const jumped=await state();
-   assert(jumped.tick>21&&jumped.tick<=69);
-   assert(jumped.social.some(e=>e.tick===jumped.tick&&["moment","repair","dispute","apology"].includes(e.kind)));
-   await page.screenshot({path:path.join(screenshots,width+"-next.png")});
-   await page.reload();await ready();
-   assert.equal((await state()).tick,jumped.tick);
-   assert.equal(await page.locator("#encounterStatus").textContent(),"");
-   // One ordinary garden chat, with no consequential meeting on the tick.
-   await page.evaluate(key=>{
-    const town=Town.fresh();town.people[0].loc="garden";
-    localStorage.setItem(key,JSON.stringify(town));
-   },key);
-   await page.reload();await ready();
-   await page.evaluate(()=>{
-    const random=Math.random;
-    try{Math.random=()=>.99;document.querySelector("#step").click();}
-    finally{Math.random=random;}
-   });
-   await page.waitForFunction(hasCue,null,{timeout:8000});
-   assert(await page.locator(".chat-cue svg").first().isVisible());
-   assert(await page.locator("#encounters .symbol svg").first().isVisible());
-   const chat=await page.locator("#devChat").textContent();
-   assert.match(chat,/Sunpatch Garden.*Mara.*Juniper/);
-   assert.deepEqual(await page.locator("#encounters article").last().locator("[data-speaker]").allTextContents(),["Mara","Juniper","Mara","Juniper"]);
-   assert(chat.includes(await page.locator("#encounterStatus").textContent()));
-   assert.equal((await state()).socialSeq,undefined);
-   assert.equal(await page.locator('[data-event="puppy"]').count(),1);
-   assert.equal(await page.locator('[data-event="kitten"]').count(),0);
-   await page.reload();await ready();
-   assert.equal(await page.locator("#devChat").textContent(),chat);
-   assert.equal(await page.locator("#encounterStatus").textContent(),"");
-   await tools.evaluate(el=>el.open=true);
-   await page.locator("#devChat").evaluate(el=>el.scrollIntoView({block:"center"}));
-   await page.screenshot({path:path.join(screenshots,width+"-chat.png")});
-  }
-  assert.equal(await page.evaluate(()=>window.qaLiveKeyReads),0);
-  // Exercise the sandbox tool, map, feed and profile as one visitor journey.
-  await tools.evaluate(el=>el.open=true);
-  const originalFollow=await page.locator("#mapHint").textContent();
-  await page.locator("#devResident").selectOption("3");
-  assert.match(await page.locator("#devScores").textContent(),/^Otto/);
-  assert.equal(await page.locator("#mapHint").textContent(),originalFollow);
-  await page.locator("#devLocation").selectOption("workshop");
-  await page.locator("#devMove").click();
-  assert.equal((await state()).people[3].activity,"exploring The Tinkery");
-  await page.locator("#devResident").selectOption("follow");
-  await page.locator("#devRandom").uncheck();
-  await page.locator("#devFirst").selectOption("0");
-  await page.locator("#devSecond").selectOption("5");
-  await page.locator("#devKind").selectOption("dispute");
-  await page.locator("#devPlace").selectOption("garden");
-  await page.locator("#devStage").click();
-  const staged=(await state()).social.at(-1);
-  assert.deepEqual(staged.ids,[0,5]);assert.equal(staged.kind,"dispute");
-  const bubble=page.locator("#cue-"+staged.id),row=page.locator("#exchange-"+staged.id);
-  assert.equal(await page.locator("#encounters article").last().getAttribute("id"),"exchange-"+staged.id);
-  assert.doesNotMatch(await page.locator("#mapHint").textContent(),/Sunpatch Garden.*Sunpatch Garden/);
-  await bubble.waitFor({state:"visible",timeout:5000});
-  await page.screenshot({path:path.join(screenshots,width+"-staged.png")});
-  await bubble.focus();await bubble.press("Enter");
-  // The bubble opens a short tip. Reading the exchange is a second step.
-  assert(await page.locator("#tipRead").evaluate(el=>el===document.activeElement));
-  assert.equal(await page.locator("#mapTip").innerText(),"Mara & Pip\nHaving an argument\nSunpatch Garden\nRead in Around Evermere");
-  await page.keyboard.press("Enter");
-  assert(await page.locator("#mapTip").isHidden());
-  assert(await row.evaluate(el=>el===document.activeElement));
-  assert(await row.evaluate(el=>el.classList.contains("chosen")));
-  await page.waitForFunction(()=>!document.querySelector(".exchange.chosen"),null,{timeout:3500});
-  await row.locator(".outcome").click();
-  assert(!(await row.evaluate(el=>el.classList.contains("chosen")||getComputedStyle(el).outlineStyle==="solid")));
-  assert.match(await row.innerText(),/Sandbox test/);
-  assert.match(await row.innerText(),/Mara and Pip argued/);
-  if(width>=781)await page.emulateMedia({reducedMotion:"no-preference"});
-  assert.equal(await row.locator('.spoken').count(),4);
-  await row.locator('.spoken [data-speaker="5"]').last().click();
-  if(width>=781){
-   // The card used to open, then the animated dock scrolled back to chat.
-   await page.waitForTimeout(850);
-   assert(await page.evaluate(()=>{
-    const dock=document.querySelector(".mapwrap").getBoundingClientRect();
-    const resident=document.querySelector("#residentButton5").getBoundingClientRect();
-    const profile=document.querySelector("#profile").getBoundingClientRect();
-    return document.body.classList.contains("desktop-map-docked")&&
-     resident.top>=dock.bottom-1&&resident.bottom<=innerHeight&&
-     profile.top<innerHeight&&profile.bottom>dock.bottom;
-   }),"The selected resident and start of their profile must stay below the pinned map");
-   await page.screenshot({path:path.join(screenshots,width+"-chat-profile.png")});
-  }
-  assert.equal(await page.locator("#residentButton5").getAttribute("aria-expanded"),"true");
-  assert.match(await page.locator("#profile .memory-list").innerText(),/Mara and Pip argued/);
-  assert.doesNotMatch(await page.locator("#profile").innerText(),/What changed|→/);
-  await page.reload();await ready();
-  // For a moment after a reload the page can be back at the resident panel,
-  // where the feed is not drawn. innerText then includes hidden words, so look
-  // at the Now label itself.
-  assert.equal(await bubble.count(),0);
-  assert(await row.locator(".now").evaluate(el=>el.hidden));
-  await page.evaluate(()=>scrollTo(0,0));
-  await row.waitFor({state:"visible"});
-  assert(await row.locator(".now").isHidden());
-  assert.doesNotMatch(await row.textContent(),/Recent/);
-  assert.equal(await page.evaluate(()=>window.qaLiveKeyReads),0);
-  assert.deepEqual(apiCalls,[]);assert.deepEqual(errors,[]);
-  // Exercise the same profile after a new shift and a reload.
-  await page.evaluate(key=>{
-   const town=Town.fresh();
-   town.people[3].mood=36;
-   Town.tick(town,{kind:"dispute",ids:[3,5],loc:"bakery"});
-   town.paused=true;
-   localStorage.setItem(key,JSON.stringify(town));
-  },key);
-  await page.reload();await ready();
-  if(width<781)await page.locator('[data-mobile-tab="residents"]').click();
-  await page.locator("#residentButton3").evaluate(el=>el.click());
-  assert.equal(await page.locator(".mood-reason").innerText(),"Upset after an argument with Pip.");
-  const memory=page.locator("#profile .memory-list li").first();
-  assert.match(await memory.innerText(),/Day 1 · 8:30 AM[\s\S]*Otto and Pip argued/);
-  assert.doesNotMatch(await memory.innerText(),/Uneasy to|weighed heavily|Both felt worse/);
-  assert.match(await memory.locator(".memory-shift").innerText(),/Became\s+😠\s+Grumpy/);
-  await memory.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
-  await page.screenshot({path:path.join(screenshots,width+"-mood.png")});
-  assert.deepEqual(apiCalls,[]);assert.deepEqual(errors,[]);
-  console.log(width+"x"+height+": sandbox, layout, profile, guide, reload, catch-up, pause and reset passed.");
- }catch(error){
-  await page.screenshot({path:path.join(screenshots,width+"-failure.png")});
-  console.error(width,errors.slice(0,5));throw error;
- }finally{await context.close();}
 }
-(async()=>{
- fs.mkdirSync(screenshots,{recursive:true});
- let server,browser;
- try{
-  let base;
-  if(process.env.PREVIEW_URL){base=previewUrl(process.env.PREVIEW_URL);}
-  else{server=localPreview();await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));base="http://127.0.0.1:"+server.address().port+"/";}
-  const response=await fetch(new URL("deployment-mode.js",base),{redirect:"error"});
-  assert.equal(response.status,200);
-  const mode=await response.text();
-  assert.match(mode,/globalThis\.EVERMERE_LIVE = false;/);
-  const match=mode.match(/globalThis\.EVERMERE_SANDBOX_SCOPE = ("preview:[^"]+");/);
-  assert(match,"Preview must expose a branch-specific local save scope");
-  const scope=JSON.parse(match[1]);if(process.env.PREVIEW_URL)assert.equal(scope,"preview:"+process.env.EXPECTED_PREVIEW_BRANCH);
-  await denied(base);
-  browser=await chromium.launch();
-  const layouts=[[1360,900],[1024,768],[390,844]].map(([w,h])=>checkView(browser,base,w,h,scope));
-  if(!process.env.PREVIEW_URL)layouts.push(checkLiveNavigation(browser,base));
-  const runs=await Promise.allSettled(layouts);
-  // A second group, so the added pages do not slow the timed checks above.
-  runs.push(...await Promise.allSettled([[1360,900,"no-preference"],[1024,768,"reduce"],[390,844,"no-preference"],[360,740,"reduce"]].map(([w,h,motion])=>checkMap(browser,base,w,h,motion))));
-  for(const run of runs)if(run.status==="rejected")console.error(run.reason);
-  assert(runs.every(run=>run.status==="fulfilled"),"One or more browser layouts failed");
-  console.log("Preview browser checks passed; both APIs denied GET and POST.");
- }finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+(async () => {
+  fs.mkdirSync(screenshots, { recursive: true });
+  let server, browser;
+  try {
+    let base;
+    if (process.env.PREVIEW_URL) {
+      base = previewUrl(process.env.PREVIEW_URL);
+    } else {
+      server = localPreview();
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+      base = "http://127.0.0.1:" + server.address().port + "/";
+    }
+    const response = await fetch(new URL("deployment-mode.js", base), { redirect: "error" });
+    assert.equal(response.status, 200);
+    const mode = await response.text();
+    assert.match(mode, /globalThis\.EVERMERE_LIVE = false;/);
+    const match = mode.match(/globalThis\.EVERMERE_SANDBOX_SCOPE = ("preview:[^"]+");/);
+    assert(match, "Preview must expose a branch-specific local save scope");
+    const scope = JSON.parse(match[1]);
+    if (process.env.PREVIEW_URL)
+      assert.equal(scope, "preview:" + process.env.EXPECTED_PREVIEW_BRANCH);
+    await denied(base);
+    browser = await chromium.launch();
+    const layouts = [
+      [1360, 900],
+      [1024, 768],
+      [390, 844],
+    ].map(([w, h]) => checkView(browser, base, w, h, scope));
+    if (!process.env.PREVIEW_URL) layouts.push(checkLiveNavigation(browser, base));
+    const runs = await Promise.allSettled(layouts);
+    // A second group, so the added pages do not slow the timed checks above.
+    runs.push(
+      ...(await Promise.allSettled(
+        [
+          [1360, 900, "no-preference"],
+          [1024, 768, "reduce"],
+          [390, 844, "no-preference"],
+          [360, 740, "reduce"],
+        ].map(([w, h, motion]) => checkMap(browser, base, w, h, motion)),
+      )),
+    );
+    for (const run of runs) if (run.status === "rejected") console.error(run.reason);
+    assert(
+      runs.every((run) => run.status === "fulfilled"),
+      "One or more browser layouts failed",
+    );
+    console.log("Preview browser checks passed; both APIs denied GET and POST.");
+  } finally {
+    await browser?.close();
+    if (server) await new Promise((resolve) => server.close(resolve));
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
