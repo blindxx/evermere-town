@@ -60,6 +60,27 @@ Open `/?sandbox=1` or choose **Sandbox** from the map. This creates an isolated,
 
 Vercel preview deployments open sandbox mode at the root automatically. The build generates public mode and sandbox scope from Vercel system environment variables; no secrets are exposed. Use the stable Git branch preview URL for the entire PR, not individual deployment URLs: browser storage is per origin, and the save key is scoped to the Git branch. A new phase branch starts fresh. Missing branch metadata falls back to a deployment-specific scope (or memory-only if neither identifier is available). The production sandbox has a separate save scope. Only production builds open the authenticated live town, and only production runtime permits the live town API. Missing or unrecognized environment values default to sandbox and deny the cloud API. In production, `/?sandbox=1` remains available; preview cannot switch into live mode. Local static development defaults to sandbox.
 
+## Observatory (private, read-only)
+
+`/dev.html` shows what a town has recorded and how it compares with simulated towns. The town does not link to it, and search engines are asked to skip it. It never saves, advances or changes a town, and loads one only when you choose **Read town**.
+
+- **Sandbox** reads the one saved in that browser, as last saved.
+- **Live town** appears only on the production site. It uses `GET /api/inspect-town` with the inspection key (`TOWN_TEST_KEY`), not the town access key. An accepted key stays in that tab until you close it or choose **Forget key**. Anyone can open the empty page. Anyone with the inspection key can read the whole saved town but not change it.
+- **Town time**, **Clock counted up to**, **Read at** and **Revision** are separate. None of them is the time of saving, and the live town can be behind until its owner next opens it.
+
+**What stands out** compares the town with ten seeded towns run in your browser to the same age and time of day. Counts cover the same half-hours in each, because a town keeps only its latest records. A town older than 240 days is compared with younger ones, a whole number of 80-day years behind. Some measures always fall outside the range by chance, so the page also says how many do for a simulated town. Simulated towns have no events introduced by hand, so the page counts those too. Missing records are listed as missing, not as zero.
+
+Choose a neighbor or a pair under **Show** to see only theirs. **Copy report** copies the same facts as text, roughly 35,000 characters for everyone and 10,000 to 15,000 for one neighbor. It is cut short at 50,000, and never holds a key or the save itself.
+
+The same report runs in a terminal, for a simulated town or an exported file. It takes no key:
+
+```sh
+node scripts/town-report.cjs --seed 7 --days 21
+node scripts/town-report.cjs path/to/export.json --for Otto,Pip
+```
+
+This repository is public. Never commit an export or report of the live town, or paste one into a pull request.
+
 ## Following a pair of residents
 
 **Around Evermere** combines recent conversations and social encounters. Select a resident’s name in the log to follow them and open their profile. The log follows new exchanges at the bottom and keeps your place while you read older ones. Choose **↓ New activity** below the log to catch up. Only active exchanges carry the Now label.

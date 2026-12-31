@@ -130,6 +130,266 @@ async function checkLiveNavigation(browser, base) {
     await page.close();
   }
 }
+// The private page reads the sandbox saved in this browser and nothing else.
+function observedTown() {
+  const { seeded, withRandom } = require("../public/report");
+  return withRandom(seeded(4), () => {
+    const town = globalThis.Town.fresh();
+    for (let i = 0; i < 12 * 48; i++) globalThis.Town.tick(town);
+    globalThis.Town.tick(town, { kind: "dispute", ids: [3, 5], loc: "bakery" });
+    // Long overdue, so a page that caught up would be noticed. The activity
+    // would run as a script if town text were ever added as HTML.
+    town.lastReal = Date.UTC(2026, 11, 1);
+    town.people[2].activity = 'joining <img src=x onerror="window.qaInjected=1">';
+    return town;
+  });
+}
+const compared = (page) =>
+  page.waitForFunction(() => document.querySelector("#standouts table"), null, { timeout: 20000 });
+const fits = async (page) =>
+  assert(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    "The private page must not scroll sideways",
+  );
+async function checkObservatory(browser, base, width, height, scope) {
+  const context = await browser.newContext({ viewport: { width, height } }),
+    page = await context.newPage(),
+    apiCalls = [],
+    errors = [];
+  page.setDefaultTimeout(6500);
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) apiCalls.push(request.url());
+  });
+  const saveKey = "evermere.sandbox.v1:" + scope;
+  const save = (value) =>
+    page.evaluate(([key, value]) => localStorage.setItem(key, value), [saveKey, value]);
+  const saved = () => page.evaluate((key) => localStorage.getItem(key), saveKey);
+  const read = () => page.getByRole("button", { name: "Read town" }).click();
+  try {
+    await page.goto(new URL("dev.html", base).href);
+    assert.equal(await page.locator('meta[name="robots"][content*="noindex"]').count(), 1);
+    // A preview has no live town, so there must be nowhere to type a key.
+    assert.equal(await page.locator("#key, #liveChoice, [type=password]").count(), 0);
+    await read();
+    assert.match(await page.locator("#status").innerText(), /No sandbox is saved/);
+    assert(await page.locator("#report").isHidden());
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
+
+    const town = JSON.stringify(observedTown());
+    await save(town);
+    // Twice, because an unchanged save must still be shown again.
+    for (let i = 0; i < 2; i++) {
+      await read();
+      await compared(page);
+    }
+    assert.match(await page.locator("#about").innerText(), /Sandbox saved in this browser/);
+    assert.match(await page.locator("#about").innerText(), /Day 13, 8:30 AM/);
+    assert.match(await page.locator("#standouts").innerText(), /10 simulated towns/);
+    assert.equal(await page.locator("#residents article").count(), 6);
+    assert.equal(await page.locator("#relationships details").count(), 15);
+    assert.match(await page.locator("#residents").innerText(), /joining <img src=x/);
+    assert.equal(await page.evaluate(() => window.qaInjected), undefined);
+    assert.equal(await page.locator("#encounters .badge").first().innerText(), "Staged");
+    await fits(page);
+    await page.screenshot({
+      path: path.join(screenshots, width + "-observatory.png"),
+      fullPage: true,
+    });
+
+    // Choosing a pair leaves only theirs, on the page and in the copied text.
+    await page.locator("#who").selectOption("3-5");
+    await compared(page);
+    assert.equal(await page.locator("#relationships details").count(), 1);
+    assert.match(await page.locator("#relationships").innerText(), /Otto and Pip argued/);
+    // Others are named only where they came to a gathering of this pair.
+    assert.doesNotMatch(
+      (await page.locator("#sections").innerText()).replace(/There: .*/g, ""),
+      /Mara|Finn|Juniper|Bea/,
+    );
+    await page.evaluate(() => {
+      window.qaCopies = [];
+      navigator.clipboard.writeText = async (text) => void window.qaCopies.push(text);
+    });
+    await page.locator("#copy").click();
+    await page.waitForFunction(() => window.qaCopies.length);
+    const copy = await page.evaluate(() => window.qaCopies[0]);
+    assert.match(copy, /^# Evermere report: Otto and Pip/);
+    assert.match(copy, /What stands out[^]*Relationships[^]*How far back/);
+    assert.match(await page.locator("#copied").innerText(), /^Copied [\d,]+ characters/);
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = () => Promise.reject(Error("refused"));
+    });
+    await page.locator("#copy").click();
+    await page.locator("#manualText").waitFor({ state: "visible" });
+    assert.equal(await page.locator("#manualText").inputValue(), copy);
+    await fits(page);
+    await page.screenshot({ path: path.join(screenshots, width + "-observatory-pair.png") });
+
+    // Reading never saved, advanced or reset anything.
+    assert.equal(await saved(), town);
+    await save("{broken");
+    await read();
+    assert.match(await page.locator("#status").innerText(), /could not be read/);
+    assert(await page.locator("#report").isHidden());
+    assert.equal(await page.locator("#sections").innerText(), "");
+    assert.equal(await page.locator("#manualText").inputValue(), "");
+    assert.equal(await saved(), "{broken");
+    assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 1);
+    assert.deepEqual(apiCalls, []);
+    assert.deepEqual(errors, []);
+    console.log(width + "x" + height + ": private page, sandbox only, passed.");
+  } finally {
+    await context.close();
+  }
+}
+// The live half of the private page, with made-up replies on localhost only.
+async function checkLiveObservatory(browser, base) {
+  assert.equal(new URL(base).hostname, "127.0.0.1");
+  const context = await browser.newContext({ viewport: { width: 1360, height: 900 } }),
+    page = await context.newPage(),
+    calls = [],
+    errors = [];
+  page.setDefaultTimeout(6500);
+  page.on("pageerror", (error) => errors.push(error.message));
+  const good = "qa-inspection-key-of-32-characters",
+    snapshot = {
+      access: "read-only",
+      revision: 41,
+      observedAt: Date.UTC(2026, 11, 31, 18),
+      clockAsOf: Date.UTC(2026, 11, 31, 15),
+      town: observedTown(),
+    };
+  let hold = null,
+    revoked = false;
+  try {
+    await page.route("**/deployment-mode.js", (r) =>
+      r.fulfill({
+        contentType: "application/javascript",
+        body: 'globalThis.EVERMERE_LIVE=true;globalThis.EVERMERE_SANDBOX_SCOPE="production-sandbox";',
+      }),
+    );
+    await page.route("**/api/**", async (r) => {
+      const request = r.request(),
+        accepted = !revoked && request.headers().authorization === "Bearer " + good;
+      calls.push({ method: request.method(), url: request.url() });
+      if (hold) await hold;
+      // The page may have given up on a held reply.
+      await r
+        .fulfill(
+          accepted
+            ? { json: snapshot }
+            : { status: 401, json: { error: "A town inspection key is required." } },
+        )
+        .catch(() => {});
+    });
+    await page.addInitScript(() => {
+      window.qaKeysRead = [];
+      const get = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (name) {
+        window.qaKeysRead.push(name);
+        return get.call(this, name);
+      };
+    });
+    await page.goto(new URL("dev.html", base).href);
+    await page.evaluate(() => sessionStorage.setItem("evermere.cloud.key", "owner-fixture"));
+    await page.reload();
+    const read = () => page.getByRole("button", { name: "Read town" }).click();
+    const stored = () =>
+      page.evaluate(() =>
+        Object.entries(sessionStorage).filter(([k]) => k !== "evermere.cloud.key"),
+      );
+    const empty = async () => {
+      assert(await page.locator("#report").isHidden());
+      assert.equal(await page.locator("#sections").textContent(), "");
+    };
+    const enter = async (key) => {
+      await page.locator("#key").fill(key);
+      await read();
+    };
+    // Nothing loads until it is asked for, and a short key is never sent.
+    assert(await page.locator("#key").isVisible());
+    await enter("owner-fixture");
+    assert.match(await page.locator("#status").innerText(), /at least 32 characters/);
+    assert.deepEqual(calls, []);
+    await enter("a-wrong-key-that-is-long-enough-to-send");
+    await page.waitForFunction(() =>
+      /not accepted/.test(document.querySelector("#status").innerText),
+    );
+    assert.deepEqual(await stored(), []);
+    await empty();
+
+    await enter(good);
+    await compared(page);
+    const about = await page.locator("#about").innerText();
+    for (const words of [
+      /Live town, as last saved/,
+      /Clock counted up to/,
+      /Read at/,
+      /Revision\s+41/,
+    ])
+      assert.match(about, words);
+    assert.match(about, /older versions of the town’s rules/);
+    assert.deepEqual(await stored(), [["evermere.inspection.key", good]]);
+    assert.match(await page.locator("#status").innerText(), /^Showing Day 13/);
+    assert(await page.locator("#key").isHidden());
+    assert.equal(await page.locator("#key").inputValue(), "");
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
+    await page.screenshot({ path: path.join(screenshots, "live-observatory-fixture.png") });
+
+    // A late reply must not bring back a source that is no longer chosen.
+    let release;
+    const holdReplies = () => (hold = new Promise((resolve) => (release = resolve)));
+    const settle = async () => {
+      release();
+      hold = null;
+      await page.waitForTimeout(150);
+    };
+    holdReplies();
+    await read();
+    await empty();
+    await page.getByLabel("Sandbox in this browser").check();
+    await settle();
+    await empty();
+    assert(await page.locator("#liveKey").isHidden());
+
+    // Forgetting the key clears the town, and a late reply must not restore either.
+    await page.getByLabel("Live town").check();
+    await read();
+    await compared(page);
+    holdReplies();
+    await read();
+    await page.locator("#forget").click();
+    await settle();
+    await empty();
+    assert.deepEqual(await stored(), []);
+    assert(await page.locator("#key").isVisible());
+
+    // A key that stops working clears the town that it had opened.
+    await enter(good);
+    await compared(page);
+    revoked = true;
+    await read();
+    await page.waitForFunction(() =>
+      /not accepted/.test(document.querySelector("#status").innerText),
+    );
+    await empty();
+    assert.deepEqual(await stored(), []);
+
+    assert(calls.length >= 6);
+    for (const call of calls) {
+      assert.equal(call.method, "GET");
+      assert.equal(new URL(call.url).pathname, "/api/inspect-town");
+      assert.equal(new URL(call.url).search, "");
+    }
+    assert(!(await page.evaluate(() => window.qaKeysRead)).includes("evermere.cloud.key"));
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
+    assert.deepEqual(errors, []);
+    console.log("Private page with made-up live replies passed.");
+  } finally {
+    await context.close();
+  }
+}
 // The map selects and explains. It must never move the page or open a section.
 async function checkMap(browser, base, width, height, reducedMotion) {
   const phone = width < 781;
@@ -1778,6 +2038,12 @@ async function checkView(browser, base, width, height, scope) {
         ].map(([w, h, motion]) => checkMap(browser, base, w, h, motion)),
       )),
     );
+    const observatory = [
+      [1360, 900],
+      [390, 844],
+    ].map(([w, h]) => checkObservatory(browser, base, w, h, scope));
+    if (!process.env.PREVIEW_URL) observatory.push(checkLiveObservatory(browser, base));
+    runs.push(...(await Promise.allSettled(observatory)));
     for (const run of runs) if (run.status === "rejected") console.error(run.reason);
     assert(
       runs.every((run) => run.status === "fulfilled"),

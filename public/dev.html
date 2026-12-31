@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#253b35">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Evermere Observatory</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="stylesheet" href="dev.css"></head>
+<body>
+<header><h1>Evermere Observatory</h1><p>What a town has recorded, and how that compares with simulated towns. Reading never changes a town.</p></header>
+<main>
+<form id="reader" class="panel" autocomplete="off">
+ <fieldset><legend>Town to read</legend>
+  <label id="liveChoice" hidden><input type="radio" name="source" value="live"> Live town</label>
+  <label><input type="radio" name="source" value="sandbox" checked> Sandbox in this browser</label>
+ </fieldset>
+ <div id="liveKey" hidden>
+  <div id="keyEntry"><label for="key">Inspection key</label><input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="keyNote"><p id="keyNote" class="note">Not the town access key. Once it works, it stays in this tab until you close the tab or choose Forget key.</p></div>
+  <p id="keyKept" hidden>This tab has a working inspection key. <button type="button" id="forget">Forget key</button></p>
+ </div>
+ <button type="submit" id="read" class="main-action">Read town</button>
+ <p id="status" role="status"></p>
+</form>
+<div id="report" hidden>
+ <div id="tools" class="panel"><label for="who">Show</label><select id="who"></select><button type="button" id="copy">Copy report</button><p id="copied" role="status"></p>
+  <div id="manual" hidden><label for="manualText">Select and copy this text</label><textarea id="manualText" readonly rows="8"></textarea></div>
+ </div>
+ <div id="sections"></div>
+</div>
+</main>
+<script src="deployment-mode.js"></script><script src="chronicle.js"></script><script src="engine.js"></script><script src="sandbox.js"></script><script src="guide.js"></script><script src="report.js"></script><script src="dev.js"></script>
+</body></html>

@@ -18,12 +18,16 @@ The tests share one page, one random generator and one style reader in `tests/su
 | --- | --- | --- |
 | F2 | Sandbox saves use the loose `Town.valid`; live imports use the stricter `validImport` | They disagree on weather, events and missing fields. A sandbox save with an unknown event passes, then soon crashes |
 | F3 | Clock catch-up, speed, pause, step and reset are written twice (`cloud-town.js`, `sandbox.js`); the five-minute tick appears a third time in `app.js` | A fix in one place can leave live and sandbox behaving differently |
-| F4 | Limits and thresholds are repeated as bare numbers: 6 residents, 48 ticks, 35 memories, 600 stories, 9 traditions, energy 17 | Easy to change one copy and miss another |
+| F4 | Limits and thresholds are repeated as bare numbers: 6 residents, 48 ticks, 35 memories, 600 stories, 12 outings, 9 traditions, energy 17. `report.js` repeats four of them | Easy to change one copy and miss another |
 | F5 | Display text acts as logic and as save data: "taking a lunch break", "sleeping at home", "taking a walk in the moonlight", and event notices matched by title | Rewording a label can change behavior or invalidate saves |
 | F6 | One event is spread over `EVENTS`, `eventActivities`, `special`, an evening list and puppy exceptions. Residents depend on array position in `routines`, dialogue, drawing and checks like `i === 4` | New content needs many coordinated edits |
 | F7 | `app.js` holds cloud sync, sandbox controls, layout, profiles, newspaper, feed and map drawing, sharing about 35 top-level declarations | Any UI change needs wide reading and can affect unrelated areas |
 | F9 | One sandbox test covers dozens of behaviors | Its failures need reading to place. Split it when a feature next changes those controls |
 | F10 | `style.css` is ordered by phase, with 26 media blocks and at least nine class names that appear unused | Hard to find which rule wins |
+
+### To check before adding cloud use
+
+**The cost of running the live town at 12×.** With one page left open all month, the current polling and saves come to an estimated 570,000 Redis commands and 16 GB, against about 112,000 commands at 1×. The free plan's published limits are 500,000 commands and 10 GB a month. This is an estimate from the code, not a measured bill. Check it against the real account in the storage review for Observatory B ([issue #18](https://github.com/blindxx/evermere-town/issues/18)).
 
 ## Order
 
@@ -51,7 +55,7 @@ Until E is done, check any new saved field in `Town.valid`, so that both save pa
 
 - Split the long Town Guide text in `guide.js` when it is next edited. Prettier does not break up text, so a few lines still run to about 1,900 characters.
 - Split the newspaper, and reorganize the remaining CSS, when a feature next changes them.
-- Pass the random generator into the engine if the seeded tests become awkward without it.
+- Pass the random generator into the engine if the seeded tests, or the Observatory's comparison, become awkward without it.
 
 ### Not recommended
 
