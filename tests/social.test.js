@@ -438,3 +438,88 @@ test("each encounter holds a distinct pose, then releases the pair without repla
     assert.notDeepEqual([pos[0].x, pos[0].y], hold[0]);
   }
 });
+
+test("natural encounter roles are fair across all pairs and apologies follow sociability", () => {
+  const counts = { dispute: {}, moment: {}, apology: {} };
+  for (let seed = 1; seed <= 24; seed++)
+    withRandom(seeded(seed), () => {
+      const s = T.fresh();
+      while (s.tick < 30 * 48) {
+        T.tick(s);
+        for (const e of s.social || []) {
+          if (e.tick !== s.tick || !T.isEncounter(e)) continue;
+          const kind = e.kind === "repair" ? "apology" : e.kind;
+          const key = e.ids.join("-");
+          counts[kind][key] = (counts[kind][key] || 0) + 1;
+        }
+      }
+      assert(validImport(s));
+    });
+  const share = (kind, a, b) => {
+    const first = counts[kind][a + "-" + b] || 0,
+      second = counts[kind][b + "-" + a] || 0;
+    assert(first > 0 && second > 0, kind + ": " + a + "-" + b);
+    return first / (first + second);
+  };
+  for (let a = 0; a < 6; a++)
+    for (let b = a + 1; b < 6; b++) {
+      share("apology", a, b);
+      for (const kind of ["dispute", "moment"]) {
+        const first = share(kind, a, b);
+        assert(first > 0.35 && first < 0.65, kind + ": " + a + "-" + b);
+      }
+    }
+  assert(share("apology", 5, 3) > 0.6, "Pip more often apologizes to Otto");
+  const overall = (id) => {
+    let first = 0,
+      total = 0;
+    for (let other = 0; other < 6; other++) {
+      if (other === id) continue;
+      first += counts.apology[id + "-" + other];
+      total += counts.apology[id + "-" + other] + counts.apology[other + "-" + id];
+    }
+    return first / total;
+  };
+  assert(overall(5) > overall(3));
+});
+
+test("staging preserves either order, with matching records, memories, news and dialogue", () => {
+  const { account, interaction, cueSummary } = require("../public/guide");
+  for (const ids of [
+    [0, 5],
+    [5, 0],
+  ]) {
+    const [a, b] = ids,
+      actor = T.PEOPLE[a].name,
+      recipient = T.PEOPLE[b].name;
+    for (const kind of ["moment", "dispute", "repair"]) {
+      const s = T.fresh();
+      if (kind === "repair") step(s, 0.99, { kind: "dispute", ids: [b, a], loc: "garden" });
+      step(s, 0.99, { kind, ids, loc: "garden" });
+      const e = s.social.at(-1);
+      assert.deepEqual(e.ids, ids);
+      assert.equal(e.kind, kind);
+      assert(validImport(s));
+      if (e.script)
+        assert.deepEqual(
+          T.dialogue(e).map((line) => line.id),
+          [a, b, a, b],
+        );
+      if (kind === "repair") {
+        const copy = actor + " apologized to " + recipient;
+        assert(account(e, T).startsWith(copy));
+        assert.equal(interaction(e, a, T), "Apologizing to " + recipient);
+        assert.equal(interaction(e, b, T), "Listening to " + actor + "’s apology");
+        assert.equal(cueSummary(e, T), actor + " is apologizing");
+        for (const id of ids)
+          assert(s.people[id].mem.find((m) => m.socialId === e.id).text.startsWith(copy));
+        assert(s.news.find((n) => n.socialId === e.id).body.startsWith(copy));
+      }
+    }
+    const s = T.fresh();
+    step(s, 0.99, { kind: "repair", ids, loc: "garden" });
+    assert.equal(s.social.at(-1).kind, "apology");
+    assert.deepEqual(s.social.at(-1).ids, ids);
+    assert(validImport(s));
+  }
+});

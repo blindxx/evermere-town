@@ -767,11 +767,11 @@
     return r.joy[id] + 5;
   }
   function interaction(s, a, b, loc, forced, changes) {
-    const A = PEOPLE[a],
+    let A = PEOPLE[a],
       B = PEOPLE[b],
       pa = s.people[a],
-      pb = s.people[b],
-      k = pair(a, b),
+      pb = s.people[b];
+    const k = pair(a, b),
       r = s.rel[k],
       place = LOC[loc].name;
     if (!forced && s.tick - (s.interactions[k] ?? -100) < 4) return;
@@ -811,7 +811,6 @@
       : r < 0
         ? 0.45
         : 0;
-    const names = A.name + " and " + B.name;
     let kind,
       topic,
       delta,
@@ -824,20 +823,11 @@
       topic = chronicle.pickDispute(s, loc, pick);
       delta = -7 - Math.floor(Math.random() * 13);
       section = "Town gossip";
-      body = names + " argued about " + topic + " at " + place + ".";
     } else if (forced ? forced === "repair" : repair && chance(repair)) {
       kind = dispute ? "repair" : "apology";
       topic = dispute?.topic ?? "an apology";
       delta = 13;
       section = "Connections";
-      body =
-        A.name +
-        " apologized to " +
-        B.name +
-        " at " +
-        place +
-        (dispute ? " after their disagreement about " + topic : "") +
-        ".";
     } else {
       kind = "moment";
       if (event && (event === "rain" || eventActivities[event]?.[0] === loc) && chance(0.7)) {
@@ -851,8 +841,27 @@
       delta = 3 + Math.floor(Math.random() * 7);
       publish = chance(0.44) || !!event;
       section = "Little moments";
-      body = names + " " + topic + " at " + place + ".";
     }
+    // Choose who acts only after the outcome is decided. Staged encounters
+    // preserve the requested order; natural apologies favor sociability.
+    const apologies = kind === "repair" || kind === "apology";
+    if (!forced && !chance(apologies ? A.social / (A.social + B.social) : 0.5)) {
+      [a, b] = [b, a];
+      [A, B] = [B, A];
+      [pa, pb] = [pb, pa];
+    }
+    const names = A.name + " and " + B.name;
+    if (kind === "dispute") body = names + " argued about " + topic + " at " + place + ".";
+    else if (apologies)
+      body =
+        A.name +
+        " apologized to " +
+        B.name +
+        " at " +
+        place +
+        (dispute ? " after their disagreement about " + topic : "") +
+        ".";
+    else body = names + " " + topic + " at " + place + ".";
     const moods = [pa, pb].map((p, i) => {
       const old = clamp(p.mood, 0, 100);
       const id = i === 0 ? a : b;
