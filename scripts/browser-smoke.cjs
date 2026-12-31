@@ -471,6 +471,8 @@ async function checkView(browser,base,width,height,scope){
    await page.locator('[data-panel-toggle="residentsBody"]').click();
    assert(await page.locator("#people").isVisible());
    await scrollToSection("#eventsPanel");
+   // Docking moves this button by hundreds of pixels, so let it finish first.
+   await dockReady();
    await page.locator("#interventionToggle").click();
    assert(!(await page.locator("#interventionBody").isVisible()));
    await page.locator("#interventionToggle").click();
@@ -979,9 +981,10 @@ async function checkView(browser,base,width,height,scope){
   await denied(base);
   browser=await chromium.launch();
   const layouts=[[1360,900],[1024,768],[390,844]].map(([w,h])=>checkView(browser,base,w,h,scope));
-  for(const [w,h,motion] of [[1360,900,"no-preference"],[1024,768,"reduce"],[390,844,"no-preference"],[360,740,"reduce"]])layouts.push(checkMap(browser,base,w,h,motion));
   if(!process.env.PREVIEW_URL)layouts.push(checkLiveNavigation(browser,base));
   const runs=await Promise.allSettled(layouts);
+  // A second group, so the added pages do not slow the timed checks above.
+  runs.push(...await Promise.allSettled([[1360,900,"no-preference"],[1024,768,"reduce"],[390,844,"no-preference"],[360,740,"reduce"]].map(([w,h,motion])=>checkMap(browser,base,w,h,motion))));
   for(const run of runs)if(run.status==="rejected")console.error(run.reason);
   assert(runs.every(run=>run.status==="fulfilled"),"One or more browser layouts failed");
   console.log("Preview browser checks passed; both APIs denied GET and POST.");
