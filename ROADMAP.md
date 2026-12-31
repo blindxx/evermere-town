@@ -73,7 +73,11 @@ Design a backward-compatible structured event/history model first. Extend the si
 
 Build these as separate PRs in the A/B/C order, with owner approval for each. Keep the approved 3B.2B map and overall dashboard layout stable.
 
-**Next:** Developer Observatory B, once approved, then plan 3B.3B. The technical debt cleanup before it is finished ([issue #13](https://github.com/blindxx/evermere-town/issues/13)).
+**Next:** Fix encounter roles ([issue #20](https://github.com/blindxx/evermere-town/issues/20)) before Developer Observatory B, then plan 3B.3B. The technical debt cleanup before it is finished ([issue #13](https://github.com/blindxx/evermere-town/issues/13)).
+
+##### Encounter role fairness (before Observatory B)
+
+Either neighbor can start an argument or friendly moment; either can apologize, weighted by sociability. Staged encounters preserve the selected order. No changes to outcome rules or past records. See [issue #20](https://github.com/blindxx/evermere-town/issues/20).
 
 ##### Developer Observatory (before 3B.3B)
 

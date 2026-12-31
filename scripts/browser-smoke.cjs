@@ -201,7 +201,10 @@ async function checkObservatory(browser, base, width, height, scope) {
     await page.locator("#who").selectOption("3-5");
     await compared(page);
     assert.equal(await page.locator("#relationships details").count(), 1);
-    assert.match(await page.locator("#relationships").innerText(), /Otto and Pip argued/);
+    assert.match(
+      await page.locator("#relationships").innerText(),
+      /(?:Otto and Pip|Pip and Otto) argued/,
+    );
     // Others are named only where they came to a gathering of this pair.
     assert.doesNotMatch(
       (await page.locator("#sections").innerText()).replace(/There: .*/g, ""),
@@ -765,6 +768,71 @@ async function checkMap(browser, base, width, height, reducedMotion) {
           .evaluate((el) => el === document.activeElement),
         "The keyboard keeps its place when a bubble ends",
       );
+    }
+    if (width === 1360 || width === 390) {
+      // A real ordinary-play apology that the old fixed order could never produce.
+      // Seed 13: Pip apologizes to Mara in Bellflower Square on tick 137.
+      const roll = await page.evaluate(() => {
+        const real = Math.random;
+        let n = 13;
+        try {
+          Math.random = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
+          const town = Town.fresh();
+          while (town.tick < 136) Town.tick(town);
+          localStorage.setItem(
+            "evermere.sandbox.v1:" + EVERMERE_SANDBOX_SCOPE,
+            JSON.stringify(town),
+          );
+          return n;
+        } finally {
+          Math.random = real;
+        }
+      });
+      await page.reload();
+      await page.waitForFunction(
+        () => document.querySelector("#cloudGate").hidden && s.tick === 136,
+      );
+      const apology = await page.evaluate((n) => {
+        const real = Math.random;
+        try {
+          Math.random = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
+          action("step");
+        } finally {
+          Math.random = real;
+        }
+        return s.social.find(
+          (e) => e.tick === s.tick && e.kind === "apology" && e.ids.join() === "5,0",
+        );
+      }, roll);
+      assert(apology, "Pip naturally apologizes to Mara");
+      const reverseCue = page.locator("#cue-" + apology.id);
+      await reverseCue.waitFor({ state: "visible", timeout: 25000 });
+      await reverseCue.click();
+      await settle();
+      assert.match(await tip.innerText(), /Pip & Mara\nPip is apologizing\nBellflower Square/);
+      await page.screenshot({ path: path.join(screenshots, width + "-reverse-apology-tip.png") });
+      await page.locator("#tipRead").click();
+      const log = page.locator("#exchange-" + apology.id);
+      assert(await log.isVisible());
+      assert.match(await log.innerText(), /Pip apologized to Mara/);
+      await log.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(screenshots, width + "-reverse-apology-feed.png") });
+      if (phone) await page.locator('[data-mobile-tab="residents"]').tap();
+      await page.locator("#residentButton5").evaluate((el) => el.click());
+      assert.match(await page.locator("#profile").innerText(), /Pip apologized to Mara/);
+      assert.match(await page.locator("#profile").innerText(), /apologizing to Mara/);
+      await page
+        .locator("#profile .memory-list li")
+        .filter({ hasText: "Pip apologized to Mara" })
+        .first()
+        .scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: path.join(screenshots, width + "-reverse-apology-profile.png"),
+      });
+      if (phone) await page.locator('[data-mobile-tab="news"]').tap();
+      else await page.locator("#dockPost").evaluate((el) => el.click());
+      assert.match(await page.locator("#newsPanel").innerText(), /Pip apologized to Mara/);
+      await page.screenshot({ path: path.join(screenshots, width + "-reverse-apology-news.png") });
     }
     assert.deepEqual(apiCalls, []);
     assert.deepEqual(errors, []);
@@ -1586,11 +1654,11 @@ async function checkView(browser, base, width, height, scope) {
       // Replay a real seeded dispute, a choice to give space, and a repair.
       await page.evaluate((key) => {
         const random = Math.random;
-        let n = 88;
+        let n = 36;
         try {
           Math.random = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
           const town = Town.fresh();
-          while (town.tick < 451) Town.tick(town);
+          while (town.tick < 497) Town.tick(town);
           town.paused = true;
           town.traditions = [
             "Teatime tales",
@@ -1633,9 +1701,9 @@ async function checkView(browser, base, width, height, scope) {
         const history = page.locator('#profile [data-evidence="3-5"]');
         await history.evaluate((el) => el.scrollIntoView({ block: "center" }));
         const copy = await history.innerText();
-        assert.match(copy, /Otto apologized to Pip/);
-        assert.match(copy, /Otto chose The Book Nook/);
-        assert.match(copy, /Otto and Pip argued/);
+        assert.match(copy, /Pip apologized to Otto/);
+        assert.match(copy, /Pip chose The Book Nook/);
+        assert.match(copy, /(?:Otto and Pip|Pip and Otto) argued/);
         assert.match(copy, /remained rivals/);
         assert.doesNotMatch(copy, /What changed|→/);
         if (id === 3) await page.screenshot({ path: path.join(screenshots, width + "-pair.png") });
@@ -1645,7 +1713,7 @@ async function checkView(browser, base, width, height, scope) {
       const news = await page.locator("#newsPanel").innerText();
       assert.match(news, /remained rivals/);
       await page.screenshot({ path: path.join(screenshots, width + "-chronicle.png") });
-      assert.match(news, /Otto apologized to Pip/);
+      assert.match(news, /Pip apologized to Otto/);
       assert.doesNotMatch(news, /What changed|→/);
       // All fifteen pair outcomes survive, with just three simultaneous cues.
       if (width >= 1150) await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -1782,11 +1850,11 @@ async function checkView(browser, base, width, height, scope) {
       }, seed);
       const hasCue = () => document.querySelector("#encounterStatus").textContent.length > 0;
       await page.waitForFunction(
-        () => document.querySelector("#encounterStatus").textContent.includes("Finn and Pip"),
+        () => document.querySelector("#encounterStatus").textContent.includes("Pip and Finn"),
         null,
         { timeout: 12000 },
       );
-      assert.match(await page.locator("#encounterStatus").textContent(), /Finn and Pip/);
+      assert.match(await page.locator("#encounterStatus").textContent(), /Pip and Finn/);
       assert.equal((await state()).tick, 21);
       await page.screenshot({ path: path.join(screenshots, width + "-natural.png") });
       if (width >= 1150) {
