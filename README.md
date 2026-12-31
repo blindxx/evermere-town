@@ -1,6 +1,6 @@
 # The Little Town That Keeps Going — Cloud Edition
 
-A single shared Evermere, persisted in cloud Redis. The browser is a view and authorized controller, not the simulation authority. Evermere is a persistent cozy town with stories worth following: see resident interactions, understand their motivations and remember meaningful changes. See [ROADMAP.md](ROADMAP.md) for the canonical roadmap, future feature ideas, planned launch archive/reset and new-chat handoff. Read it alongside AGENTS.md when resuming work.
+A single shared Evermere, persisted in cloud Redis. The browser is a view and authorized controller, not the simulation authority. Evermere is a persistent cozy town with stories worth following: see resident interactions, understand their motivations and remember meaningful changes. See [ROADMAP.md](ROADMAP.md) for the canonical roadmap, planned launch archive/reset and new-chat handoff, and [docs/history.md](docs/history.md) for finished phases. When resuming work, start with AGENTS.md; it also lists which file holds what.
 
 ## Deployment
 

@@ -10,8 +10,9 @@ Any agent (GPT, Claude Code, Codex) should be able to continue approved work fro
 | Approved work that has no PR yet | An open GitHub issue holding the Director scope |
 | Direction, phase order and creative vision | `ROADMAP.md`: the Vision and the section the PR names |
 | Scott's ideas for later (not approved) | The "Future ideas" issue, #11 |
-| Standing engineering, testing and review rules | `AGENTS.md` |
+| Standing engineering, testing and review rules, and which file holds what | `AGENTS.md` |
 | How the code works and how to run the checks | `README.md` |
+| Plans and results of finished phases | `docs/history.md` |
 | Proposed cleanup (approved items link to their plan) | `docs/technical-debt.md` |
 
 There is deliberately no separate status file; it would go stale. When a decision outlives its PR, move it in that same PR: a rule to `AGENTS.md`, behavior to `README.md`, direction to `ROADMAP.md`.
@@ -20,7 +21,7 @@ There is deliberately no separate status file; it would go stale. When a decisio
 
 Scott says "Continue PR 12" or "Start issue 15". Then:
 
-1. Read `AGENTS.md`, the PR description and comments, and the roadmap Vision plus the section it names. That replaces reading the full roadmap, README and older PRs.
+1. Read `AGENTS.md`, the PR description and comments, and the roadmap Vision plus the section it names. That replaces reading the full roadmap, README, history and older PRs.
 2. Check out **the PR's existing branch**. The preview address and its saved sandbox town belong to that branch, so do not start a new one.
 3. Compare the branch with "As of commit". Git is the truth: if there are later commits, read them and correct the status before continuing.
 4. If "Working now" names another platform, ask Scott before pushing. Only one agent works on a branch at a time.

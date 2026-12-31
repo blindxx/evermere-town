@@ -1,6 +1,6 @@
 # Technical debt plan
 
-Items C and D are approved in the cleanup plan, [issue #13](https://github.com/blindxx/evermere-town/issues/13). **Everything else here is a proposal.** The Technical Director keeps this list current and removes finished items.
+Item D is approved in the cleanup plan, [issue #13](https://github.com/blindxx/evermere-town/issues/13). **Everything else here is a proposal.** The Technical Director keeps this list current and removes finished items.
 
 From a full read-only review of `main` at `894097f` (after 3B.2B), rechecked against `main` at `45c65ea` (after 3B.3A). Names are used instead of line numbers because lines will move.
 
@@ -25,7 +25,6 @@ The tests share one page, one random generator and one style reader in `tests/su
 | F8 | Very dense lines: over 1,000 characters in `app.js` and `guide.js`, 7,000 in `style.css` | Unsafe edits, unreadable diffs, frequent merge conflicts |
 | F9 | One sandbox test covers dozens of behaviors | Its failures need reading to place. Split it when a feature next changes those controls |
 | F10 | `style.css` is ordered by phase, with 26 media blocks and at least nine class names that appear unused | Hard to find which rule wins |
-| F11 | `AGENTS.md`, `ROADMAP.md` and `README.md` total about 90 KB, with no file map. Finished phases are about 25 KB of the roadmap | High reading cost at the start of every session |
 
 ## Order
 
@@ -35,7 +34,6 @@ Each item is its own PR, with no intended change to what visitors see. Depth ref
 
 | Item | Covers | Value / risk | Depth | Done when |
 | --- | --- | --- | --- | --- |
-| **C. Shorter docs.** File map and "to add X, edit here" in `AGENTS.md`; finished phases moved to `docs/`. Layout rules stay in `AGENTS.md` | F11 | High / low | Minor | No rule lost; a new session needs `AGENTS.md` and one roadmap section |
 | **D. One formatting pass,** checked in CI only, without `index.html` or Markdown | F8 | High / low, but conflicts with every open branch | Major (adds a tool) | Formatting-only diff, all tests and browser QA pass, no other PR open |
 
 D needs no other PR open. Issue #13 lists the backup steps to finish before it merges.

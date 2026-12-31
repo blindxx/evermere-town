@@ -1,17 +1,44 @@
 # AGENTS.md — Evermere Town
 
 ## Project purpose
-Evermere is an original, persistent, cozy town with stories worth following. Residents live autonomously, develop relationships, make choices, and leave an understandable history. The design principle is **see it, understand it, remember it**: visible interactions, meaningful resident status and recorded consequences. Everyday life should make sense from watching the town. Show what happened and why through actions, readable cues, conversation and memories. Reserve the Town Guide for deeper explanations. Humans and future AI visitors should have a reason to return and discover what changed. Read `ROADMAP.md` as the canonical project direction and continuation handoff whenever beginning a new chat or phase; verify the current PR and branch. The roadmap is a flexible guide. When a new idea fits better earlier, propose reordering, splitting or revising the relevant slice with Scott. Record the agreed change here in the repository before expanding scope. Planned features are not current authorization grants.
+Evermere is an original, persistent, cozy town with stories worth following. Residents live autonomously, develop relationships, make choices, and leave an understandable history. The design principle is **see it, understand it, remember it**: visible interactions, meaningful resident status and recorded consequences. Everyday life should make sense from watching the town. Show what happened and why through actions, readable cues, conversation and memories. Reserve the Town Guide for deeper explanations. Humans and future AI visitors should have a reason to return and discover what changed. `ROADMAP.md` is the canonical project direction and continuation handoff. When beginning a new chat or phase, read its Vision and the section for that work, and verify the current PR and branch. The roadmap is a flexible guide. When a new idea fits better earlier, propose reordering, splitting or revising the relevant slice with Scott. Record the agreed change here in the repository before expanding scope. Planned features are not current authorization grants.
 
 ## Working conventions
 - Branch from the intended base and use a focused pull request. Do not deploy to production, merge, reset the world, or change live configuration without the owner's approval.
 - Keep changes scoped to the requested phase. Preserve the original art direction and existing functional behavior unless the task calls for a change.
 - Update the Town Guide and relevant contextual help in the same PR whenever a mechanic, role, relationship, status, event, or control changes. Keep visitor-facing help concise, scannable, and free of implementation notes. Help must reflect actual behavior, distinguish visual decoration from simulated events, and never promise unimplemented features.
-- Record durable project direction in `ROADMAP.md`; keep implementation details in README and standing review rules here. Do not advance a phase without owner approval.
+- Record durable project direction in `ROADMAP.md`; keep implementation details in README and standing review rules here. When a phase or slice is finished, move its section to `docs/history.md`, but keep any rule later work relies on in the roadmap's Finished phases list. Do not advance a phase without owner approval.
 - Runtime: Node.js 22 on Vercel. The project uses plain browser JavaScript and Canvas, a serverless API, and Upstash Redis REST. Avoid unnecessary packages and infrastructure.
 - Run `npm test` (or `node --test`) from the repository root. Add regression tests for new behavior and bug fixes. Record actual test results; distinguish automated coverage from browser and live-service verification.
 - `tests/fingerprint.test.js` fails whenever a seeded town would live differently. If you did not mean to change that, fix the code. If the change is approved, run `node scripts/fingerprint.cjs` and name it in the PR.
 - Tests of the page, seeded towns and styles use the helpers in `tests/support`. Find records by what happened, never by number, and check a style's value, never its spacing.
+
+## Where things live
+Search by name instead of reading the large files end to end. Update this section when code moves.
+
+| File | Holds |
+| --- | --- |
+| `public/engine.js` | The simulation and its rules: residents, places, events, activities, mood, encounters, traditions, small talk, and the save check `Town.valid`. Never touches the page |
+| `public/chronicle.js` | Argument topics, spoken lines and newspaper headlines |
+| `public/motion.js` | Roads, walking, standing spots and which map bubbles show. Never changes the town |
+| `public/app.js` | The page: cloud sync, sandbox controls, panels and docking, profiles, newspaper, feed, map tips, then map drawing |
+| `public/guide.js` | Town Guide, help tips, status chips and meters, and how encounters and feelings are worded |
+| `public/sandbox.js` | Sandbox actions and local saves |
+| `lib/cloud-town.js` | Live API: owner key, catch-up, owner actions, import checks and Redis. `api/` only connects it to Vercel |
+| `lib/town-inspection.js`, `lib/deployment-mode.js` | Read-only inspection; live or sandbox build and its credential check |
+| `tests/`, `scripts/` | Tests, with helpers in `tests/support` and old saves in `tests/saves`; browser QA, seeded samples and test data tools |
+
+**To add something, edit here.** Saved text and lists only grow; see the save rules below. Anything that changes a seeded town also needs new fingerprints.
+
+- **Event:** `EVENTS`, `eventActivities` and `special` in `engine.js`, and `specials` in `chronicle.js`. Events that start in the evening are also listed in `advanceEvents`. An event that is retired must still load, as the kitten does.
+- **Activity:** `destination`, `restChoice` or a resident's `work` list in `engine.js`, and `activityProp` in `app.js` to draw it. Rules compare some activity text exactly, so search for it first.
+- **Small talk topic:** `exchanges`, `followUps` and `writeChat` in `engine.js`.
+- **Argument topic:** `disputes` in `chronicle.js`. **Friendly moment:** `moments` in `engine.js`, with its headline at the same position in `titles` and optional spoken lines in `friendly`, both in `chronicle.js`.
+- **Mood effect of an encounter:** a new version in `responses`, named in `currentResponse`. **Other mood cause:** `influences` and `reasons` in `engine.js`, and `FEELINGS` in `guide.js`.
+- **Saved field:** make it optional and check it in `Town.valid`, so live imports and sandbox saves both get it. Add a town to `tests/saves`.
+- **Sandbox control:** the control in `index.html`, `initSandbox` in `app.js`, and `apply` in `sandbox.js`. **Owner action:** `applyAction` in `cloud-town.js`, and `apply` if the sandbox needs it too.
+- **Guide text:** `content` in `guide.js`; short tips are in `HELP` and `TIPS`.
+- **Resident:** not a small change. Saves and many lists depend on six residents in a fixed order; see F4 and F6 in `docs/technical-debt.md`.
 
 ## Technical Director and handoffs
 - **Continuing work** ("Continue PR 12"): follow `docs/handoff.md`. The PR description holds the approved scope, status and next step; its short reading list replaces reading the full roadmap. Keep that description current and push at every meaningful step, so another platform can take over.
@@ -45,7 +72,21 @@ Evermere is an original, persistent, cozy town with stories worth following. Res
 - Road routes should follow the same geometry as the displayed streets. Motion should remain continuous when a destination changes mid-walk; first load and major catch-up may align directly with the current snapshot instead of replaying stale travel.
 - Keep visual movement independent of frame rate and network polling. Pause and reduced-motion settings must remain usable. Moving residents should remain selectable and their displayed profile should refer to the selected resident.
 - Map interactions preserve the page position on every screen size, on the full map and the miniature. Opening a detailed profile or another section is an intentional navigation action, such as a name, shortcut or explicit button. Keep map tips short and inside the visible map, and derive displayed activity from one shared, read-only function.
-- Check responsive layout and the map at practical desktop and mobile sizes when changing UI. Preserve phone-first bottom navigation, the single shared live canvas, clock and active-event notice pinned above secondary mobile panes, and the desktop dashboard (compact desktop header and large map fit the first screen without cropping or distorting; map fills its left column unless viewport height limits it, Around Evermere alongside it, full-width resident cards above traditions and interventions, centered live map and sandbox shortcuts dock when about 28% of the full map has scrolled past, dedicated newspaper reader with live map, and sandbox tools below). Preserve map geometry through the dock transition. Keep independent scroll areas for the feed and desktop resident profiles. Show personal memories separately from relationships and reserve exact resident scores for the sandbox Inspector. Ensure the newspaper stories scroll independently with masthead and pagination outside the region, with keyboard access and its heading outside the scroll area; collapsible panels remain in normal flow; resident cards on both screen sizes must expand inline one at a time while preserving one profile and the selected resident; changing width must preserve the open resident and the mobile panes; switching panes must not mutate the town or create duplicate IDs, controls, or API calls. Keep fixed navigation clear of device safe areas and access gates. Contextual help must be keyboard accessible, dismissible, and must not interfere with live simulation controls. Use consistent status labels and visual meters across profiles and the guide; color alone must not communicate status. Chapter and tradition displays must reflect actual stored accomplishments and gatherings, never invented dates or achievement records. Public clock controls in Phase 4 must affect only the visitor view; a resume must sync to authoritative real time. Phase 5 public event privileges and cooldowns must be enforced server-side. The desktop active event notice must fit above the full map on the initial screen and return to the status area below as the clock row scrolls out of view; reuse the same live announcement in the dock and on phones. The active town event notice must reflect authoritative state, pulse only once per newly observed occurrence, remain visible while active, and respect reduced motion. A simulated browser test is not a substitute for visual verification; disclose if a real preview was not tested.
+- Check responsive layout and the map at practical desktop and mobile sizes when changing UI. A simulated browser test is not a substitute for visual verification; disclose if a real preview was not tested.
+- **Phones:** preserve phone-first bottom navigation and the single shared live canvas, clock and active-event notice pinned above secondary mobile panes. Keep fixed navigation clear of device safe areas and access gates.
+- **Desktop dashboard:** preserve all of these.
+  - The compact desktop header and large map fit the first screen without cropping or distorting.
+  - The map fills its left column unless viewport height limits it, with Around Evermere alongside it.
+  - Full-width resident cards sit above traditions and interventions, with sandbox tools below.
+  - The centered live map and sandbox shortcuts dock when about 28% of the full map has scrolled past. Preserve map geometry through the dock transition.
+  - The newspaper has a dedicated reader with the live map.
+- **Scrolling:** keep independent scroll areas for the feed and desktop resident profiles. Newspaper stories scroll independently, with the heading, masthead and pagination outside the scroll area, and with keyboard access. Collapsible panels remain in normal flow.
+- **Residents:** cards on both screen sizes must expand inline one at a time while preserving one profile and the selected resident. Show personal memories separately from relationships and reserve exact resident scores for the sandbox Inspector.
+- **Changing width or pane:** changing width must preserve the open resident and the mobile panes. Switching panes must not mutate the town or create duplicate IDs, controls, or API calls.
+- **Active town event notice:** it must reflect authoritative state, pulse only once per newly observed occurrence, remain visible while active, and respect reduced motion. On desktop it must fit above the full map on the initial screen and return to the status area below as the clock row scrolls out of view. Reuse the same live announcement in the dock and on phones.
+- **Help and status:** contextual help must be keyboard accessible, dismissible, and must not interfere with live simulation controls. Use consistent status labels and visual meters across profiles and the guide; color alone must not communicate status.
+- **Chapters and traditions:** displays must reflect actual stored accomplishments and gatherings, never invented dates or achievement records.
+- **Later phases:** public clock controls in Phase 4 must affect only the visitor view; a resume must sync to authoritative real time. Phase 5 public event privileges and cooldowns must be enforced server-side.
 
 ### Review findings
 - Prioritize actionable regressions in the changed code: data loss, security, synchronization, runtime errors, or materially incorrect behavior. Report the specific file/line, triggering scenario, impact and a practical fix.
