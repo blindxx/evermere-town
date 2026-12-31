@@ -60,6 +60,7 @@ Ideas for later go in the "Future ideas" issue (#11), sorted by phase. `ROADMAP.
 - **Saving needs no go-ahead,** because it is only a note. Add one line to the issue description under the best-fitting phase, or Unsorted, and tell Scott where it went. Re-read the description just before editing so nothing is lost, and merge duplicates.
 - **Planning:** when Scott asks what is next, or wants to plan or start a phase, look at the roadmap, that phase's ideas and `docs/technical-debt.md`. Suggest a short ordered set of slices: what to include, what to leave, and why.
 - **Once he agrees,** move the chosen ideas into `ROADMAP.md` with the phase's first PR and remove them from the issue. Leave the rest there.
+- **Documentation-only passes:** the Director's short final check must verify the split between agreed direction or selected scope in `ROADMAP.md` and exploratory examples, timing, mechanics or unselected ideas in Future Ideas (#11). Check both destinations for misplaced or duplicate material, including changes made to the issue outside the PR. Keep roadmap milestones concise, preserve the details in the idea list, and confirm that neither document grants implementation approval. No application testing is needed for a purely documentary change.
 
 ### From request to merge
 
