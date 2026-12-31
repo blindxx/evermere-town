@@ -225,6 +225,19 @@ test("a change of mood says which way it went, as the town's own scores do", () 
   assert.equal(seen.size, 2);
 });
 
+test("a pair's solo outings are those of either neighbor", () => {
+  const town = lived(20),
+    outings = (chosen) => R.build(town, { chosen }).outings.map((e) => e.when + e.text);
+  assert(town.outings.length && outings([]).length === town.outings.length);
+  for (const pair of R.PAIRS)
+    assert.deepEqual(outings(pair).sort(), pair.flatMap((i) => outings([i])).sort());
+  const [a] = town.outings.at(-1).ids,
+    pair = R.PAIRS.find((ids) => ids.includes(a)),
+    text = R.text(R.build(town, { chosen: pair }));
+  assert.doesNotMatch(text, /## Solo outings\nNone recorded/);
+  assert(text.includes(T.PEOPLE[a].name + " was "));
+});
+
 test("labels say which records they count", () => {
   const town = lived(20),
     c = compared(town),

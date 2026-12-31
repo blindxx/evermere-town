@@ -363,11 +363,8 @@
       bond: bondChange(e),
       moods: moodChange(e),
     });
-    const list = (rows = []) =>
-      rows
-        .filter((e) => involves(e.ids, chosen))
-        .map(entry)
-        .reverse();
+    const list = (rows = [], wanted = (e) => involves(e.ids, chosen)) =>
+      rows.filter(wanted).map(entry).reverse();
 
     // The lowest score that carries each mood, so that a change has a direction.
     const rank = (label) =>
@@ -494,7 +491,8 @@
       recorded: social.length > 0,
       encounters: list(all),
       chats: list(town.chats),
-      outings: list(town.outings),
+      // One neighbor goes alone, so a pair's list holds the outings of either.
+      outings: list(town.outings, (e) => !chosen.length || chosen.includes(e.ids[0])),
       repeats,
       coverage: coverage(town),
     };
