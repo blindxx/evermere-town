@@ -24,7 +24,7 @@ A single shared Evermere, persisted in cloud Redis. The browser is a view and au
 
 ## Verification
 
-Run `node --test` from the root. `tests/saves` holds seeded towns written by earlier versions; they must keep loading, and past conversations must keep their words. Add one with `scripts/save-town.cjs` when a change alters what is saved. The other tests cover server time and catch-up, concurrent requests, repeated actions, event limits, pause/speed, import validation, authentication, Redis REST commands, and a simulated browser client.
+Run `node --test` from the root. `tests/saves` holds seeded towns written by earlier versions; they must keep loading, and past conversations must keep their words. Add one with `scripts/save-town.cjs` when a change alters what is saved. `tests/fingerprint.json` holds a code for each day of three seeded towns; run `node scripts/fingerprint.cjs` only after an intended change to how the town behaves. The other tests cover server time and catch-up, concurrent requests, repeated actions, event limits, pause/speed, import validation, authentication, Redis REST commands, and a simulated browser client.
 
 Live Redis, HTTPS deployment and real browser verification must be completed after provisioning the database. Tests do not consume real Redis quota.
 

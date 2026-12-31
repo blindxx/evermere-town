@@ -933,13 +933,15 @@ async function checkView(browser,base,width,height,scope){
   assert.match(await page.locator("#profile .memory-list").innerText(),/Mara and Pip argued/);
   assert.doesNotMatch(await page.locator("#profile").innerText(),/What changed|→/);
   await page.reload();await ready();
-  // A reload can restore the document at the resident panel. A row inside
-  // a hidden feed returns textContent, including the hidden Now label.
+  // For a moment after a reload the page can be back at the resident panel,
+  // where the feed is not drawn. innerText then includes hidden words, so look
+  // at the Now label itself.
   assert.equal(await bubble.count(),0);
   assert(await row.locator(".now").evaluate(el=>el.hidden));
   await page.evaluate(()=>scrollTo(0,0));
   await row.waitFor({state:"visible"});
-  assert.doesNotMatch(await row.innerText(),/Recent|Now/);
+  assert(await row.locator(".now").isHidden());
+  assert.doesNotMatch(await row.textContent(),/Recent/);
   assert.equal(await page.evaluate(()=>window.qaLiveKeyReads),0);
   assert.deepEqual(apiCalls,[]);assert.deepEqual(errors,[]);
   // Exercise the same profile after a new shift and a reload.

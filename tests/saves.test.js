@@ -8,14 +8,10 @@ const test=require("node:test"),assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path");
 const {validImport,processTown,decodeState,BASE_MS}=require("../lib/cloud-town");
 const {openLocalStore}=require("../public/sandbox");
+const {seeded,withRandom}=require("./support/random");
 const T=globalThis.Town;
 const folder=path.join(__dirname,"saves"),lines=require("./saves/lines.json");
 
-function withRandom(random,fn){
- const saved=Math.random;
- try{Math.random=random;return fn();}
- finally{Math.random=saved;}
-}
 // Both ways a town is opened: a cloud import and a sandbox reload.
 function opens(town,note){
  assert(validImport(town),note+": cloud import refused it");
@@ -45,7 +41,7 @@ for(const [name,special] of Object.entries(towns))test("the saved "+name+" town 
  assert(special(town),"This town no longer holds what it was kept for");
  opens(town,name);
  // The live server continues a stored town without validating it first.
- let stored=raw,n=5;
+ let stored=raw;
  const db={
   // Under any other key the live site would find nothing and start a new town.
   async get(key){assert.equal(key,"evermere:shared-town:v1");return stored;},
@@ -54,7 +50,7 @@ for(const [name,special] of Object.entries(towns))test("the saved "+name+" town 
  const random=Math.random;
  let later;
  try{
-  Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+  Math.random=seeded(5);
   later=(await processTown(db,null,town.lastReal+BASE_MS*96)).body.town;
  }finally{Math.random=random;}
  assert.equal(later.tick,town.tick+96);

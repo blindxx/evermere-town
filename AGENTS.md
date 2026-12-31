@@ -10,6 +10,8 @@ Evermere is an original, persistent, cozy town with stories worth following. Res
 - Record durable project direction in `ROADMAP.md`; keep implementation details in README and standing review rules here. Do not advance a phase without owner approval.
 - Runtime: Node.js 22 on Vercel. The project uses plain browser JavaScript and Canvas, a serverless API, and Upstash Redis REST. Avoid unnecessary packages and infrastructure.
 - Run `npm test` (or `node --test`) from the repository root. Add regression tests for new behavior and bug fixes. Record actual test results; distinguish automated coverage from browser and live-service verification.
+- `tests/fingerprint.test.js` fails whenever a seeded town would live differently. If you did not mean to change that, fix the code. If the change is approved, run `node scripts/fingerprint.cjs` and name it in the PR.
+- Tests of the page, seeded towns and styles use the helpers in `tests/support`. Find records by what happened, never by number, and check a style's value, never its spacing.
 
 ## Technical Director and handoffs
 - **Continuing work** ("Continue PR 12"): follow `docs/handoff.md`. The PR description holds the approved scope, status and next step; its short reading list replaces reading the full roadmap. Keep that description current and push at every meaningful step, so another platform can take over.

@@ -1,14 +1,14 @@
 // Day 1 at 8 AM through the start of Day 15, with no staged events.
 const assert=require("node:assert/strict");
 require("../public/engine.js");
+const {seeded}=require("../tests/support/random");
 const T=globalThis.Town;
 const labels=["Grumpy","Uneasy","Quiet","Content","Delighted"];
 const rows=T.PEOPLE.map(p=>({name:p.name,...Object.fromEntries(labels.map(l=>[l,0]))}));
 let shifts=0,reversals=0,soloFirst=0;
 const firstEntries=[],firstMeetings=[];
 for(let seed=1;seed<=24;seed++){
- let n=seed;
- Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+ Math.random=seeded(seed);
  const s=T.fresh(),start=s.tick,prev=s.people.map(T.mood),prior=[];
  let first=false,meeting=false;
  while(s.tick<14*48){

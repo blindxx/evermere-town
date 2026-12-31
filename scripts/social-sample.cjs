@@ -2,6 +2,7 @@
 const {gzipSync}=require("node:zlib");
 const assert=require("node:assert/strict");
 const {validImport}=require("../lib/cloud-town");
+const {seeded}=require("../tests/support/random");
 const T=globalThis.Town;
 const stats={encounters:0,disputes:0,space:0,repairs:0,extremes:0,opportunities:Array(6).fill(0)};
 const firstTradition=[],sizes=[],first=[],firstMeeting=[],chatPairs=new Set();
@@ -13,8 +14,7 @@ function size(s){
 }
 let example;
 for(let seed=1;seed<=100;seed++){
- let n=seed;
- Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+ Math.random=seeded(seed);
  const s=T.fresh();let firstSeen=false,met=false;
  for(let i=0;i<1440;i++){
   T.tick(s);

@@ -1,7 +1,7 @@
 const test=require("node:test"),assert=require("node:assert/strict");
-const vm=require("node:vm"),fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
 require("../public/engine");
 const {feeling,interaction,cueSummary}=require("../public/guide");
+const {seeded,withRandom}=require("./support/random"),{openPage,read,html}=require("./support/page");
 const T=globalThis.Town;
 
 const score={Grumpy:10,Uneasy:35,Quiet:55,Content:75,Delighted:95};
@@ -56,22 +56,17 @@ test("the mood line names a neighbor only from a matching record and never inven
  assert.equal(feeling(held,T,3),"Feeling much the same for a while now.");
 });
 test("every mood change in seeded towns gets a line without changing the town",()=>{
- const random=Math.random;
  let lines=0;
- try{
-  for(let seed=1;seed<=8;seed++){
-   let n=seed;
-   Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-   const s=T.fresh();
-   for(let i=0;i<48*20;i++){
-    T.tick(s);
-    if(i%7)continue;
-    const before=JSON.stringify(s);
-    for(let id=0;id<6;id++)if(T.lastMoodChange(s.people[id])){assert(feeling(s,T,id));lines++;}
-    assert.equal(JSON.stringify(s),before);
-   }
+ for(let seed=1;seed<=8;seed++)withRandom(seeded(seed),()=>{
+  const s=T.fresh();
+  for(let i=0;i<48*20;i++){
+   T.tick(s);
+   if(i%7)continue;
+   const before=JSON.stringify(s);
+   for(let id=0;id<6;id++)if(T.lastMoodChange(s.people[id])){assert(feeling(s,T,id));lines++;}
+   assert.equal(JSON.stringify(s),before);
   }
- }finally{Math.random=random;}
+ });
  assert(lines>1000);
 });
 test("encounter wording follows the recorded kind and who apologized",()=>{
@@ -88,35 +83,6 @@ test("encounter wording follows the recorded kind and who apologized",()=>{
  for(const kind of ["chat","moment","dispute"])assert(cueSummary(e(kind),T).length<30);
 });
 
-// A page with just enough elements to run the interface without a browser.
-function openPage(mobile){
- const elements={},frames=[],calls={scrolls:0,reveals:0,focus:[]};
- const context=new Proxy({measureText:t=>({width:t.length*7}),createLinearGradient:()=>({addColorStop(){}})},
-  {get:(o,k)=>k in o?o[k]:()=>{},set(o,k,v){o[k]=v;return true;}});
- const elem=id=>elements[id]??={
-  id,innerHTML:"",textContent:"",value:"",style:{},attrs:{},listeners:{},hidden:false,offsetWidth:1000,offsetHeight:660,
-  classList:{toggle(){},add(){},remove(){},contains:()=>false},
-  querySelectorAll:()=>[],getContext:()=>context,focus(){calls.focus.push(id);},scrollIntoView(){calls.reveals++;},
-  setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},
-  append(child){child.parentElement=this;},prepend(child){child.parentElement=this;},
-  addEventListener(name,fn){this.listeners[name]=fn;},
-  getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0,right:1000,bottom:660})
- };
- elem("mapTip").parentElement=elem("scene");
- const box={
-  console,Math:Object.create(Math),Date,crypto,innerHeight:900,innerWidth:1200,performance:{now:()=>0},
-  document:{body:elem("body"),getElementById:elem,querySelector:elem,querySelectorAll:()=>[],createElement:()=>elem("new"+Math.random()),addEventListener(){}},
-  window:{scrollY:300,location:{search:""},scrollTo(){calls.scrolls++;},matchMedia:q=>({matches:mobile&&q.includes("max-width")})},
-  requestAnimationFrame:fn=>frames.push(fn),setTimeout:()=>1,clearTimeout(){}
- };
- let n=7;
- box.Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
- vm.createContext(box);
- vm.runInContext(["chronicle.js","engine.js","motion.js","sandbox.js","guide.js","app.js"]
-  .map(file=>fs.readFileSync(path.join(__dirname,"../public",file),"utf8")).join("\n"),box);
- let clock=0;
- return {elem,calls,run:code=>vm.runInContext(code,box),draw(){frames.shift()(clock+=80);}};
-}
 function sees(page,i){
  page.run("selected="+i+";openResident="+i+";refresh();showTip({person:"+i+",pinned:true})");
  const views=[page.elem("residentActivity"+i),page.elem("currentActivity"),page.elem("tipActivity")].map(el=>el.textContent);
@@ -126,7 +92,7 @@ function sees(page,i){
  return views[0];
 }
 test("the tip, following bar, card and profile share one activity while a pair is together",()=>{
- const page=openPage(false);
+ const page=openPage();
  page.run('action("stageEncounter",{kind:"dispute",first:0,second:3,loc:"garden"})');
  const ordinary=i=>{const a=page.run("s.people["+i+"].activity");return a[0].toUpperCase()+a.slice(1);};
  // Still on their way: no encounter is claimed before the bubble shows.
@@ -151,7 +117,7 @@ test("the tip, following bar, card and profile share one activity while a pair i
 });
 test("following from the map never scrolls, changes view, moves focus or opens a closed profile",()=>{
  for(const mobile of [false,true]){
-  const page=openPage(mobile);
+  const page=openPage({mobile});
   page.run('setMobileView("'+(mobile?"residents":"town")+'")');
   Object.assign(page.calls,{scrolls:0,reveals:0,focus:[]});
   const view=page.run("mobileView");
@@ -163,7 +129,7 @@ test("following from the map never scrolls, changes view, moves focus or opens a
   assert.equal(page.elem("profile").hidden,false);
   assert.match(page.elem("profile").innerHTML,/Juniper/);
   assert.equal(page.run("mobileView"),view);
-  assert.deepEqual(page.calls,{scrolls:0,reveals:0,focus:[]});
+  assert.deepEqual(page.calls,{...page.calls,scrolls:0,reveals:0,focus:[]});
   // The name in the following bar is the deliberate way to the profile.
   page.run("openResident=null;refresh()");
   page.elem("followedName").onclick();
@@ -173,20 +139,18 @@ test("following from the map never scrolls, changes view, moves focus or opens a
  }
 });
 test("map cues and residents no longer carry native tooltips or a crosshair",()=>{
- const read=file=>fs.readFileSync(path.join(__dirname,"../public",file),"utf8");
- assert.doesNotMatch(read("app.js"),/canvas\.title|button\.title=description|crosshair/);
+ assert.doesNotMatch(read("app.js"),/canvas\.title|button\.title\s*=\s*description|crosshair/);
  assert.doesNotMatch(read("style.css"),/crosshair/);
 });
 test("the newspaper uses one name in the masthead, header, mini map and guide",()=>{
- const file=name=>fs.readFileSync(path.join(__dirname,"../public",name),"utf8"),html=file("index.html");
  assert.match(html,/<h2 id="newsHeading" tabindex="-1">The Evermere<br> Post<\/h2>/);
  assert.match(html,/<strong id="postLabel">Evermere Post<\/strong>/);
  assert.match(html,/<button id="dockPost"[^>]*>The Post<\/button>/);
  assert.match(html,/data-mobile-tab="news"[^>]*><span[^>]*>[^<]*<\/span>News<\/button>/);
- for(const name of ["index.html","app.js","guide.js","engine.js","chronicle.js"])assert.doesNotMatch(file(name),/Evening Post/);
+ for(const name of ["index.html","app.js","guide.js","engine.js","chronicle.js"])assert.doesNotMatch(read(name),/Evening Post/);
  assert.match(globalThis.TownGuide.content("newspaper",T),/<h3>The Evermere Post<\/h3><p>Open the Evermere Post /);
  // Unread and breaking headlines change the labels, never the name.
- const page=openPage(false),labels=(kind,read)=>{
+ const page=openPage(),labels=(kind,read)=>{
   page.run("s.news[0].kind="+JSON.stringify(kind)+";readStory="+(read?"JSON.stringify([s.news[0].day,s.news[0].id,s.news[0].title])":'"older"')+";updatePostLink(false)");
   return [page.elem("postLabel").textContent,page.elem("dockPost").textContent];
  };
