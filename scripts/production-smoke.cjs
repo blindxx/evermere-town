@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const URL = "https://evermere-town.vercel.app/api/inspect-town";
+const URL = "https://evermere-town.vercel.app/api/inspect-town?history=summary";
 (async () => {
   const key = process.env.TOWN_TEST_KEY;
   if (typeof key !== "string" || key.trim().length < 32)
@@ -19,9 +19,10 @@ const URL = "https://evermere-town.vercel.app/api/inspect-town";
   assert.equal(snapshot.town?.people?.length, 6);
   assert(Array.isArray(snapshot.town?.news));
   assert(!Object.hasOwn(snapshot, "requests"));
+  assert(Number.isInteger(snapshot.history?.kept), "Recorded history should be readable");
   // Public repository: do not publish actual live history, timestamps, keys or scores.
   console.log(
-    "Production inspection authenticated successfully. Saved-town shape and no-store verified.",
+    "Production inspection authenticated successfully. Saved-town shape, readable history and no-store verified.",
   );
 })().catch(() => {
   console.error(

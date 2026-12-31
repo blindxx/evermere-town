@@ -61,6 +61,13 @@ caption {
   color: #56655d;
   font-size: 14px;
 }
+.warning {
+  max-width: 80ch;
+  padding: 10px 14px;
+  font-weight: 700;
+  background: #fbe9c4;
+  border-left: 4px solid #a5651c;
+}
 .note {
   max-width: 85ch;
 }

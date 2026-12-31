@@ -1,6 +1,14 @@
 const test = require("node:test"),
   assert = require("node:assert/strict");
-const { createHandler, encodeState, newTown, BASE_MS, DB_KEY } = require("../lib/cloud-town");
+const {
+  createHandler,
+  encodeState,
+  newTown,
+  BASE_MS,
+  DB_KEY,
+  HISTORY_KEY,
+} = require("../lib/cloud-town");
+const History = require("../public/history");
 const { createInspectHandler, makeReadOnlyRedis } = require("../lib/town-inspection");
 const owner = "owner-test-placeholder";
 const tester = "tester-placeholder-32-characters-minimum";
@@ -22,10 +30,10 @@ function response() {
     },
   };
 }
-async function call(handler, method = "GET", key = tester, body) {
+async function call(handler, method = "GET", key = tester, body, url) {
   const res = response();
   await handler(
-    { method, headers: key === null ? {} : { authorization: "Bearer " + key }, body },
+    { method, url, headers: key === null ? {} : { authorization: "Bearer " + key }, body },
     res,
   );
   return res;
@@ -64,6 +72,8 @@ test("tester reads the saved snapshot without initializing, syncing, or modifyin
     assert.equal(result.body.clockAsOf, now);
     assert.deepEqual(result.body.town, state.town);
     assert.equal(Object.hasOwn(result.body, "requests"), false);
+    // History comes only when asked for. This database could not even answer.
+    assert.equal(Object.hasOwn(result.body, "history"), false);
   }
   assert.equal(reads, 2);
   assert.equal(writes, 0);
@@ -139,8 +149,8 @@ test("tester cannot use the owner endpoint for reads, catch-up, or any mutations
   assert.equal(opens, 0);
 });
 
-test("inspection Redis adapter uses only the read-only token and supports only GET", async () => {
-  let calls = 0;
+test("inspection Redis adapter uses only the read-only token and only reads", async () => {
+  const calls = [];
   const db = makeReadOnlyRedis(
     {
       KV_REST_API_URL: "https://example.invalid",
@@ -148,16 +158,21 @@ test("inspection Redis adapter uses only the read-only token and supports only G
       KV_REST_API_READ_ONLY_TOKEN: "read-fixture",
     },
     async (url, init) => {
-      calls++;
+      calls.push(JSON.parse(init.body));
       assert.equal(url, "https://example.invalid");
       assert.equal(init.headers.Authorization, "Bearer read-fixture");
-      assert.deepEqual(JSON.parse(init.body), ["GET", DB_KEY]);
       return { ok: true, json: async () => ({ result: "snapshot" }) };
     },
   );
   assert.equal(await db.get(DB_KEY), "snapshot");
-  assert.equal(calls, 1);
-  assert.equal(db.compareAndSet, undefined);
+  await db.count(HISTORY_KEY);
+  await db.lines(HISTORY_KEY, -10, -1);
+  assert.deepEqual(calls, [
+    ["GET", DB_KEY],
+    ["LLEN", HISTORY_KEY],
+    ["LRANGE", HISTORY_KEY, "-10", "-1"],
+  ]);
+  assert.deepEqual(Object.keys(db), ["get", "count", "lines"]);
   assert.throws(
     () =>
       makeReadOnlyRedis({
@@ -166,4 +181,115 @@ test("inspection Redis adapter uses only the read-only token and supports only G
       }),
     /Read-only database/,
   );
+});
+
+// A saved town and a list of lines that can only be read.
+function recorded(state, lines) {
+  const asked = [];
+  const at = (i) => (i < 0 ? Math.max(0, lines.length + i) : i);
+  const handler = createInspectHandler({
+    env,
+    now: () => now,
+    dbFactory: () => ({
+      async get(key) {
+        asked.push([key]);
+        return encodeState(state);
+      },
+      async count(key) {
+        asked.push([key]);
+        return lines.length;
+      },
+      async lines(key, from, to) {
+        asked.push([key, from, to]);
+        const end = to < 0 ? lines.length + to : to;
+        return end < 0 ? [] : lines.slice(at(from), end + 1);
+      },
+    }),
+  });
+  return {
+    asked,
+    read: (query, method = "GET", key = tester) =>
+      call(handler, method, key, undefined, "/api/inspect-town" + query),
+  };
+}
+const line = (tick, world = 5) => JSON.stringify({ v: 1, rules: "r", world, tick, at: tick });
+
+test("a summary reads only the two ends of the history", async () => {
+  const state = { ...newTown(now), world: 5, revision: 3 },
+    { asked, read } = recorded(state, [line(17), line(18), line(20)]);
+  const { statusCode, body } = await read("?history=summary");
+  assert.equal(statusCode, 200);
+  assert.deepEqual(body.town, state.town);
+  assert.deepEqual(body.history, {
+    world: 5,
+    kept: 3,
+    limit: History.LIMIT,
+    first: { world: 5, tick: 17, at: 17, rules: "r" },
+    last: { world: 5, tick: 20, at: 20, rules: "r" },
+  });
+  // The town first, so that history can never look older than it is.
+  assert.deepEqual(asked, [[DB_KEY], [HISTORY_KEY], [HISTORY_KEY, 0, 0], [HISTORY_KEY, 2, 2]]);
+
+  const old = newTown(now);
+  delete old.world;
+  const none = (await recorded(old, []).read("?history=summary")).body.history;
+  assert.deepEqual([none.world, none.kept, none.first, none.last], [0, 0, null, null]);
+});
+
+test("history that cannot be read never hides the town", async () => {
+  const state = newTown(now);
+  for (const lines of [["{broken"], [line(17), "null"]]) {
+    const { statusCode, body } = await recorded(state, lines).read("?history=summary");
+    assert.equal(statusCode, 200);
+    assert.deepEqual(body.town, state.town);
+    assert.deepEqual(body.history, { unavailable: true });
+  }
+});
+
+test("pages of history run back from the newest line and stay within bounds", async () => {
+  const total = History.LIMIT + 47,
+    lines = Array.from({ length: total }, (_, i) => line(17 + i));
+  lines[total - 5] = "{broken";
+  const { asked, read } = recorded(newTown(now), lines);
+  const seen = [];
+  let page = 0,
+    more = true;
+  while (more) {
+    const { statusCode, body } = await read("?history=" + page);
+    assert.equal(statusCode, 200);
+    assert.deepEqual(Object.keys(body), ["access", "page", "more", "lines"]);
+    assert.equal(body.page, page++);
+    assert(body.lines.length <= History.PAGE);
+    seen.unshift(...body.lines.map((row) => row.tick));
+    more = body.more;
+  }
+  assert.equal(page, 7);
+  assert.equal(seen.length, total - 1);
+  assert(seen.every((tick, i) => !i || tick > seen[i - 1]));
+  assert(!seen.includes(17 + total - 5));
+  // Pages leave the saved town alone, and one request never asks for more than one page.
+  assert(asked.every(([key, from, to]) => key === HISTORY_KEY && to - from + 1 === History.PAGE));
+});
+
+test("unknown history requests are refused before opening the database", async () => {
+  const { asked, read } = recorded(newTown(now), [line(17)]);
+  for (const query of [
+    "?history=",
+    "?history=7",
+    "?history=-1",
+    "?history=00",
+    "?history=1e3",
+    "?history=all",
+    "?history=0&history=1",
+    "?history=summary&history=summary",
+  ])
+    assert.equal((await read(query)).statusCode, 400, query);
+  for (const [method, key, status] of [
+    ["GET", owner, 401],
+    ["GET", null, 401],
+    ["POST", tester, 405],
+    ["DELETE", tester, 405],
+  ])
+    assert.equal((await read("?history=0", method, key)).statusCode, status);
+  assert.deepEqual(asked, []);
 });
