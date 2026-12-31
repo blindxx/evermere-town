@@ -1,14 +1,14 @@
 // Seeded engine observations only. Skip the first 30 days of each town.
 const assert=require("node:assert/strict");
 require("../public/engine.js");
+const {seeded}=require("../tests/support/random");
 const T=globalThis.Town;
 const labels=["Delighted","Content","Quiet","Uneasy","Grumpy"];
 const rows=[...T.PEOPLE.map(p=>p.name),"All"].map(name=>({name,...Object.fromEntries(labels.map(l=>[l,0]))}));
 const overnight={chats:0,meetings:0,solo:0,early:0};
 let nights=0,active=0,naps=0,grumpy=0,recovered=0,extremes=0;
 for(let seed=1;seed<=20;seed++){
- let n=seed;
- Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+ Math.random=seeded(seed);
  const s=T.fresh(),since=Array(6).fill(null);
  for(let i=0;i<94*48;i++){
   T.tick(s);

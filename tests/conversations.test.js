@@ -3,16 +3,9 @@ const {validImport,BASE_MS}=require("../lib/cloud-town");
 const {openLocalStore,advanceClock,apply}=require("../public/sandbox");
 const {account}=require("../public/guide");
 const {encounterCues,create}=require("../public/motion");
+const {seeded,withRandom}=require("./support/random");
 const T=globalThis.Town;
 
-function withRandom(random,fn){
- const saved=Math.random;
- try{Math.random=random;return fn();}
- finally{Math.random=saved;}
-}
-function seeded(n,fn){
- return withRandom(()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296),fn);
-}
 function reload(s){
  return openLocalStore({getItem:()=>JSON.stringify(s)},"preview:chat-test").sync();
 }
@@ -73,7 +66,7 @@ test("chat cues require a new tick and both speakers, and skip pause and catch-u
  s.people[0].loc="inn";assert.deepEqual(visible(),[]);
 });
 test("a month of conversations stays bounded, local to a public place and separate from scored encounters",()=>{
- seeded(14,()=>{
+ withRandom(seeded(14),()=>{
   let count=0;
   const s=T.fresh(),pairs=new Set(),topics=new Set();
   for(let i=0;i<1440;i++){
@@ -93,7 +86,7 @@ test("a month of conversations stays bounded, local to a public place and separa
  });
 });
 test("changing speed changes elapsed time only, including across a reload",()=>{
- const run=speed=>seeded(9,()=>{
+ const run=speed=>withRandom(seeded(9),()=>{
   const s=T.fresh();s.speed=speed;
   advanceClock(s,s.lastReal+96*BASE_MS/speed);
   const restored=reload(s).town;
@@ -126,7 +119,7 @@ test("existing bonds still change but reinforcing extremes is harder",()=>{
  assert.equal(meeting(0,0),-19);assert.equal(meeting(-75,0),-7);
 });
 test("puppies visit the garden while old kitten records and active visits survive",()=>{
- const s=seeded(1,()=>{
+ const s=withRandom(seeded(1),()=>{
   const town=T.fresh();
   assert(T.introduce(town,"puppy"));
   while(town.tick<20)T.tick(town);
@@ -148,7 +141,7 @@ test("puppies visit the garden while old kitten records and active visits surviv
   .replaceAll("puppy","kitten"));
  assert(validImport(legacy));assert.deepEqual(reload(legacy).town,legacy);
  const restored=reload(legacy).town;
- seeded(7,()=>{while(restored.tick<28)T.tick(restored);});
+ withRandom(seeded(7),()=>{while(restored.tick<28)T.tick(restored);});
  assert.equal(restored.event,null);assert(validImport(restored));
  assert(restored.news.some(n=>n.title===old.name&&n.body===old.desc));
  assert(restored.social.some(e=>e.trigger==="kitten"&&e.topic.includes("kitten")));

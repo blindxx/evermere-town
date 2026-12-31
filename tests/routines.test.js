@@ -1,13 +1,10 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {validImport,BASE_MS,syncClock}=require("../lib/cloud-town");
 const {openLocalStore,apply}=require("../public/sandbox");
+const {seeded,withRandom}=require("./support/random");
 const T=globalThis.Town;
 
-function withRoll(roll,fn){
- const random=Math.random;
- try{Math.random=()=>roll;return fn();}
- finally{Math.random=random;}
-}
+const withRoll=(roll,fn)=>withRandom(()=>roll,fn);
 function local(town){
  return openLocalStore({getItem:()=>JSON.stringify(town)},"preview:routines").sync();
 }
@@ -148,18 +145,15 @@ test("a month of cloud catch-up agrees with uninterrupted play across a sandbox 
   assert.deepEqual(copy,snapshot);
   apply(copy,{type:"pause",paused:false},now);
  });
- const random=Math.random;
- try{
-  let n=37;
-  Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-  for(let i=0;i<1440;i++)T.tick(s);
-  n=37;
+ withRandom(seeded(37),()=>{for(let i=0;i<1440;i++)T.tick(s);});
+ const loaded=withRandom(seeded(37),()=>{
   syncClock(copy,now+BASE_MS*720);
-  const loaded=local(copy).town;
-  syncClock(loaded,now+BASE_MS*1440);
-  s.lastReal=now+BASE_MS*1440;
-  assert(validImport(loaded));assert.deepEqual(loaded,s);
- }finally{Math.random=random;}
+  const town=local(copy).town;
+  syncClock(town,now+BASE_MS*1440);
+  return town;
+ });
+ s.lastReal=now+BASE_MS*1440;
+ assert(validImport(loaded));assert.deepEqual(loaded,s);
 });
 
 // The published numbers themselves are fixed in saves.test.js.

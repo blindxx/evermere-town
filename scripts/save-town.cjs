@@ -4,12 +4,12 @@
 // file is never replaced. Never use the live town: this repository is public.
 const fs=require("node:fs"),path=require("node:path");
 const {encodeState,validImport}=require("../lib/cloud-town");
+const {seeded}=require("../tests/support/random");
 const T=globalThis.Town;
 const [name,seed,days]=process.argv.slice(2);
 if(!/^[a-z0-9-]+$/.test(name||"")||!(Number(seed)>0)||!(Number(days)>0))
  throw Error("Usage: node scripts/save-town.cjs <name> <seed> <days>");
-let n=Number(seed);
-Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+Math.random=seeded(Number(seed));
 const town=T.fresh();
 town.lastReal=Date.UTC(2026,11,31);
 for(let i=0;i<Number(days)*48;i++)T.tick(town);
