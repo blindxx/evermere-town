@@ -1,0 +1,196 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const vm=require("node:vm"),fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
+require("../public/engine");
+const {feeling,interaction,cueSummary}=require("../public/guide");
+const T=globalThis.Town;
+
+const score={Grumpy:10,Uneasy:35,Quiet:55,Content:75,Delighted:95};
+const raises=["progress","achievement","solitude","favorite","rest","moment","apology","repair"];
+const lowers=["setback","loneliness","boredom","bustle","rain","fatigue","dispute"];
+function shifted(id,kind,from,to,record){
+ const s=T.fresh();
+ s.tick=40;
+ if(record)s.social=[{id:1,tick:40,loc:"garden",topic:"tea",...record}];
+ s.people[id].mood=score[to];
+ s.people[id].mem=[{day:1,text:"What happened.",...(record?{socialId:1}:{}),shift:{tick:40,from,to,kind}}];
+ return s;
+}
+test("the mood line is undated, covers every recorded influence and agrees with the label",()=>{
+ for(const [kinds,moves] of [
+  [raises,[["Grumpy","Uneasy",false],["Uneasy","Quiet",false],["Quiet","Content",true],["Content","Delighted",true]]],
+  [lowers,[["Delighted","Content",false],["Content","Quiet",true],["Quiet","Uneasy",true],["Uneasy","Grumpy",true]]]
+ ])for(const kind of kinds)for(const [from,to,strong] of moves){
+  const copy=feeling(shifted(3,kind,from,to),T,3),softer=/^(Feeling a little better|A little less cheerful) after /;
+  assert.match(copy,/^[A-Z][^.]+\.$/,kind);
+  assert.doesNotMatch(copy,/Day|AM|PM|\d|undefined/);
+  assert.equal(softer.test(copy),!strong,kind+" "+to+": "+copy);
+ }
+ assert.equal(feeling(shifted(3,"setback","Quiet","Uneasy"),T,3),"Discouraged by a setback at work.");
+ assert.equal(feeling(shifted(3,"setback","Delighted","Content"),T,3),"A little less cheerful after a setback at work.");
+ assert.equal(feeling(shifted(3,"settling","Delighted","Content"),T,3),"Calm again after a cheerful spell.");
+ assert.equal(feeling(shifted(3,"settling","Grumpy","Uneasy"),T,3),"Slowly settling after a rough patch.");
+ assert.equal(feeling(shifted(3,"settling","Quiet","Content"),T,3),"Back to a familiar, easy mood.");
+});
+test("the mood line names a neighbor only from a matching record and never invents a cause",()=>{
+ const line=(kind,ids,id=3)=>feeling(shifted(id,kind,"Quiet",lowers.includes(kind)?"Uneasy":"Content",{kind,ids}),T,id);
+ assert.equal(line("dispute",[3,5]),"Upset after an argument with Pip.");
+ assert.equal(line("moment",[2,3]),"Cheered by a friendly moment with Juniper.");
+ assert.equal(line("repair",[4,3]),"Relieved after making amends with Bea.");
+ assert.equal(line("apology",[3,4]),"Relieved after apologizing to Bea.");
+ assert.equal(line("apology",[4,3]),"Relieved after Bea’s apology.");
+ // A record about other people, of another kind or already pruned adds no name.
+ assert.equal(line("dispute",[0,1]),"Upset after an argument.");
+ assert.equal(feeling(shifted(3,"dispute","Quiet","Uneasy",{kind:"moment",ids:[3,5]}),T,3),"Upset after an argument.");
+ const pruned=shifted(3,"dispute","Quiet","Uneasy",{kind:"dispute",ids:[3,5]});
+ pruned.social=[];
+ assert.equal(feeling(pruned,T,3),"Upset after an argument.");
+ assert.equal(feeling(T.fresh(),T,0),"");
+ // The recorded change no longer explains a different label.
+ const moved=shifted(3,"setback","Quiet","Uneasy");
+ moved.people[3].mood=75;
+ assert.equal(feeling(moved,T,3),"");
+ // An influence that contradicts the direction is left unexplained.
+ assert.equal(feeling(shifted(3,"progress","Content","Quiet"),T,3),"");
+ const held=shifted(3,"setback","Quiet","Uneasy");
+ held.tick+=49;
+ assert.equal(feeling(held,T,3),"Feeling much the same for a while now.");
+});
+test("every mood change in seeded towns gets a line without changing the town",()=>{
+ const random=Math.random;
+ let lines=0;
+ try{
+  for(let seed=1;seed<=8;seed++){
+   let n=seed;
+   Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+   const s=T.fresh();
+   for(let i=0;i<48*20;i++){
+    T.tick(s);
+    if(i%7)continue;
+    const before=JSON.stringify(s);
+    for(let id=0;id<6;id++)if(T.lastMoodChange(s.people[id])){assert(feeling(s,T,id));lines++;}
+    assert.equal(JSON.stringify(s),before);
+   }
+  }
+ }finally{Math.random=random;}
+ assert(lines>1000);
+});
+test("encounter wording follows the recorded kind and who apologized",()=>{
+ const e=(kind,ids=[0,1])=>({kind,ids});
+ assert.equal(interaction(e("chat"),0,T),"Chatting with Finn");
+ assert.equal(interaction(e("chat"),1,T),"Chatting with Mara");
+ assert.equal(interaction(e("dispute",[0,3]),0,T),"Arguing with Otto");
+ assert.equal(interaction(e("moment",[2,0]),0,T),"Spending time with Juniper");
+ for(const kind of ["apology","repair"]){
+  assert.equal(interaction(e(kind,[3,4]),3,T),"Apologizing to Bea");
+  assert.equal(interaction(e(kind,[3,4]),4,T),"Listening to Otto’s apology");
+  assert.equal(cueSummary(e(kind,[3,4]),T),"Otto is apologizing");
+ }
+ for(const kind of ["chat","moment","dispute"])assert(cueSummary(e(kind),T).length<30);
+});
+
+// A page with just enough elements to run the interface without a browser.
+function openPage(mobile){
+ const elements={},frames=[],calls={scrolls:0,reveals:0,focus:[]};
+ const context=new Proxy({measureText:t=>({width:t.length*7}),createLinearGradient:()=>({addColorStop(){}})},
+  {get:(o,k)=>k in o?o[k]:()=>{},set(o,k,v){o[k]=v;return true;}});
+ const elem=id=>elements[id]??={
+  id,innerHTML:"",textContent:"",value:"",style:{},attrs:{},listeners:{},hidden:false,offsetWidth:1000,offsetHeight:660,
+  classList:{toggle(){},add(){},remove(){},contains:()=>false},
+  querySelectorAll:()=>[],getContext:()=>context,focus(){calls.focus.push(id);},scrollIntoView(){calls.reveals++;},
+  setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},
+  append(child){child.parentElement=this;},prepend(child){child.parentElement=this;},
+  addEventListener(name,fn){this.listeners[name]=fn;},
+  getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0,right:1000,bottom:660})
+ };
+ elem("mapTip").parentElement=elem("scene");
+ const box={
+  console,Math:Object.create(Math),Date,crypto,innerHeight:900,innerWidth:1200,performance:{now:()=>0},
+  document:{body:elem("body"),getElementById:elem,querySelector:elem,querySelectorAll:()=>[],createElement:()=>elem("new"+Math.random()),addEventListener(){}},
+  window:{scrollY:300,location:{search:""},scrollTo(){calls.scrolls++;},matchMedia:q=>({matches:mobile&&q.includes("max-width")})},
+  requestAnimationFrame:fn=>frames.push(fn),setTimeout:()=>1,clearTimeout(){}
+ };
+ let n=7;
+ box.Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+ vm.createContext(box);
+ vm.runInContext(["chronicle.js","engine.js","motion.js","sandbox.js","guide.js","app.js"]
+  .map(file=>fs.readFileSync(path.join(__dirname,"../public",file),"utf8")).join("\n"),box);
+ let clock=0;
+ return {elem,calls,run:code=>vm.runInContext(code,box),draw(){frames.shift()(clock+=80);}};
+}
+function sees(page,i){
+ page.run("selected="+i+";openResident="+i+";refresh();showTip({person:"+i+",pinned:true})");
+ const views=[page.elem("residentActivity"+i),page.elem("currentActivity"),page.elem("tipActivity")].map(el=>el.textContent);
+ assert.equal(new Set(views).size,1,views.join(" | "));
+ assert(page.elem("followedActivity").textContent.endsWith(" · "+views[0]));
+ assert.equal(page.elem("followedName").textContent,T.PEOPLE[i].name);
+ return views[0];
+}
+test("the tip, following bar, card and profile share one activity while a pair is together",()=>{
+ const page=openPage(false);
+ page.run('action("stageEncounter",{kind:"dispute",first:0,second:3,loc:"garden"})');
+ const ordinary=i=>{const a=page.run("s.people["+i+"].activity");return a[0].toUpperCase()+a.slice(1);};
+ // Still on their way: no encounter is claimed before the bubble shows.
+ assert.equal(sees(page,0),ordinary(0));
+ const saved=page.run("JSON.stringify(s)");
+ for(let i=0;i<600&&!page.run("talking.some(e=>e.ids.includes(0))");i++)page.draw();
+ assert.equal(sees(page,0),"Arguing with Otto");
+ assert.equal(sees(page,3),"Arguing with Mara");
+ const idle=page.run("PEOPLE.findIndex((_,i)=>!talking.some(e=>e.ids.includes(i)))");
+ assert.equal(sees(page,idle),ordinary(idle));
+ assert.equal(page.run("JSON.stringify(s)"),saved,"Presentation never writes to the town");
+ // The town moves on before the next frame can retire the bubble.
+ page.run("s.tick++;refresh()");
+ assert.equal(sees(page,0),ordinary(0));
+ page.run("s.tick--;s.paused=true;refresh()");
+ assert.equal(sees(page,0),ordinary(0));
+ page.run("s.paused=false");page.draw();
+ assert.equal(sees(page,0),"Arguing with Otto");
+ page.run("cues.clear()");page.draw();
+ assert.equal(page.elem("residentActivity0").textContent,ordinary(0));
+ assert.equal(page.elem("residentActivity3").textContent,ordinary(3));
+});
+test("following from the map never scrolls, changes view, moves focus or opens a closed profile",()=>{
+ for(const mobile of [false,true]){
+  const page=openPage(mobile);
+  page.run('setMobileView("'+(mobile?"residents":"town")+'")');
+  Object.assign(page.calls,{scrolls:0,reveals:0,focus:[]});
+  const view=page.run("mobileView");
+  page.run("followOnMap(4)");
+  assert.equal(page.elem("followedName").textContent,"Bea");
+  assert.equal(page.elem("profile").hidden,true);
+  // An already open profile keeps matching the followed neighbor.
+  page.run("openResident=4;followOnMap(2)");
+  assert.equal(page.elem("profile").hidden,false);
+  assert.match(page.elem("profile").innerHTML,/Juniper/);
+  assert.equal(page.run("mobileView"),view);
+  assert.deepEqual(page.calls,{scrolls:0,reveals:0,focus:[]});
+  // The name in the following bar is the deliberate way to the profile.
+  page.run("openResident=null;refresh()");
+  page.elem("followedName").onclick();
+  assert.equal(page.elem("profile").hidden,false);
+  assert.equal(page.run("mobileView"),mobile?"residents":"town");
+  assert(page.calls.reveals>0);
+ }
+});
+test("map cues and residents no longer carry native tooltips or a crosshair",()=>{
+ const read=file=>fs.readFileSync(path.join(__dirname,"../public",file),"utf8");
+ assert.doesNotMatch(read("app.js"),/canvas\.title|button\.title=description|crosshair/);
+ assert.doesNotMatch(read("style.css"),/crosshair/);
+});
+test("the newspaper uses one name in the masthead, header, mini map and guide",()=>{
+ const file=name=>fs.readFileSync(path.join(__dirname,"../public",name),"utf8"),html=file("index.html");
+ assert.match(html,/<h2 id="newsHeading" tabindex="-1">The Evermere<br> Post<\/h2>/);
+ assert.match(html,/<strong id="postLabel">Evermere Post<\/strong>/);
+ assert.match(html,/<button id="dockPost"[^>]*>The Post<\/button>/);
+ assert.match(html,/data-mobile-tab="news"[^>]*><span[^>]*>[^<]*<\/span>News<\/button>/);
+ for(const name of ["index.html","app.js","guide.js","engine.js","chronicle.js"])assert.doesNotMatch(file(name),/Evening Post/);
+ assert.match(globalThis.TownGuide.content("newspaper",T),/<h3>The Evermere Post<\/h3><p>Open the Evermere Post /);
+ // Unread and breaking headlines change the labels, never the name.
+ const page=openPage(false),labels=(kind,read)=>{
+  page.run("s.news[0].kind="+JSON.stringify(kind)+";readStory="+(read?"JSON.stringify([s.news[0].day,s.news[0].id,s.news[0].title])":'"older"')+";updatePostLink(false)");
+  return [page.elem("postLabel").textContent,page.elem("dockPost").textContent];
+ };
+ assert.deepEqual(labels("Town news",true),["Evermere Post","The Post"]);
+ assert.deepEqual(labels("Town news",false),["Evermere Post","The Post · New"]);
+ assert.deepEqual(labels("Milestones",false),["Breaking news · Evermere Post","The Post · New"]);
+});

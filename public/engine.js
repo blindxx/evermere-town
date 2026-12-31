@@ -1,4 +1,5 @@
 (function(root){
+const chronicle=root.TownChronicle||require("./chronicle.js");
 const LOC={
  square:{name:"Bellflower Square",x:498,y:326,icon:"⛲"},bakery:{name:"Crumb & Clover",x:292,y:220,icon:"🥐"},garden:{name:"Sunpatch Garden",x:731,y:202,icon:"🌻"},workshop:{name:"The Tinkery",x:228,y:413,icon:"🔧"},library:{name:"The Book Nook",x:708,y:401,icon:"📚"},river:{name:"Whisperbank",x:505,y:525,icon:"🌊"},inn:{name:"Firefly Inn",x:498,y:137,icon:"☕"},
  home0:{name:"Mara's cottage",x:103,y:177},home1:{name:"Finn's cottage",x:94,y:472},home2:{name:"Juniper's cottage",x:862,y:138},home3:{name:"Otto's cottage",x:113,y:320},home4:{name:"Bea's cottage",x:881,y:431},home5:{name:"Pip's cottage",x:863,y:310}
@@ -26,9 +27,34 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), pick=(a)=>a[Math.floor(Math.rand
 const pair=(a,b)=>[Math.min(a,b),Math.max(a,b)].join("-");
 const day=s=>Math.floor(s.tick/48)+1, hour=s=>(s.tick%48)/2;
 function story(s,title,body,kind="Around town",ids=[],socialId){s.news.unshift({id:++s.seq,day:day(s),hour:hour(s),title,body,kind,...(socialId?{socialId}:{})});if(s.news.length>600)s.news.length=600;ids.forEach(i=>remember(s,i,body,socialId));}
-function remember(s,i,t,socialId){let m=s.people[i].mem;m.unshift({day:day(s),text:t,...(socialId?{socialId}:{})});if(m.length>35)m.length=35;}
+function remember(s,i,t,socialId){let m=s.people[i].mem;m.unshift({day:day(s),text:t,...(socialId?{socialId}:{})});if(m.length>35)m.length=35;return m[0];}
 function fresh(){let s={version:1,tick:16,seq:0,lastReal:Date.now(),paused:false,speed:1,weather:"Clear",event:null,lastEvent:0,news:[],traditions:[],interactions:{},rel:{},people:PEOPLE.map((p,i)=>({loc:p.job,activity:pick(p.work),energy:80,mood:65,progress:0,accomplished:0,mem:[],lastSocial:0}))};for(let i=0;i<6;i++)for(let j=i+1;j<6;j++)s.rel[pair(i,j)]=Math.floor(Math.random()*23)-5;s.rel["0-2"]=22;s.rel["1-4"]=18;s.rel["3-5"]=-8;story(s,"A little town wakes up","Six neighbors begin a new chapter in Evermere. Mara has opened the bakery, the river is glinting, and nobody knows quite what today will bring.","First edition");return s;}
-function mood(p){return p.mood>=85?"Delighted":p.mood>=65?"Content":p.mood>=45?"Quiet":p.mood>=25?"Uneasy":"Grumpy"}
+const moodLabels=["Grumpy","Uneasy","Quiet","Content","Delighted"];
+const thresholds=[25,45,65,85];
+const buffer=2;
+function rawMood(score){
+ return moodLabels[thresholds.filter(t=>score>=t).length];
+}
+// Store only a label held just across a boundary. Old saves need no migration.
+function withinBuffer(score,label){
+ const i=moodLabels.indexOf(label);
+ if(i<0)return false;
+ const lower=thresholds[i-1]??-Infinity,upper=thresholds[i]??Infinity;
+ return (score>=lower-buffer&&score<lower)||(score>=upper&&score<upper+buffer);
+}
+function mood(p){
+ return p.moodBand!==undefined&&withinBuffer(p.mood,p.moodBand)?p.moodBand:rawMood(p.mood);
+}
+const significant=new Set(["dispute","repair","apology","achievement"]);
+function settleLabel(a,before,changes){
+ delete a.moodBand;
+ if(!withinBuffer(a.mood,before.label))return;
+ // An opposing event must not release a held label in the wrong direction.
+ const direction=moodLabels.indexOf(rawMood(a.mood))-moodLabels.indexOf(before.label);
+ if((a.mood-before.mood)*direction<=0||!changes.some(c=>significant.has(c.kind)&&c.delta*direction>0)){
+  a.moodBand=before.label;
+ }
+}
 function relation(n){return n>=65?"Dear friends":n>=35?"Friends":n>=10?"Warm":n>=-10?"Acquainted":n>=-35?"Tense":"Rivals"}
 // Entries are oldest first. A gathering or midnight adjustment has many
 // bond changes but only one cause. No reconstruction from old prose.
@@ -99,7 +125,7 @@ function gathering(s,t,ids){
  story(s,t.name+" brings neighbors together",text,"Town traditions",ids,e.id);
  for(const change of changes){
   const headline=milestone(change);
-  if(headline)story(s,headline,"Their bond changed during "+t.name+" at "+LOC[t.loc].name+".","Connections",[],e.id);
+  if(headline)story(s,headline,headline+" while celebrating "+t.name+" at "+LOC[t.loc].name+".","Connections",[],e.id);
  }
 }
 function endEvent(s){
@@ -146,8 +172,98 @@ function celebrating(s){
 }
 const eventActivities={rain:["inn","sharing a dry corner"],market:["square","browsing the market"],letter:["library","investigating the letter"],fireflies:["river","watching fireflies"],power:["inn","holding a candle"],puppy:["garden","looking for the puppy"],kitten:["garden","looking for the kitten"]};
 const eventTasks=new Set(Object.values(eventActivities).map(([,task])=>task));
-function destination(s,i){let p=PEOPLE[i],a=s.people[i],h=hour(s);if(h<6.5||h>=22.5||a.energy<17)return ["home"+i,"resting at home"];if(celebrating(s))return ["square","celebrating Founders’ Day"];let e=s.event?.id;if(e&&chance(.72)){return eventActivities[e];}
+// Rates are per half-hour. Recovery pulls toward a personal resting mood.
+// A night owl can choose one extended activity at bedtime, never reroll each tick.
+const routines=[
+ {base:69,recovery:.067,joy:7,setback:16,repeatSetback:12,bed:21,wake:5.5,rest:5,drain:2.3},
+ {base:67,recovery:.075,joy:6,setback:10,bed:21,wake:5,rest:5,drain:2.1},
+ {base:73,recovery:.083,joy:10,setback:10,bed:22,wake:6,rest:5,drain:2.3},
+ {base:67,recovery:.06,joy:7,setback:12,bed:23,wake:7,rest:5,drain:2.2,late:"tinkering by lamplight"},
+ {base:68,recovery:.072,joy:7,setback:12,bed:22.5,wake:6.5,rest:5,drain:2.1,late:"reading by lamplight"},
+ {base:71,recovery:.08,joy:11,setback:11,bed:22,wake:6.5,rest:5.5,drain:2.25,late:"mapping the moonlit square"}
+];
+const walk="taking a walk in the moonlight";
+function restChoice(s,i){
+ const a=s.people[i],r=routines[i],h=hour(s);
+ if(h>=r.bed||h<r.wake){
+  if(r.late&&a.energy>=17){
+   if(h===r.bed){
+    const roll=Math.random();
+    if(roll<.08)return ["square",walk];
+    if(roll<.22)return [PEOPLE[i].job,r.late];
+   }else if(h>=r.bed||h<1.5){
+    if(a.activity===walk)return ["square",walk];
+    if(a.activity===r.late)return [PEOPLE[i].job,r.late];
+   }else if(h<5&&a.activity==="sleeping at home"&&a.energy>=50&&chance(.018)){
+    return ["square",walk];
+   }
+  }
+  return ["home"+i,"sleeping at home"];
+ }
+ if(a.activity==="sleeping at home"&&a.energy<78)return ["home"+i,a.activity];
+ // A short night can catch up with a resident in the afternoon.
+ if(a.energy<17||(h>=12&&h<16.5&&a.energy<39)||(a.activity==="napping at home"&&a.energy<60))return ["home"+i,"napping at home"];
+ return null;
+}
+function chooseActivity(s,i,staged,activeTask){
+ const a=s.people[i],h=hour(s);
+ if(staged?.ids.includes(i))return [staged.loc,"out for a visit"];
+ const rest=restChoice(s,i);
+ if(rest)return rest;
+ if(a.loc.startsWith("home")||a.activity===walk||(a.activity==="stopping by for a warm roll"&&h>=10)||(a.activity==="stopping for an early tea"&&h>=6)||(routines[i].late&&a.activity===routines[i].late)||
+    (eventTasks.has(a.activity)&&a.activity!==activeTask)||
+    (h===19&&a.activity==="celebrating Founders’ Day")||
+    h===12||h===14||h===17.5||s.event&&chance(.65)||chance(.28))return destination(s,i);
+ return [a.loc,a.activity];
+}
+const influences=["progress","setback","achievement","solitude","loneliness","boredom","favorite","bustle","rain","fatigue","rest","moment","dispute","apology","repair"];
+function feel(s,i,kind,amount,changes){
+ const a=s.people[i],before=a.mood;
+ a.mood=clamp(before+amount,0,100);
+ const delta=a.mood-before;
+ if(delta)changes[i].push({kind,delta});
+ // Retain only the largest actual change of the latest affected tick.
+ if(delta&&(a.cause?.tick!==s.tick||Math.abs(delta)>Math.abs(a.cause.delta)))a.cause={tick:s.tick,kind,delta};
+}
+function validRoutine(s,a){
+ if(a.lastStall!==undefined&&(!Number.isSafeInteger(a.lastStall)||!inRange(a.lastStall,0,s.tick)))return false;
+ if(a.moodBand!==undefined&&!withinBuffer(a.mood,a.moodBand))return false;
+ const c=a.cause;
+ return (a.alone===undefined||Number.isInteger(a.alone)&&inRange(a.alone,0,48))&&
+  (a.repeating===undefined||Number.isInteger(a.repeating)&&inRange(a.repeating,0,48))&&
+  (c===undefined||c&&Object.keys(c).length===3&&influences.includes(c.kind)&&
+   Number.isSafeInteger(c.tick)&&inRange(c.tick,Math.max(0,s.tick-5),s.tick)&&inRange(c.delta,-100,100)&&c.delta!==0);
+}
+function routineMood(s,i,same,changes){
+ const a=s.people[i],p=PEOPLE[i],r=routines[i],home=a.loc.startsWith("home");
+ if(a.cause&&s.tick-a.cause.tick>=6)delete a.cause;
+ const settling=(r.base-a.mood)*r.recovery;
+ a.mood+=settling;
+ if(settling)changes[i].push({kind:"settling",delta:settling});
+ const exertion=p.work.includes(a.activity)?.45:0;
+ a.energy=clamp(a.energy+(home?r.rest:-r.drain-exertion),0,100);
+ a.alone=!home&&!s.people.some(b=>b!==a&&b.loc===a.loc)?Math.min(48,(a.alone??0)+1):0;
+ a.repeating=!home&&same?Math.min(48,(a.repeating??0)+1):0;
+ if(home){
+  if(a.mood<r.base)feel(s,i,"rest",Math.min(1.5,r.base-a.mood),changes);
+  return;
+ }
+ if(a.alone>=6&&p.social>.65)feel(s,i,"loneliness",-4*p.social,changes);
+ if(a.alone>=2&&(i===1||i===4)&&a.alone%3===2)feel(s,i,"solitude",3,changes);
+ if(a.repeating>=5&&!p.work.includes(a.activity))feel(s,i,"boredom",i===5?-5:-2,changes);
+ if(i===4&&a.activity==="browsing the market"&&!same)feel(s,i,"bustle",-5,changes);
+ if(!same&&a.loc===p.favorite)feel(s,i,"favorite",r.joy/2,changes);
+ if(s.weather==="Rain"&&["square","river","garden"].includes(a.loc))feel(s,i,"rain",i===2?-1:-3,changes);
+ if(a.energy<35)feel(s,i,"fatigue",a.energy<20?-5:-2,changes);
+}
+function quietOpening(s){
+ return day(s)===1&&!s.event&&!s.chats?.length&&!s.social?.length&&!s.outings?.length;
+}
+function destination(s,i){let p=PEOPLE[i],h=hour(s);if(celebrating(s))return ["square","celebrating Founders’ Day"];let e=s.event?.id;if(e&&chance(.72)){return eventActivities[e];}
  let tradition=s.traditions.find(t=>day(s)>=t.first+1&&day(s)%t.every===t.first%t.every&&h>=t.hour&&h<t.hour+1.5);if(tradition&&chance(.85))return [tradition.loc,"joining "+tradition.name];
+ // On a quiet first morning an already wandering neighbor may visit the bakery.
+ if(h>=9&&h<10&&i!==0&&quietOpening(s)&&chance(.45))return ["bakery","stopping by for a warm roll"];
+ if(h<6&&i<2)return chance(.28)?["inn","stopping for an early tea"]:[p.job,p.work[0]];
  if(h<8)return [chance(.55)?"inn":p.favorite,"starting the day"];
  if(h<12||h>=14&&h<17.5){if(chance(.82))return [p.job,pick(p.work)];}
  if(h>=12&&h<14){return [chance(.55)?"bakery":"inn","taking a lunch break"];}
@@ -155,9 +271,22 @@ function destination(s,i){let p=PEOPLE[i],a=s.people[i],h=hour(s);if(h<6.5||h>=2
  if(candidates.length&&chance(.45*p.social)){return freeChoice(s,i,[s.people[pick(candidates)].loc,"looking for a friend"]);}
  let dest=pick([p.favorite,p.favorite,"square","inn","river","garden","library"]);return freeChoice(s,i,[dest,pick({square:["strolling around","watching the fountain"],inn:["drinking tea","listening to conversation"],river:["skipping stones","enjoying the water"],garden:["admiring flowers","enjoying the fresh air"],library:["reading a book","looking through old maps"]}[dest])]);
 }
- const moments={square:["invented a silly fountain game","shared a piece of good news","watched clouds and made up names for them"],bakery:["split the last cinnamon roll","helped carry a tray of fresh bread","exchanged a treasured recipe"],garden:["planted a row of flowers together","saved a wilting seedling","debated the merits of sunflowers"],workshop:["repaired a tiny music box","laughed at an invention that went wrong","found a surprising use for a broken gear"],library:["discovered an anonymous note in a book","read aloud from an old travel journal","traded book recommendations"],river:["held a pebble-skipping contest","watched a heron in comfortable silence","discovered a smooth heart-shaped stone"],inn:["shared a pot of tea","invented a peculiar toast","swapped childhood stories"]};
+const moments={square:["invented a silly fountain game","shared a piece of good news","watched clouds and made up names for them"],bakery:["split the last cinnamon roll","helped carry a tray of fresh bread","exchanged a treasured recipe"],garden:["planted a row of flowers together","saved a wilting seedling","debated the merits of sunflowers"],workshop:["repaired a tiny music box","laughed at an invention that went wrong","found a surprising use for a broken gear"],library:["discovered an anonymous note in a book","read aloud from an old travel journal","traded book recommendations"],river:["held a pebble-skipping contest","watched a heron in comfortable silence","discovered a smooth heart-shaped stone"],inn:["shared a pot of tea","invented a peculiar toast","swapped childhood stories"]};
  const special={rain:"shared an umbrella and laughed at the puddles",market:"bought matching little wooden charms",letter:"pieced together a clue in the strange letter",fireflies:"made paper lanterns and watched the fireflies",power:"told stories together by candlelight",puppy:"coaxed the shy puppy closer with a gentle whistle",kitten:"coaxed the little kitten out with scraps of food"};
-function interaction(s,a,b,loc,forced){
+// A response version is part of a saved encounter. Never retune a published
+// table or its bonuses. Add a new version for future changes to social effects.
+const responses={
+ 1:{joy:[7,6,10,7,7,11],dispute:[14,11,12,18,13,15]},
+ 2:{joy:[7,6,10,7,7,11],dispute:[14,11,15,18,13,15]}
+};
+const currentResponse=2;
+function encounterLift(version,kind,id,bondBefore){
+ const r=responses[version];
+ if(kind==="dispute")return -r.dispute[id]-(bondBefore< -35?3:0);
+ if(kind==="moment")return r.joy[id]+(bondBefore>=35?3:0);
+ return r.joy[id]+5;
+}
+function interaction(s,a,b,loc,forced,changes){
  const A=PEOPLE[a],B=PEOPLE[b],pa=s.people[a],pb=s.people[b],k=pair(a,b),r=s.rel[k],place=LOC[loc].name;
  if(!forced&&s.tick-(s.interactions[k]??-100)<4)return;
  s.interactions[k]=s.tick;
@@ -165,28 +294,34 @@ function interaction(s,a,b,loc,forced){
  const friction={"0-2":-.10,"0-3":.12,"0-5":-.07,"1-3":.10,"1-4":-.12,"2-3":.13,"2-5":-.06,"3-5":.16,"4-5":.10}[k]||0;
  const conflict=clamp(.20+(A.temper+B.temper)*.16-clamp(r,-35,35)/550+friction+(pa.mood<40||pb.mood<40?.12:0),.07,.72);
  const repair=dispute?clamp(.22+(A.social+B.social)*.09+(pa.energy+pb.energy)/1600-(A.temper+B.temper)*.045,.18,.55):r<0?.45:0;
- const names=A.name+" and "+B.name,topicList=["whose turn it was to sweep the square","an overambitious idea for the town","a badly timed joke","the right way to do things","where a missing garden tool went"];
- let kind,topic,delta,lift,body,title,section,publish=true,trigger;
+ const names=A.name+" and "+B.name;
+ let kind,topic,delta,body,section,publish=true,trigger;
  if(forced?forced==="dispute":chance(conflict)){
-  kind="dispute";topic=pick(topicList);delta=-7-Math.floor(Math.random()*13);lift=[-8,-6];
-  title="A small disagreement at "+place;section="Town gossip";
+  kind="dispute";topic=chronicle.pickDispute(s,loc,pick);delta=-7-Math.floor(Math.random()*13);
+  section="Town gossip";
   body=names+" argued about "+topic+" at "+place+".";
  }else if(forced?forced==="repair":repair&&chance(repair)){
-  kind=dispute?"repair":"apology";topic=dispute?.topic??"an apology";delta=13;lift=[7,7];
-  title="An olive branch at "+place;section="Connections";
+  kind=dispute?"repair":"apology";topic=dispute?.topic??"an apology";delta=13;
+  section="Connections";
   body=A.name+" apologized to "+B.name+" at "+place+(dispute?" after their disagreement about "+topic:"")+".";
  }else{
   kind="moment";
-  if(event&&(event!=="puppy"||loc==="garden")&&chance(.7)){topic=special[event];trigger=event;}
+  if(event&&(event==="rain"||eventActivities[event]?.[0]===loc)&&chance(.7)){
+   const repeated=s.social?.slice(-4).some(row=>row.trigger===event);
+   if(repeated)topic=moments[loc][(s.tick+a+b)%moments[loc].length];
+   else {topic=special[event];trigger=event;}
+  }
   else topic=pick(moments[loc]||moments.square);
-  delta=3+Math.floor(Math.random()*7);lift=[5,5];
+  delta=3+Math.floor(Math.random()*7);
   publish=chance(.44)||!!event;
-  title="Good company at "+place;section="Little moments";
+  section="Little moments";
   body=names+" "+topic+" at "+place+".";
  }
  const moods=[pa,pb].map((p,i)=>{
   const old=clamp(p.mood,0,100);
-  p.mood=clamp(old+lift[i],0,100);
+  const id=i===0?a:b;
+  feel(s,id,kind,encounterLift(currentResponse,kind,id,r),changes);
+  if(old!==p.mood)changes[id].at(-1).socialId=(s.socialSeq??0)+1;
   return [old,p.mood];
  });
  // Slow reinforcement near the extremes. Keep the existing score ranges
@@ -195,11 +330,16 @@ function interaction(s,a,b,loc,forced){
  if(kind==="dispute"&&r< -55)delta=-7;
  const change=bond(s,a,b,delta),headline=milestone(change);
  const entry=record(s,kind,[a,b],loc,topic,[change],{
-  moods,energy:[pa.energy,pb.energy],conflict,repair,
+  response:currentResponse,moods,energy:[pa.energy,pb.energy],conflict,repair,
   ...(trigger?{trigger}:{}),...(kind==="repair"?{source:dispute.id}:{})
  });
- if(publish||headline)story(s,headline||title,body,headline?"Connections":section,[a,b],entry.id);
- else for(const i of [a,b])remember(s,i,body,entry.id);
+ if(chronicle.lines(entry))entry.script=1;
+ if(publish||headline){
+  const article=chronicle.article(entry,place,PEOPLE,moments,body);
+  story(s,article.title,article.body,headline?"Connections":section,[],entry.id);
+  s.news[0].edition=1;
+ }
+ for(const i of [a,b])remember(s,i,body,entry.id);
  if(kind!=="moment")return;
  if(s.rel[k]>35&&s.traditions.length<9&&chance(.25)&&!s.traditions.some(x=>x.loc===loc)){let name=({square:"Fountain wishes",bakery:"The shared loaf",garden:"Seed-swap afternoon",workshop:"Make-do club",library:"The secret story circle",river:"Whisperbank lantern walk",inn:"Teatime tales"})[loc];if(name){let every=pick([2,3,4]);s.traditions.push({name,loc,every,first:day(s),hour:Math.max(8,Math.min(20,Math.floor(hour(s)))),founders:[a,b],gatherings:0,last:day(s)});story(s,"A tradition is born: "+name,A.name+" and "+B.name+" have decided to meet at "+place+" every "+every+" days. They hope others will join in.","Town traditions",[],entry.id);}}
 }
@@ -275,6 +415,7 @@ const followUps={
  pip:["And where do we put the treasure?","Somewhere we’ll remember this time."]
 };
 function dialogue(e){
+ if(e.kind!=="chat")return chronicle.spoken(e);
  const [a,b]=e.ids,lines=exchanges[e.topic];
  const exchange=[{id:a,text:lines[0]},{id:b,text:lines[1+b]}];
  if(e.turns===4){
@@ -346,16 +487,120 @@ function writeChat(s,a,b,forced=false){
  if(history.length>CHAT_LIMIT)history.shift();
  s.chats=history;
 }
+const reasons={
+ setback:"Work stalled",progress:"Work moved forward",achievement:"An ambition was fulfilled",
+ solitude:"A little time alone helped",loneliness:"The hours alone felt lonely",
+ boredom:"The same routine grew dull",favorite:"A visit to a favorite spot helped",
+ bustle:"The busy market was overwhelming",rain:"The rain dampened spirits",
+ fatigue:"Tiredness caught up",rest:"Rest helped",settling:"The earlier mood gradually faded",
+ moment:"A friendly moment helped",dispute:"An argument weighed heavily",repair:"Making amends helped",apology:"An apology helped"
+};
+const projects=["the honey loaf","the search for the blue fish","the community garden","the weather bell","the town history","the map of Evermere"];
+function shiftReason(shift,i){
+ if(shift.kind==="setback")return "No progress on "+projects[i]+" this time";
+ if(shift.kind==="progress")return "A step forward on "+projects[i]+" lifted spirits";
+ if(shift.kind==="settling"){
+  const name=PEOPLE[i].name;
+  if(shift.from==="Delighted")return name+"’s excitement began to settle";
+  if(shift.from==="Grumpy")return name+" began to cool off";
+  if(shift.from==="Uneasy")return name+" began to feel more at ease";
+  return name+" settled back into a familiar mood";
+ }
+ return reasons[shift.kind];
+}
+function lastMoodChange(a){
+ const note=a.mem.find(m=>m.shift)?.shift;
+ return note&&note.to===mood(a)?note:null;
+}
+function moodExplanation(a,i){
+ const note=lastMoodChange(a);
+ return note?shiftReason(note,i)+".":"";
+}
+function finishDaybook(s,before,changes){
+ for(const [i,a] of s.people.entries()){
+  const from=before[i].label;
+  settleLabel(a,before[i],changes[i]);
+  const to=mood(a);
+  if(from!==to){
+   // Record one net change. A small improvement on an otherwise difficult
+   // half-hour should never be blamed for a downward shift.
+   const effect=changes[i].filter(c=>c.delta*(a.mood-before[i].mood)>0)
+    .sort((x,y)=>Math.abs(y.delta)-Math.abs(x.delta))[0];
+   if(effect){
+    const shift={tick:s.tick,from,to,kind:effect.kind};
+    const reason=shiftReason(shift,i)+".";
+    // Pair the explanation with the precise meeting even on a busy tick.
+    const linked=effect.socialId&&a.mem.find(m=>m.socialId===effect.socialId);
+    const current=linked||(a.mem[0]!==before[i].latest&&!a.mem[0].socialId?a.mem[0]:remember(s,i,reason));
+    current.shift=shift;
+   }
+  }
+  if(a.activity===before[i].activity||!outingPlace(i,a.activity)||a.loc!==outingPlace(i,a.activity))continue;
+  if(s.people.some(other=>other!==a&&other.loc===a.loc))continue;
+  const log=s.outings??=[];
+  if(log.some(e=>s.tick-e.tick<8||e.ids[0]===i&&s.tick-e.tick<48))continue;
+  log.push({kind:"outing",tick:s.tick,id:"outing-"+s.tick,ids:[i],loc:a.loc,topic:a.activity});
+  if(log.length>12)log.shift();
+ }
+}
+// Give a silent opening one observation of actual progress. No extra rolls,
+// meetings, rewards or repeated activity reports.
+function morningNote(s,changes){
+ if(!quietOpening(s)||hour(s)<9.5||hour(s)>=12)return;
+ const workers=s.people.flatMap((a,i)=>changes[i].some(c=>c.kind==="progress")&&
+  !s.people.some(b=>a!==b&&b.loc===a.loc)?[i]:[]);
+ if(!workers.length)return;
+ const i=workers[s.tick%workers.length],a=s.people[i];
+ s.outings=[{kind:"outing",tick:s.tick,id:"outing-"+s.tick,ids:[i],loc:a.loc,topic:a.activity,progress:true}];
+}
+function outingPlace(i,topic){
+ if(topic===walk&&routines[i].late)return "square";
+ if(topic==="stopping for an early tea"&&i<2)return "inn";
+ if(routines[i].late&&topic===routines[i].late)return PEOPLE[i].job;
+}
+function validOutings(s){
+ return s.outings===undefined||Array.isArray(s.outings)&&s.outings.length<=12&&s.outings.every((e,i,rows)=>
+  e&&e.kind==="outing"&&e.id==="outing-"+e.tick&&Number.isSafeInteger(e.tick)&&inRange(e.tick,0,s.tick)&&
+  (!i||rows[i-1].tick<e.tick)&&Array.isArray(e.ids)&&e.ids.length===1&&residentId(e.ids[0])&&
+  publicPlace(e.loc)&&(e.progress===undefined?outingPlace(e.ids[0],e.topic)===e.loc:
+   e.progress===true&&day(e)===1&&hour(e)>=9.5&&hour(e)<12&&
+   PEOPLE[e.ids[0]].job===e.loc&&PEOPLE[e.ids[0]].work.includes(e.topic)));
+}
+function validShift(s,m){
+ if(!m||m.shift===undefined)return true;
+ const v=m.shift,labels=moodLabels;
+ return v&&Number.isSafeInteger(v.tick)&&inRange(v.tick,0,s.tick)&&day(v)===m.day&&
+  labels.includes(v.from)&&labels.includes(v.to)&&v.from!==v.to&&typeof v.kind==="string"&&Object.hasOwn(reasons,v.kind);
+}
 function tick(s,staged=null){s.tick++;let h=hour(s);advanceEvents(s,h);
  const activeTask=eventActivities[s.event?.id]?.[1];
- for(let i=0;i<6;i++){let a=s.people[i],p=PEOPLE[i];a.mood=clamp(a.mood,0,100);a.energy=clamp(a.energy,0,100);if(staged?.ids.includes(i)){
-  a.loc=staged.loc;
-  a.activity="out for a visit";
- }else if((eventTasks.has(a.activity)&&a.activity!==activeTask)||(h===19&&a.activity==="celebrating Founders’ Day")||h===0||h===6.5||h===12||h===14||h===17.5||h===22.5||s.event&&chance(.65)||chance(.28)){let [loc,act]=destination(s,i);a.loc=loc;a.activity=act;}
- if(a.loc.startsWith("home")){a.energy=clamp(a.energy+6,0,100);a.mood=clamp(a.mood+.3,0,100);}else{a.energy=clamp(a.energy-1.6,0,100);a.mood=clamp(a.mood+(a.loc===p.favorite?.8:-.15),0,100);}
- if(a.loc===p.job&&h>=8&&h<18&&chance(.72)){a.progress+=Math.floor(Math.random()*3)+1;if(a.progress>=100){a.progress=0;a.accomplished++;a.mood=clamp(a.mood+20,0,100);let completion=["Mara's signature honey loaf emerges from the oven to rave reviews.","Finn caught a remarkable blue fish, sketched it, and released it.","Juniper opens a new community flower bed to everyone.","Otto's self-ringing bell actually works. Mostly.","Bea completes a new volume of the town's history.","Pip reveals a new hidden corner on the secret map."];story(s,p.name+"'s big little achievement",(a.accomplished===1?completion[i]:p.name+" reached a new chapter in their ambition: "+p.goal.toLowerCase()+".")+" The neighbors are rather proud.","Milestones",[i]);}}
+ const same=[],before=s.people.map(a=>({mood:a.mood,label:mood(a),activity:a.activity,latest:a.mem[0]}));
+ const changes=s.people.map(()=>[]);
+ for(let i=0;i<6;i++){
+  const a=s.people[i];
+  a.mood=clamp(a.mood,0,100);a.energy=clamp(a.energy,0,100);
+  const [loc,activity]=chooseActivity(s,i,staged,activeTask);
+  same.push(loc===a.loc&&activity===a.activity);
+  a.loc=loc;a.activity=activity;
  }
- for(let i=0;i<6;i++)for(let j=i+1;j<6;j++){let l=s.people[i].loc;if(staged&&(staged.ids.includes(i)||staged.ids.includes(j)))continue;if(l===s.people[j].loc&&!l.startsWith("home")&&chance(.085+(PEOPLE[i].social+PEOPLE[j].social)*.08))interaction(s,i,j,l);}
+ // Measure solitude only after everyone has chosen their destination.
+ for(let i=0;i<6;i++){
+  const a=s.people[i],p=PEOPLE[i];
+  routineMood(s,i,same[i],changes);
+  if(a.loc!==p.job||!p.work.includes(a.activity)||h<8||h>=18)continue;
+  if(!chance(.72)){
+   const r=routines[i];
+   const repeated=a.lastStall===s.tick-1;
+   if(r.repeatSetback)a.lastStall=s.tick;
+   feel(s,i,"setback",-(repeated&&r.repeatSetback?r.repeatSetback:r.setback),changes);
+   continue;
+  }
+  a.progress+=Math.floor(Math.random()*3)+1;
+  if(a.progress<100){feel(s,i,"progress",4,changes);continue;}
+  a.progress=0;a.accomplished++;feel(s,i,"achievement",22,changes);
+  let completion=["Mara's signature honey loaf emerges from the oven to rave reviews.","Finn caught a remarkable blue fish, sketched it, and released it.","Juniper opens a new community flower bed to everyone.","Otto's self-ringing bell actually works. Mostly.","Bea completes a new volume of the town's history.","Pip reveals a new hidden corner on the secret map."];story(s,p.name+"'s big little achievement",(a.accomplished===1?completion[i]:p.name+" reached a new chapter in their ambition: "+p.goal.toLowerCase()+".")+" The neighbors are rather proud.","Milestones",[i]);
+ }
+ for(let i=0;i<6;i++)for(let j=i+1;j<6;j++){let l=s.people[i].loc;if(staged&&(staged.ids.includes(i)||staged.ids.includes(j)))continue;if(l===s.people[j].loc&&!l.startsWith("home")&&chance(.085+(PEOPLE[i].social+PEOPLE[j].social)*.08))interaction(s,i,j,l,null,changes);}
  if(celebrating(s)&&s.founding?.last!==day(s)){
   const holiday=foundersDay(s);
   const attendees=s.people.flatMap((p,i)=>p.loc==="square"&&p.activity==="celebrating Founders’ Day"?[i]:[]);
@@ -370,11 +615,13 @@ function tick(s,staged=null){s.tick++;let h=hour(s);advanceEvents(s,h);
  if(staged){
   const {kind,ids:[a,b],loc}=staged;
   if(kind==="chat")writeChat(s,a,b,true);
-  else interaction(s,a,b,loc,kind);
+  else interaction(s,a,b,loc,kind,changes);
   const event=kind==="chat"?s.chats.at(-1):s.social.at(-1);
   s.sandboxTests=[...(Array.isArray(s.sandboxTests)?s.sandboxTests:[]),event.id].slice(-128);
  }
  if(staged?.kind!=="chat")smallTalk(s);
+ finishDaybook(s,before,changes);
+ if(!staged)morningNote(s,changes);
  return s;
 }
 const inRange=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
@@ -401,6 +648,7 @@ function validSocial(s){
    if(!publicPlace(e.loc)||e.ids.length<2||(!group&&e.ids.length!==2)||
       e.bonds.length!==e.ids.length*(e.ids.length-1)/2||!Array.isArray(e.moods)||
       e.moods.length!==(space?1:e.ids.length)||!e.moods.every(m=>Array.isArray(m)&&m.length===2&&m.every(v=>inRange(v,0,100))))return false;
+   if(e.response!==undefined&&(group||space||!Number.isInteger(e.response)||!Object.hasOwn(responses,e.response)))return false;
    if(!group){
     keys.push("energy");
     if(!Array.isArray(e.energy)||e.energy.length!==e.moods.length||!e.energy.every(v=>inRange(v,0,100)))return false;
@@ -408,7 +656,8 @@ function validSocial(s){
      keys.push("from","odds");
      if(!publicPlace(e.from)||e.from===e.loc||!inRange(e.odds,0,1))return false;
     }else{
-     keys.push("conflict","repair");
+     keys.push("conflict","repair","response","script");
+     if(e.script!==undefined&&(e.script!==1||!Array.isArray(e.bonds[0])||!chronicle.lines(e)))return false;
      if(!inRange(e.conflict,0,1)||!inRange(e.repair,0,1))return false;
      if(e.kind==="moment"&&e.trigger!==undefined){
       keys.push("trigger");
@@ -423,7 +672,10 @@ function validSocial(s){
     }
    }
    const lift={dispute:[-8,-6],moment:[5,5],repair:[7,7],apology:[7,7]}[e.kind];
-   if(e.moods.some(([old,next],i)=>next!==clamp(old+(lift?.[i]??0),0,100)))return false;
+   if(e.moods.some(([old,next],i)=>{
+    const delta=e.response!==undefined?encounterLift(e.response,e.kind,e.ids[i],e.bonds[0]?.[2]):lift?.[i]??0;
+    return next!==clamp(old+delta,0,100);
+   }))return false;
   }
   if(Object.keys(e).some(k=>!keys.includes(k)))return false;
   const seen=new Set();
@@ -445,7 +697,7 @@ function validSocial(s){
   return Number.isSafeInteger(item.socialId)&&item.socialId>=1&&item.socialId<=total&&
    (!e||(e.kind!=="drift"&&item.day===day(e)&&(i===undefined?item.hour===hour(e):e.ids.includes(i))));
  }
- return s.news.every(n=>link(n))&&s.people.every((p,i)=>p.mem.every(m=>link(m,i)));
+ return s.news.every(n=>link(n))&&s.people.every((p,i)=>p.mem.every(m=>link(m,i)&&validShift(s,m)));
 }
 function validFounding(s){
  const f=s.founding;
@@ -455,11 +707,11 @@ function validFounding(s){
 function valid(s){return s&&
  (s.plannedEvent===undefined||EVENTS.some(e=>e.id===s.plannedEvent))&&
  (s.event?.previousWeather===undefined||s.event.id==="rain"&&["Clear","Rain","Cloudy","Mist"].includes(s.event.previousWeather))&&
- validFounding(s)&&s.version===1&&Number.isInteger(s.tick)&&s.tick>=0&&Number.isFinite(s.lastReal)&&Number.isInteger(s.seq)&&[1,3,12].includes(s.speed)&&Array.isArray(s.people)&&s.people.length===6&&s.people.every(p=>p&&Object.hasOwn(LOC,p.loc)&&Array.isArray(p.mem)&&Number.isFinite(p.energy)&&Number.isFinite(p.mood)&&Number.isFinite(p.progress))&&Array.isArray(s.news)&&Array.isArray(s.traditions)&&s.rel&&s.interactions&&Object.keys(s.rel).length===15&&Object.entries(s.rel).every(([k,v])=>/^[0-5]-[0-5]$/.test(k)&&k[0]<k[2]&&inRange(v,-100,100))&&
+ validFounding(s)&&s.version===1&&Number.isInteger(s.tick)&&s.tick>=0&&Number.isFinite(s.lastReal)&&Number.isInteger(s.seq)&&[1,3,12].includes(s.speed)&&Array.isArray(s.people)&&s.people.length===6&&s.people.every(p=>p&&validRoutine(s,p)&&Object.hasOwn(LOC,p.loc)&&Array.isArray(p.mem)&&Number.isFinite(p.energy)&&Number.isFinite(p.mood)&&Number.isFinite(p.progress))&&Array.isArray(s.news)&&Array.isArray(s.traditions)&&s.rel&&s.interactions&&Object.keys(s.rel).length===15&&Object.entries(s.rel).every(([k,v])=>/^[0-5]-[0-5]$/.test(k)&&k[0]<k[2]&&inRange(v,-100,100))&&
  Object.entries(s.interactions).every(([k,v])=>Object.hasOwn(s.rel,k)&&Number.isSafeInteger(v)&&v>=0&&v<=s.tick)&&
- s.traditions.every(t=>t&&publicPlace(t.loc)&&typeof t.name==="string"&&t.name.length<=96)&&validSocial(s)&&validChats(s);}
+ s.traditions.every(t=>t&&publicPlace(t.loc)&&typeof t.name==="string"&&t.name.length<=96)&&validSocial(s)&&validChats(s)&&validOutings(s);}
 // Pair outcomes that can be shown as a map encounter.
 const isEncounter=e=>["moment","dispute","repair","apology"].includes(e.kind);
-root.Town={foundersDay,YEAR_DAYS,eventById,dialogue,CHAT_LIMIT,isEncounter,LOC,PEOPLE,EVENTS,fresh,tick,day,hour,mood,relation,introduce,valid,pair,HISTORY_LIMIT};
+root.Town={lastMoodChange,moodExplanation,shiftReason,foundersDay,YEAR_DAYS,eventById,dialogue,CHAT_LIMIT,isEncounter,LOC,PEOPLE,EVENTS,fresh,tick,day,hour,mood,relation,introduce,valid,pair,HISTORY_LIMIT};
 })(globalThis);
 

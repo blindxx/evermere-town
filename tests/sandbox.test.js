@@ -29,7 +29,7 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
  function elem(id){return elements[id]??={id,innerHTML:'',textContent:'',value:'',style:{},classList:{names:new Set(),toggle(){},add(name){this.names.add(name);if(id==="mapEvent"&&name==="event-arrival")pulses++;},remove(name){this.names.delete(name);},contains(name){return this.names.has(name);}},querySelectorAll:()=>[],attrs:{},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},append(child){if(child)child.parentElement=this;},prepend(child){if(child)child.parentElement=this;},scrollIntoView(){this.revealed=true;},getContext:()=>context,listeners:{},addEventListener(n,f){this.listeners[n]=f;},getBoundingClientRect:()=>({width:1000,height:660,left:0,top:0,bottom:660})};}
  const mobileTabs=["town","residents","events","news"].map(view=>Object.assign(elem("tab-"+view),{dataset:{mobileTab:view}}));
  const box={EVERMERE_LIVE:live,console,Math:Object.create(Math),Date,performance:{now:()=>0},sessionStorage:{getItem(){storage++;throw Error('must not read');},setItem(){storage++;},removeItem(){storage++;}},document:{body:elem('body'),getElementById:elem,querySelector:q=>elem(q),createElement:t=>elem(t+Math.random()),querySelectorAll:q=>q==="[data-mobile-tab]"?mobileTabs:[],addEventListener:(n,f)=>events[n]=f},window:{location:{search},scrollTo(){scrolls++;},matchMedia:q=>q.includes("max-width")?media:reduced},requestAnimationFrame:f=>frames.push(f),setTimeout:(f,ms)=>{timers.push(f);f.delay=ms;return timers.length;},clearTimeout(){},confirm:()=>true,alert:m=>{throw Error(m)},Blob,URL,crypto,fetch:async()=>{network++;throw Error('must not fetch');}};
- vm.createContext(box);vm.runInContext(['engine.js','motion.js','sandbox.js','guide.js','app.js'].map(f=>fs.readFileSync(path.join(__dirname,'../public',f),'utf8')).join('\n'),box);
+ vm.createContext(box);vm.runInContext(['chronicle.js','engine.js','motion.js','sandbox.js','guide.js','app.js'].map(f=>fs.readFileSync(path.join(__dirname,'../public',f),'utf8')).join('\n'),box);
  assert.equal(elem('cloudGate').hidden,true);assert.equal(elem('sandboxPanel').hidden,false);assert.equal(elem('sandboxExit').hidden,!live);assert.equal(elem('townTitle').textContent,'Evermere');assert.match(elem('saveStatus').textContent,/local only/);
  elem('step').onclick();assert.equal(elem('time').textContent,'8:30 AM');elem('devLocation').value='river';elem('devMove').onclick();assert.equal(vm.runInContext('s.people[0].loc',box),'river');
  elem('devWeather').value='Rain';elem('devWeather').onchange();assert.equal(vm.runInContext('s.weather',box),'Rain');elem('devGather').onclick();assert.equal(vm.runInContext('s.people.every(p=>p.loc==="square")',box),true);
@@ -75,7 +75,7 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
  assert.equal(vm.runInContext('JSON.stringify(s)',box),beforeViews);
  mobileTabs[0].onclick();
 
- elem('quickResident').value='4';elem('quickResident').onchange();assert.match(elem('mapHint').textContent,/Following Bea/);assert.match(elem('profile').innerHTML,/Bea/);
+ elem('quickResident').value='4';elem('quickResident').onchange();assert.equal(elem('followedName').textContent,'Bea');assert.match(elem('profile').innerHTML,/Bea/);
  elem('quickProfile').onclick();assert.equal(elem('body').attrs['data-mobile-view'],'residents');assert.equal(elem('profile').parentElement,elem('residentSlot4'));assert.equal(elem('profile').hidden,false);
  mobileTabs[0].onclick();assert.equal(elem('quickResident').value,'4');assert.match(elem('quickGoal').textContent,/history/i);
  elem('quickResident').value='0';elem('quickResident').onchange();assert.equal(vm.runInContext('JSON.stringify(s)',box),beforeViews);
@@ -98,7 +98,7 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
  assert.equal(isPulsing(),true);mobileTabs[1].onclick();assert.equal(isPulsing(),false);
  mobileTabs[0].onclick();vm.runInContext('refresh()',box);assert.equal(isPulsing(),false);assert.equal(pulses,2);
 
- assert.match(elem('mapHint').textContent,/Following Mara/);
+ assert.equal(elem('followedName').textContent,'Mara');
  vm.runInContext('action("event",{event:"rain"})',box);assert.match(elem('mapEvent').textContent,/Sudden rainstorm/);assert.equal(pulses,3);
  const obsoleteTimer=timers.at(-1);
 
@@ -133,7 +133,7 @@ for(const [label,live,search] of [['preview root',false,''],['production sandbox
 
 test('event status strip follows the map and precedes resident label; pulse respects reduced motion',()=>{
  const html=fs.readFileSync(path.join(__dirname,'../public/index.html'),'utf8'),css=fs.readFileSync(path.join(__dirname,'../public/style.css'),'utf8');
- assert.match(html,/<\/canvas><div id="mapCues"><\/div><\/div><div class="map-status" id="mapStatus"><div class="map-event" id="mapEvent" role="status"[^>]*hidden><\/div><div class="maphint" id="mapHint">/);
+ assert.match(html,/<\/canvas><div id="mapCues"><\/div><div id="mapTip" [^>]*hidden>.*?<\/div><\/div><div class="map-status" id="mapStatus"><div class="map-event" id="mapEvent" role="status"[^>]*hidden><\/div><div class="maphint" id="mapHint">/);
  assert.match(css,/animation:event-arrival 850ms ease-out 1/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.map-event\.event-arrival\{animation:none\}/);
 });
@@ -199,7 +199,7 @@ test('jump to encounter cannot discard outstanding elapsed time at 12x',()=>{
 test('browser sandbox reload catches up, preserves pause and resets only the active branch, with no live access',()=>{
  const data=new Map();let now=1700000000000,writes=0,network=0,session=0;
  const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>{writes++;data.set(k,v);}};
- const scripts=['engine.js','motion.js','sandbox.js','guide.js','app.js'].map(f=>fs.readFileSync(path.join(__dirname,'../public',f),'utf8')).join('\n');
+ const scripts=['chronicle.js','engine.js','motion.js','sandbox.js','guide.js','app.js'].map(f=>fs.readFileSync(path.join(__dirname,'../public',f),'utf8')).join('\n');
  function browser(scope,live=false){
   const elements={},frames=[],handlers={};
   const ctx=new Proxy({measureText:t=>({width:t.length*7}),createLinearGradient:()=>({addColorStop(){}})},{get(o,k){return k in o?o[k]:(()=>{});},set(o,k,v){o[k]=v;return true;}});

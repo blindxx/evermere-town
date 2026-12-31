@@ -200,6 +200,16 @@ function selectResident(i,toggle=false){
  if(isResidentMobile()&&mobileView==="residents"&&openResident===i)revealResident(i);
  else if(!isResidentMobile())revealDesktopResident(i);
 }
+// Following from the map leaves the page, the view and the focus alone.
+function followOnMap(i){
+ const y=window.scrollY;
+ selected=i;
+ // An open profile always belongs to the followed neighbor.
+ if(openResident!==null)openResident=i;
+ refresh();
+ // Browsers may scroll to keep a card in place when its profile moves.
+ if(window.scrollY!==y)window.scrollTo(0,y);
+}
 function initResidentCards(){
  $("people").innerHTML=PEOPLE.map((p,i)=>'<button type="button" class="person" id="residentButton'+i+'" data-person="'+i+'"><span class="portrait" style="background:'+p.color+'">'+p.icon+'</span><span class="person-copy"><b>'+escape(p.name)+'<span class="resident-role"> &middot; '+escape(p.role)+'</span></b><small id="residentActivity'+i+'"></small></span><span class="mood" id="residentMood'+i+'"></span><span class="resident-chevron" aria-hidden="true"></span></button><div class="resident-slot" id="residentSlot'+i+'"></div>').join("");
  PEOPLE.forEach((p,i)=>{$("residentButton"+i).onclick=()=>selectResident(i,true);});
@@ -210,7 +220,8 @@ function refreshResidentCards(){
  PEOPLE.forEach((p,i)=>{
   const button=$("residentButton"+i),a=s.people[i];
   button.classList.toggle("selected",i===selected);
-  $("residentActivity"+i).textContent=a.activity;
+  if(TownMotion.returningHome(a,positions[i]))returning.add(i);
+  else returning.delete(i);
   $("residentMood"+i).innerHTML=TownGuide.chip(mood(a));
   button.setAttribute("aria-controls","residentSlot"+i);button.setAttribute("aria-expanded",String(expanded&&i===selected));
  });
@@ -221,6 +232,7 @@ function refreshResidentCards(){
 function setMobileView(view){
  if(!Object.hasOwn(mobileViews,view))return false;
  if(view!==mobileView)stopEventPulse();
+ hideTip();
  mobileView=view;document.body.setAttribute("data-mobile-view",view);
  document.querySelectorAll("[data-mobile-tab]").forEach(button=>{
   if(button.dataset.mobileTab===view)button.setAttribute("aria-current","page");
@@ -272,9 +284,11 @@ function showDesktopResident(){
  $("residentButton"+selected).focus?.({preventScroll:true});
 }
 function jumpToPanel(panel){
- // Measure again after switching to the compact layout.
+ // A transformed panel still reports its old position during a manual
+ // dock animation. Settle it before measuring the final scroll target.
+ updateLayout(false);
  panel.scrollIntoView({block:"start",behavior:"instant"});
- updateLayout();
+ updateLayout(false);
  panel.scrollIntoView({block:"start",behavior:"instant"});
 }
 function jumpDesktopSection(view){
@@ -316,8 +330,8 @@ function initDesktopScroll(){
   for(const animation of transitions)animation.cancel();
   transitions=[];
  }
- function update(){
-  const animate=!resizePending&&!reducedMotionMedia?.matches&&mobileView==="town"&&!isResidentMobile()&&scene.animate;
+ function update(allowMotion=true){
+  const animate=allowMotion&&!resizePending&&!reducedMotionMedia?.matches&&mobileView==="town"&&!isResidentMobile()&&scene.animate;
   const before=docked;
   if(!animate)settle();
   const oldMap=animate&&scene.getBoundingClientRect(),oldPanel=animate&&residents.getBoundingClientRect();
@@ -380,7 +394,7 @@ function initDesktopScroll(){
   slot.style.height=Math.ceil(threshold+height)+"px";
  }
  updateLayout=update;
- function schedule(){if(!pending){pending=true;requestAnimationFrame(update);}}
+ function schedule(){if(!pending){pending=true;requestAnimationFrame(()=>update());}}
  window.addEventListener("scroll",schedule,{passive:true});
  window.addEventListener("resize",()=>{resizePending=true;schedule();},{passive:true});
  const observer=new window.ResizeObserver(()=>{restoreFeedPosition();schedule();});
@@ -457,6 +471,33 @@ function initMobileNavigation(){
  $("quickProfile").onclick=()=>{setMobileView("residents");selectResident(selected);$("residentButton"+selected).focus?.({preventScroll:true});};
  $("mobileMode").hidden=!sandboxMode;
 }
+let devTarget=null;
+const returning=new Set();
+// Encounters whose bubbles are on the map right now, as last drawn.
+let talking=[];
+// Every view describes a resident through this one function. It only reads.
+function activityAt(i){
+ const a=s.people[i],place=LOC[a.loc].name;
+ if(TownMotion.returningHome(a,positions[i]))return {activity:"Heading home",place:"On the way to "+place};
+ // The town can move on before the next frame retires a bubble.
+ const encounter=s.paused?null:talking.find(e=>e.ids.includes(i)&&e.tick===s.tick&&e.ids.every(id=>s.people[id].loc===e.loc));
+ const activity=encounter?TownGuide.interaction(encounter,i,Town):a.activity;
+ return {activity:activity.charAt(0).toUpperCase()+activity.slice(1),place};
+}
+function setText(id,value){
+ if($(id).textContent!==value)$(id).textContent=value;
+}
+function updateActivity(i){
+ const {activity,place}=activityAt(i);
+ $("residentActivity"+i).textContent=activity;
+ if(i!==selected)return;
+ $("currentActivity").textContent=activity;
+ $("currentPlace").textContent=place;
+ // Keep the same button so a refresh never drops its focus or a click.
+ setText("followedName",PEOPLE[i].name);
+ $("followedName").setAttribute("aria-label",PEOPLE[i].name+", open profile");
+ setText("followedActivity"," · "+(activity.includes(place)?"":place+" · ")+activity);
+}
 function refreshQuickResident(p,a){
  $("quickPortrait").textContent=p.icon;$("quickPortrait").style.background=p.color;
  $("quickResident").value=String(selected);
@@ -470,9 +511,13 @@ let memoryLimit=3;
 function memories(a){
  const items=a.mem.slice(0,memoryLimit).map(m=>{
   const row=m.socialId&&s.social?.find(e=>e.id===m.socialId);
-  const when=row?stamp(row):"Day "+m.day;
+  const when=row?stamp(row):"Day "+m.day+(m.shift?" · "+time(hour(m.shift)):"");
+  const reason=m.shift?Town.shiftReason(m.shift,selected)+".":"";
   const copy=row&&Town.isEncounter(row)?TownGuide.account(row,Town):m.text;
-  return '<li><span class="memory-day">'+escape(when)+'</span>'+escape(copy)+' '+TownGuide.linkedHistory(s,Town,time,m)+'</li>';
+  const change=m.shift?'<div class="memory-shift">Became '+TownGuide.chip(m.shift.to)+'</div>':"";
+  // Historical copies can outlive their encounter. Keep the original story.
+  const description=m.shift?.kind==="settling"&&copy==="The earlier mood gradually faded."?reason:copy;
+  return '<li><span class="memory-day">'+escape(when)+'</span>'+escape(description)+' '+TownGuide.linkedHistory(s,Town,time,m)+change+'</li>';
  }).join("");
  const more=a.mem.length>3?'<button type="button" class="history-more" id="moreMemories">'+(memoryLimit===3?"Show older memories":"Show fewer memories")+'</button>':"";
  return '<div class="profile-detail-head"><b>Personal memories</b></div>'+(items?'<ul class="memory-list">'+items+'</ul>'+more:'<p>Memories will appear here.</p>');
@@ -480,14 +525,16 @@ function memories(a){
 function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Winter"][Math.floor((d-1)/20)%4];$("date").textContent="Day "+d;$("time").textContent=time(h);$("mapClockDay").textContent=$("date").textContent;$("mapClockTime").textContent=$("time").textContent;$("weatherIcon").textContent=h<6||h>=20?"☾":({Rain:"☂",Mist:"☁",Cloudy:"☁",Clear:"☀"}[s.weather]||"☀");$("season").textContent=season+" · "+s.weather;$("play").textContent=s.paused?"▶":"Ⅱ";$("play").title=s.paused?"Resume time":"Pause time";$("play").setAttribute("aria-label",$("play").title);$("live").textContent=s.paused?"● Paused":"● Living";document.querySelectorAll(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===s.speed));$("tradcount").textContent=(1+s.traditions.length)+" tradition"+(s.traditions.length===0?"":"s");$("historyCount").textContent=s.news.length+(s.news.length===1?" story":" stories");
  refreshResidentCards();
 
- let p=PEOPLE[selected], a=s.people[selected];refreshQuickResident(p,a);const sameProfile=renderedResident===selected;
+ let p=PEOPLE[selected], a=s.people[selected];
+ const reason=TownGuide.feeling(s,Town,selected);
+ refreshQuickResident(p,a);const sameProfile=renderedResident===selected;
  if(!sameProfile)memoryLimit=3;
  const activeControl=document.activeElement;
  const oldHistory=activeControl?.dataset?.history;
  const selectedPair=sameProfile?$("profile").querySelector?.("[data-history][aria-expanded=true]")?.dataset.history:null;
  renderedResident=selected;
  const info=TownGuide.help;
- $("profile").innerHTML='<div class="profile"><div class="overview-detail"><div class="profile-heading"><span class="profile-portrait" style="background:'+p.color+'">'+p.icon+'</span><div><h4>'+p.name+'</h4><div class="tag">'+p.role+' · '+p.trait+'</div></div></div><p class="profile-bio">'+p.bio+'</p><div class="profile-current"><div class="tag">CURRENT ACTIVITY</div><strong>'+escape(a.activity)+'</strong><div class="tag">'+escape(LOC[a.loc].name)+'</div></div><div class="profile-metrics"><div class="metric-row"><b>Mood '+info("wellbeing","What mood means")+'</b>'+TownGuide.chip(mood(a))+'</div>'+TownGuide.track(a.mood,mood(a))+'<div class="metric-row"><b>Energy '+info("wellbeing","What energy means")+'</b>'+TownGuide.energyChip(a.energy)+'</div>'+TownGuide.energyTrack(a.energy)+'<div class="metric-row"><b>Personal journey '+info("wellbeing","How ambition chapters and achievements work")+'</b></div>'+TownGuide.chapter(a,p)+'</div></div><div class="social-detail"><div class="profile-detail-head"><b>Relationships</b>'+info("relationships","How relationships change")+'</div>'+PEOPLE.map((x,j)=>{
+ $("profile").innerHTML='<div class="profile"><div class="overview-detail"><div class="profile-heading"><span class="profile-portrait" style="background:'+p.color+'">'+p.icon+'</span><div><h4>'+p.name+'</h4><div class="tag">'+p.role+' · '+p.trait+'</div></div></div><p class="profile-bio">'+p.bio+'</p><div class="profile-current"><div class="tag">CURRENT ACTIVITY</div><strong id="currentActivity"></strong><div class="tag" id="currentPlace"></div></div><div class="profile-metrics"><div class="metric-row"><b>Mood '+info("wellbeing","What mood means")+'</b>'+TownGuide.chip(mood(a))+'</div>'+TownGuide.track(a.mood,mood(a))+(reason?'<p class="mood-reason">'+escape(reason)+'</p>':'')+'<div class="metric-row"><b>Energy '+info("wellbeing","What energy means")+'</b>'+TownGuide.energyChip(a.energy)+'</div>'+TownGuide.energyTrack(a.energy)+'<div class="metric-row"><b>Personal journey '+info("wellbeing","How ambition chapters and achievements work")+'</b></div>'+TownGuide.chapter(a,p)+'</div></div><div class="social-detail"><div class="profile-detail-head"><b>Relationships</b>'+info("relationships","How relationships change")+'</div>'+PEOPLE.map((x,j)=>{
   if(j===selected)return "";
   const key=pair(j,selected),score=s.rel[key],label=relation(score),open=key===selectedPair;
   const history=TownGuide.pairHistory(s,Town,time,selected,j);
@@ -517,11 +564,11 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
   const chat=s.chats?.at(-1);
   $("devChat").textContent=chat?"Latest chat · Day "+day(chat)+" · "+time(hour(chat))+" · "+LOC[chat.loc].name+" — "+TownGuide.account(chat,Town):"";
   $("devChat").hidden=!chat;
-  $("devScores").textContent=p.name+" · Mood "+Math.round(a.mood)+" · Energy "+Math.round(a.energy)+" · Ambition "+Math.round(a.progress)+"% · Bonds: "+PEOPLE.flatMap((other,j)=>j===selected?[]:[other.name+" "+s.rel[pair(j,selected)]]).join(", ");
-  $("devResident").textContent=PEOPLE[selected].name;$("devWeather").value=s.weather;}
+  const target=devTarget??selected,resident=s.people[target];
+  $("devScores").textContent=PEOPLE[target].name+" · Mood "+Math.round(resident.mood)+" · Energy "+Math.round(resident.energy)+" · Ambition "+Math.round(resident.progress)+"% · Bonds: "+PEOPLE.flatMap((other,j)=>j===target?[]:[other.name+" "+s.rel[pair(j,target)]]).join(", ");
+  $("devResident").value=devTarget===null?"follow":String(target);$("devWeather").value=s.weather;}
  newspaper();
- const place=LOC[a.loc].name;
- $("mapHint").textContent="Following "+p.name+" · "+(String(a.activity).includes(place)?"":place+" · ")+a.activity;
+ for(let i=0;i<s.people.length;i++)updateActivity(i);
 }
 // Read status belongs to the browser and the current town, never to the shared simulation.
 let readStory=null;
@@ -536,11 +583,11 @@ function updatePostLink(onLatest){
  }
  const unread=!!marker&&marker!==readStory;
  const major=unread&&["Milestones","Town traditions"].includes(latest.kind);
- $("postLabel").textContent=major?"Breaking news · Evening Post":"Evening Post";
+ $("postLabel").textContent=major?"Breaking news · Evermere Post":"Evermere Post";
  $("unread").hidden=!unread;
  $("postHeadline").textContent=latest?.title||"Browse editions";
- $("dockPost").textContent=unread?"Evening Post · New":"Evening Post";
- $("postLink").title=latest?.title||"Evening Post";
+ $("dockPost").textContent=unread?"The Post · New":"The Post";
+ $("postLink").title=latest?.title||"Evermere Post";
  document.querySelectorAll('[data-mobile-tab="news"]').forEach(b=>b.classList.toggle("has-news",unread));
 }
 function newspaper(){
@@ -639,6 +686,7 @@ function drawResident(c,x,y,i,t){let p=PEOPLE[i],a=s.people[i],moving=positions[
  const turn=meeting&&!reducedMotion.matches&&Math.sin(t*.003)*facing>0;
  if(turn)bob+=meeting.kind==="moment"?-3:angry?-1:1;
  let yy=y+bob;ellipse(c,x,y+5,12,5,"#29483150");if(i===selected){ellipse(c,x,y+2,18,10,"#fff4bd60","#fff5bc",2.5);}
+ if(ring?.person===i)drawRing(c,x,y);
  let leg=moving?Math.sin(t*.024+i)*3:0;line(c,[[x-4,yy-3],[x-5+leg,yy+5]],"#4b4c47",4);line(c,[[x+4,yy-3],[x+5-leg,yy+5]],"#4b4c47",4);
  round(c,x-8,yy-18,16,16,5,p.color,"#424a3d",1.2);line(c,[[x-7,yy-15],[x-11,yy-(turn&&facing<0?16:7)]],p.color,4);line(c,[[x+7,yy-15],[x+11,yy-(turn&&facing>0?16:8)]],p.color,4);ellipse(c,x,yy-23,9,10,"#f5cba6","#554a3f",1.1);ellipse(c,x,yy-29,9,5,p.hair);ellipse(c,x-3+facing,yy-23,1.2,1.3,"#493a31");ellipse(c,x+3+facing,yy-23,1.2,1.3,"#493a31");line(c,[[x-2,yy-19],[x+facing,angry?yy-21:yy-18],[x+3+facing,yy-19]],"#a67558",.8);
  if(i===0){round(c,x-9,yy-35,18,8,3,"#f9eee1","#9d947e");}if(i===1){round(c,x-11,yy-33,22,4,2,"#b7a16e");}if(i===2){ellipse(c,x+7,yy-30,5,5,"#efc65d");}if(i===3){ellipse(c,x-3,yy-23,3.2,3.2,"#f4d4ad66","#55584f",1);ellipse(c,x+3,yy-23,3.2,3.2,"#f4d4ad66","#55584f",1);}if(i===4){round(c,x-9,yy-14,6,9,1,"#766184");}if(i===5){path(c,[[x-10,yy-30],[x+2,yy-40],[x+12,yy-30]],"#eac569","#8f7750");}
@@ -648,6 +696,7 @@ function drawResident(c,x,y,i,t){let p=PEOPLE[i],a=s.people[i],moving=positions[
 // Share the same expression and accessible name between map and feed.
 const chatIcon='<svg aria-hidden="true" viewBox="0 0 44 38" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><path fill="#d6e7cc" d="M21 10h13q8 0 8 8v5q0 6-6 7v6l-8-6h-7q-8 0-8-8v-4q0-8 8-8Z"/><path fill="#fffbe8" d="M12 2h11q10 0 10 10v3q0 9-10 9h-7l-8 6v-7q-6-2-6-9v-2Q2 2 12 2Z"/><g stroke="none" fill="currentColor"><circle cx="10" cy="13" r="2"/><circle cx="17.5" cy="13" r="2"/><circle cx="25" cy="13" r="2"/></g></svg>';
 const symbols={
+ outing:["☾","Out and about","#e7e8f2","#565977"],
  chat:[chatIcon,"Conversation","#fff9de","#37583f"],moment:["😊","Friendly moment","#fff0bd","#775011"],
  dispute:["😠","Argument","#ffe1d2","#913b30"],repair:["♥","Reconciliation","#ffe6e7","#973957"],
  apology:["♥","Apology","#ffe6e7","#973957"],gathering:["✿","Gathering","#e1efd9","#426348"],
@@ -661,7 +710,7 @@ function stamp(e){
 }
 const residentNames=new RegExp("\\b("+PEOPLE.map(p=>p.name).join("|")+")\\b","g");
 function entryMarkup(e){
- const [mark,label,paper,ink]=symbols[e.kind];
+ const [mark,label,paper,ink]=e.kind==="outing"&&e.progress?["☀","Morning progress","#fff5cf","#765627"]:symbols[e.kind];
  const test=sandboxMode&&Array.isArray(s.sandboxTests)&&s.sandboxTests.includes(e.id);
  const heading='<div class="stamp"><span class="symbol" title="'+label+'" aria-label="'+label+'" style="--cue-paper:'+paper+';--cue-ink:'+ink+'">'+mark+'</span>'+
   '<span>'+escape(stamp(e))+'</span>'+(test?'<b class="test-label">Sandbox test</b>':'')+'<span class="now" hidden>Now</span></div>';
@@ -675,6 +724,7 @@ function entryMarkup(e){
    return i===undefined?name:speaker(i);
   });
   body='<p>'+(e.kind==="gathering"?e.ids.map(speaker).join(", ")+" · ":"")+linked+'</p>';
+  if(e.script===1)body+=Town.dialogue(e).map(line=>'<p class="spoken">'+speaker(line.id)+' “'+escape(line.text)+'”</p>').join("");
   const effects=TownGuide.effects(e,Town);
   if(effects)body+='<p class="outcome">'+escape(effects)+'</p>';
  }
@@ -713,7 +763,7 @@ function showLatest(){
 function updateFeed(){
  const list=$("encounters");
  const lastTest=sandboxMode&&Array.isArray(s.sandboxTests)?s.sandboxTests.at(-1):null;
- const rows=[...(s.chats||[]),...(s.social||[]).filter(e=>e.kind!=="drift")]
+ const rows=[...(s.outings||[]),...(s.chats||[]),...(s.social||[]).filter(e=>e.kind!=="drift")]
   .sort((a,b)=>a.tick-b.tick||Number(a.id===lastTest)-Number(b.id===lastTest));
  const signature=JSON.stringify([rows,s.sandboxTests]);
  if(signature===feedSignature)return;
@@ -739,21 +789,26 @@ function markLive(){
  }
  restoreFeedPosition();
 }
-function openExchange(id){
- const row=$("exchange-"+id);
- if(!row)return;
- if(mobileView!=="town")setMobileView("town");
- window.scrollTo(0,0);updateLayout();
- desktopPanels.aroundBody=true;refreshDashboardPanels();
- const list=$("encounters");
- if(isResidentMobile())$("aroundPanel").scrollIntoView({block:"start"});
- else window.scrollTo(0,0);
+// Point out an exchange inside the feed's own scroll area.
+function markExchange(id){
+ const row=$("exchange-"+id),list=$("encounters");
+ if(!row||!list.clientHeight)return;
  clearTimeout(highlightTimer);
  highlighted?.classList.remove("chosen");
  highlighted=row;row.classList.add("chosen");
  highlightTimer=setTimeout(()=>{row.classList.remove("chosen");highlighted=null;},1800);
  list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top;
  rememberFeedPosition();
+}
+function openExchange(id){
+ const row=$("exchange-"+id);
+ if(!row)return;
+ if(mobileView!=="town")setMobileView("town");
+ window.scrollTo(0,0);updateLayout();
+ desktopPanels.aroundBody=true;refreshDashboardPanels();
+ if(isResidentMobile())$("aroundPanel").scrollIntoView({block:"start"});
+ else window.scrollTo(0,0);
+ markExchange(id);
  row.focus({preventScroll:true});
 }
 function initFeed(){
@@ -764,10 +819,96 @@ function initFeed(){
   if(!button)return;
   followNeighbor(Number(button.dataset.speaker));
  };
- $("mapCues").onclick=event=>{
-  const cue=event.target.closest("[data-exchange]");
-  if(cue)openExchange(cue.dataset.exchange);
+}
+// One compact tip serves residents and bubbles: {person} or {cue}, pinned
+// after a tap or an opened bubble. The feed keeps the full story.
+let tip=null,returningFocus=false;
+function tipCopy(){
+ if(tip.person!==undefined){
+  const {activity,place}=activityAt(tip.person);
+  return [PEOPLE[tip.person].name,activity,activity.includes(place)?"":place];
+ }
+ const e=talking.find(e=>String(e.id)===tip.cue);
+ return e&&[e.ids.map(i=>PEOPLE[i].name).join(" & "),TownGuide.cueSummary(e,Town),LOC[e.loc].name];
+}
+function showTip(target){tip=target;placeTip();}
+function hideTip(){
+ if(!tip)return;
+ const box=$("mapTip"),focused=box.contains?.(document.activeElement);
+ const cue=$("cue-"+tip.cue);
+ tip=null;box.hidden=true;
+ // Do not strand the keyboard when a bubble ends or its tip is dismissed.
+ if(focused){
+  returningFocus=true;
+  // The following bar is hidden in the other phone views.
+  const visible=isResidentMobile()&&mobileView!=="town"?document.querySelector('[data-mobile-tab="'+mobileView+'"]'):$("followedName");
+  (cue||visible).focus({preventScroll:true});
+  returningFocus=false;
+ }
+}
+// Uses the map's own coordinates, so the docking animation carries the tip
+// along. Keep it within the part of the map that is on screen.
+function placeTip(){
+ if(!tip)return;
+ const copy=tipCopy(),box=$("mapTip"),cue=tip.cue!==undefined&&$("cue-"+tip.cue);
+ if(!copy||(tip.cue!==undefined&&!cue)){hideTip();return;}
+ ["tipName","tipActivity","tipPlace"].forEach((id,i)=>setText(id,copy[i]));
+ $("tipRead").hidden=!(cue&&tip.pinned);
+ box.hidden=false;
+ const map=box.parentElement,w=map.offsetWidth,h=map.offsetHeight,r=map.getBoundingClientRect(),zoom=r.width/w||1;
+ const nav=document.querySelector(".mobile-nav").getBoundingClientRect();
+ const top=Math.max(0,-r.top/zoom),bottom=Math.min(h,((nav.height?nav.top:innerHeight)-r.top)/zoom);
+ const left=Math.max(0,-r.left/zoom),right=Math.min(w,(innerWidth-r.left)/zoom);
+ let x,over,under,below=false;
+ if(cue){
+  const site=LOC[talking.find(e=>String(e.id)===tip.cue).loc];
+  x=cue.offsetLeft;over=cue.offsetTop-cue.offsetHeight/2-7;under=(site.y+13)*h/H+6;
+ }else{
+  const p=positions[tip.person];
+  x=p.x*w/W;over=(p.y-60)*h/H-6;under=(p.y+13)*h/H+6;
+  // A speech bubble already sits above a pair that is talking.
+  below=talking.some(e=>e.ids.includes(tip.person));
+ }
+ const width=box.offsetWidth,height=box.offsetHeight,edge=5;
+ const fitsOver=over-height>=top+edge,fitsUnder=under+height<=bottom-edge;
+ const y=fitsUnder&&(below||!fitsOver)?under:over-height;
+ const within=(n,min,max)=>Math.max(min,Math.min(n,max));
+ box.style.transform="translate("+Math.round(within(x-width/2,left+edge,right-width-edge))+"px,"+
+  Math.round(within(y,top+edge,bottom-height-edge))+"px)";
+ box.style.visibility=under<top||over>bottom?"hidden":"";
+}
+function initTips(){
+ const layer=$("mapCues"),cueAt=event=>event.target.closest?.("[data-exchange]");
+ const hoverCue=event=>{
+  const cue=cueAt(event);
+  if(cue&&!tip?.pinned)showTip({cue:cue.dataset.exchange});
  };
+ const leaveCue=event=>{
+  if(cueAt(event)&&tip?.cue!==undefined&&!tip.pinned)hideTip();
+ };
+ layer.addEventListener("pointerover",event=>{if(event.pointerType!=="touch")hoverCue(event);});
+ layer.addEventListener("pointerout",leaveCue);
+ layer.addEventListener("focusin",event=>{if(!returningFocus&&event.target.matches(":focus-visible"))hoverCue(event);});
+ layer.addEventListener("focusout",leaveCue);
+ layer.onclick=event=>{
+  const id=cueAt(event)?.dataset.exchange;
+  if(id===undefined)return;
+  const keyboard=!event.detail;
+  // A second tap puts the tip away.
+  if(tip?.pinned&&tip.cue===id&&!keyboard){hideTip();return;}
+  showTip({cue:id,pinned:true});
+  if(!isResidentMobile())markExchange(id);
+  if(keyboard)$("tipRead").focus({preventScroll:true});
+ };
+ $("tipRead").onclick=()=>{
+  const id=tip?.cue;
+  hideTip();
+  if(id!==undefined)openExchange(id);
+ };
+ // Taps on the map choose their own result when the click arrives.
+ document.addEventListener("pointerdown",event=>{if(!event.target.closest?.(".map-scene"))hideTip();});
+ document.addEventListener("keydown",event=>{if(event.key==="Escape")hideTip();});
+ $("followedName").onclick=()=>followNeighbor(selected);
 }
 function followNeighbor(id){
  if(mobileView==="news")setMobileView("town");
@@ -782,6 +923,10 @@ function drawEncounters(){
  const ids=active.map(e=>e.id).join(",");
  if(ids===spokenCues)return;
  spokenCues=ids;
+ // Both the neighbors who started and those who finished get new wording.
+ const affected=new Set([...talking,...active].flatMap(e=>e.ids));
+ talking=active;
+ for(const i of affected)updateActivity(i);
  $("encounterStatus").textContent=active.map(e=>TownGuide.account(e,Town)).join(" ");
  const bubbles=$("mapCues");
  const seen=new Set();
@@ -791,7 +936,7 @@ function drawEncounters(){
   const offset=group.indexOf(e)-(group.length-1)/2;
   const center=site.x+(positions[e.ids[0]].meeting?.offset||0);
   const left="calc("+center/10+"% + "+offset*(docked||isResidentMobile()||mobileView==="news"?27:6)+"px)";
-  const description=label+" · "+stamp(e)+" — "+TownGuide.account(e,Town)+" "+TownGuide.effects(e,Town);
+  const description=label+": "+e.ids.map(i=>PEOPLE[i].name).join(" and ")+", "+site.name;
   const id="cue-"+e.id;
   seen.add(id);
   if($(id)){
@@ -801,7 +946,7 @@ function drawEncounters(){
   const button=document.createElement("button");
   button.type="button";button.className="map-cue";button.id=id;
   button.setAttribute("data-exchange",e.id);
-  button.setAttribute("aria-label",description);button.title=description;
+  button.setAttribute("aria-label",description);
   button.style.cssText="--cue-ink:"+ink+";--cue-paper:"+paper+";left:"+left+";top:"+Math.max(11,(site.y-88)/6.6)+"%";
   if(e.kind==="chat"){button.classList.add("chat-cue");button.innerHTML=chatIcon;}
   else button.textContent=mark;
@@ -823,6 +968,12 @@ function draw(t,dt){
  if(darkness>.005){ctx.fillStyle="rgba(31,48,88,"+darkness+")";ctx.fillRect(0,0,W,H);nightLights(ctx,vt,darkness);}
  if(s.weather==="Rain"){for(let i=0;i<75;i++){let x=(i*117+vt*.09)%W,y=(i*53+vt*.2)%H;line(ctx,[[x,y],[x-4,y+8]],"#f0f6e780",1.5);}}else if(s.weather==="Mist"){ctx.fillStyle="#e8eee42e";ctx.fillRect(0,0,W,H);}
  TownMotion.advance(positions,s.people,LOC,dt,s.speed,s.paused,reduced,cues.participants(s));
+ for(const i of returning){
+  if(!TownMotion.returningHome(s.people[i],positions[i])){
+   returning.delete(i);
+   updateActivity(i);
+  }
+ }
  displayPos=positions.map((p,i)=>({x:p.x,y:p.y,i}));
  if(sandboxMode&&!toolsHidden&&$("devRoutes").checked){
   for(const {points:road} of TownMotion.ROADS)line(ctx,road,"#745a9c75",2);
@@ -831,9 +982,51 @@ function draw(t,dt){
  if(sandboxMode){const moving=positions.filter(p=>p.moving).length;const status="Tick "+s.tick+" · "+moving+" of "+positions.length+" moving";if($("devInspector").textContent!==status)$("devInspector").textContent=status;}
  displayPos.sort((a,b)=>a.y-b.y).forEach(p=>drawResident(ctx,p.x,p.y,p.i,vt));
  drawEncounters();
+ trackPointer();placeTip();
 }
-function hit(e){let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;return displayPos.slice().reverse().find(p=>Math.hypot(p.x-x,p.y-17-y)<28)?.i??-1;}
-canvas.addEventListener("pointermove",e=>{hover=hit(e);canvas.style.cursor=hover>=0?"pointer":"crosshair";canvas.title=hover<0?"":PEOPLE[hover].name+" · "+s.people[hover].activity+" · "+LOC[s.people[hover].loc].name;});canvas.addEventListener("pointerleave",()=>hover=-1);canvas.addEventListener("click",e=>{let i=hit(e);if(i>=0)followNeighbor(i);});
+// The nearest resident within reach, drawn in front when two are level.
+function hit(e,touch=false){
+ const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;
+ let found=-1,gap=touch?Math.max(28,22*W/r.width):28;
+ for(const p of displayPos){
+  const distance=Math.hypot(p.x-x,p.y-17-y);
+  if(distance<=gap){gap=distance;found=p.i;}
+ }
+ return found;
+}
+// Residents can walk under a resting mouse, so check again on each frame.
+let pointer=null,touched=false,ring=null;
+function trackPointer(){
+ const i=pointer?hit(pointer):-1;
+ if(i===hover)return;
+ hover=i;canvas.style.cursor=i>=0?"pointer":"default";
+ if(tip?.pinned)return;
+ if(i>=0)showTip({person:i});
+ else if(tip?.person!==undefined)hideTip();
+}
+canvas.addEventListener("pointermove",e=>{if(e.pointerType!=="touch"){pointer={clientX:e.clientX,clientY:e.clientY};trackPointer();}});
+canvas.addEventListener("pointerleave",()=>{pointer=null;trackPointer();});
+canvas.addEventListener("pointerdown",e=>{touched=e.pointerType==="touch";});
+canvas.addEventListener("click",e=>{
+ const i=hit(e,touched);
+ if(i<0){hideTip();return;}
+ // A second tap on the same neighbor puts the tip away.
+ const close=touched&&tip?.pinned&&tip.person===i;
+ followOnMap(i);
+ if(!close&&(touched||isResidentMobile()))ring={person:i,start:performance.now()};
+ if(close)hideTip();
+ else showTip({person:i,pinned:touched});
+});
+// A brief golden confirmation on phones. Real time, so it also plays while
+// the town is paused. With reduced motion it appears and goes without moving.
+function drawRing(c,x,y){
+ const age=(performance.now()-ring.start)/1000;
+ if(age>=1){ring=null;return;}
+ const grow=reducedMotion.matches?.4:1-(1-age)**2;
+ c.save();c.globalAlpha=reducedMotion.matches?1:Math.min(1,2*(1-age));
+ for(const [width,color] of [[10,"#fff6d0"],[5,"#e0a01d"]])ellipse(c,x,y-10,24+grow*24,24+grow*24,"#0000",color,width);
+ c.restore();
+}
 function frame(t){const dt=Math.max(0,t-last);last=t;draw(t,Math.min(dt,80));requestAnimationFrame(frame);}
 document.addEventListener("visibilitychange",()=>{if(document.hidden){stopEventPulse();cues.clear();}if(!document.hidden){if(sandboxMode)advanceSandbox(true);else if(accessKey)enqueue().then(schedulePoll);}});
 function initSandbox(){
@@ -851,9 +1044,15 @@ function initSandbox(){
  document.querySelectorAll("[data-dev-ticks]").forEach(b=>b.onclick=()=>action("advance",{ticks:+b.dataset.devTicks}));
  document.querySelectorAll("[data-dev-hour]").forEach(b=>b.onclick=()=>action("time",{hour:+b.dataset.devHour}));
  $("devWeather").onchange=()=>action("weather",{weather:$("devWeather").value});
- $("devMove").onclick=()=>action("move",{person:selected,loc:$("devLocation").value});
+ $("devMove").onclick=()=>action("move",{person:devTarget??selected,loc:$("devLocation").value});
  $("devGather").onclick=()=>action("gather");
  const peopleOptions=PEOPLE.map((p,i)=>'<option value="'+i+'">'+escape(p.name)+'</option>').join("");
+ $("devResident").innerHTML='<option value="follow">Follow map selection</option>'+peopleOptions;
+ $("devResident").onchange=()=>{
+  if($("devResident").value==="follow"){devTarget=null;refresh();return;}
+  const id=Number($("devResident").value);
+  if(Number.isInteger(id)&&PEOPLE[id]){devTarget=id;refresh();}
+ };
  $("devFirst").innerHTML=$("devSecond").innerHTML=peopleOptions;
  $("devSecond").value="1";
  $("devRandom").onchange=()=>{$("devPair").hidden=$("devRandom").checked;};
@@ -870,6 +1069,7 @@ function initSandbox(){
 }
 initEventPulse();
 initFeed();
+initTips();
 initMobileNavigation();
 if(sandboxMode)initSandbox();
 refresh();requestAnimationFrame(frame);if(!sandboxMode&&accessKey){enqueue().then(ok=>{if(ok)schedulePoll();});}

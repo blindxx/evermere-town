@@ -50,7 +50,7 @@ test('visual statuses share engine labels, signed scales, and safe chapter count
  assert.match(chapter({accomplished:2,progress:62},T.PEOPLE[0]),/Chapter 3/);
  assert.match(chapter({accomplished:2,progress:62},T.PEOPLE[0]),/2 completed ambition chapters/);
  assert.match(chapter({accomplished:0,progress:0},T.PEOPLE[0]),/First achievement awaits/);
- assert.match(help("wellbeing","What energy means"),/title="Energy falls during activities and recovers at home."/);
+ assert.match(help("wellbeing","What energy means"),/title="Being active costs energy. Sleep and naps at home restore it."/);
 });
 test('tradition card reflects real gathering count and next scheduled day',()=>{
  const {traditionStage,traditionCard}=require('../public/guide');
