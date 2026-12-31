@@ -202,7 +202,11 @@ async function checkObservatory(browser, base, width, height, scope) {
     await compared(page);
     assert.equal(await page.locator("#relationships details").count(), 1);
     assert.match(await page.locator("#relationships").innerText(), /Otto and Pip argued/);
-    assert.doesNotMatch(await page.locator("#sections").innerText(), /Mara|Finn|Juniper|Bea/);
+    // Others are named only where they came to a gathering of this pair.
+    assert.doesNotMatch(
+      (await page.locator("#sections").innerText()).replace(/There: .*/g, ""),
+      /Mara|Finn|Juniper|Bea/,
+    );
     await page.evaluate(() => {
       window.qaCopies = [];
       navigator.clipboard.writeText = async (text) => void window.qaCopies.push(text);
@@ -327,6 +331,7 @@ async function checkLiveObservatory(browser, base) {
       assert.match(about, words);
     assert.match(about, /older versions of the town’s rules/);
     assert.deepEqual(await stored(), [["evermere.inspection.key", good]]);
+    assert.match(await page.locator("#status").innerText(), /^Showing Day 13/);
     assert(await page.locator("#key").isHidden());
     assert.equal(await page.locator("#key").inputValue(), "");
     assert.equal(await page.evaluate(() => localStorage.length), 0);

@@ -8,13 +8,14 @@
     require("./guide.js");
   }
   const T = root.Town,
-    G = root.TownGuide;
+    G = root.TownGuide,
+    C = root.TownChronicle;
   const DAY = 48,
     // Ten simulated towns, stopped early for a very old town so that a comparison
     // stays quick. Whole years are skipped, so Founders’ Day falls on the same day.
     SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
     MAX_DAYS = 240,
-    MAX_TEXT = 40000,
+    MAX_TEXT = 50000,
     // The engine keeps this many solo outings, stories and memories per resident.
     OUTINGS = 12,
     STORIES = 600,
@@ -71,6 +72,8 @@
   // A choice of nobody means everyone. Otherwise keep what involves all of them.
   const involves = (ids, chosen) => chosen.every((i) => ids.includes(i));
   const scored = (e) => T.isEncounter(e);
+  // Encounters from before spoken words were kept. They have none to compare.
+  const unspoken = (e) => scored(e) && e.script !== 1 && (e.kind !== "moment" || !!C.lines(e));
   const words = (e) =>
     T.dialogue(e)
       .map((line) => line.text)
@@ -88,11 +91,13 @@
   // zero: an older save may come from before the town kept that record.
   function coverage(town) {
     const span = (tick) => (town.tick - tick) / DAY;
-    const row = (name, rows, limit, dropped, oldest) => ({
+    const maybe = (rows, limit) => rows?.length >= limit && "maybe";
+    const row = (name, rows, limit, dropped, oldest, dayOnly = false) => ({
       name,
       kept: rows?.length || 0,
       limit,
       dropped: !!rows?.length && dropped,
+      dayOnly,
       ...(rows?.length ? { oldest, days: span(oldest) } : {}),
     });
     const { social, chats, outings, news } = town,
@@ -110,14 +115,17 @@
         town.socialSeq > social?.length,
         social?.[0]?.tick,
       ),
-      row("Small talk", chats, T.CHAT_LIMIT, chats?.length >= T.CHAT_LIMIT, chats?.[0]?.tick),
-      row("Solo outings", outings, OUTINGS, outings?.length >= OUTINGS, outings?.[0]?.tick),
+      // These lists have no running number, so a full one may or may not have
+      // dropped something.
+      row("Small talk", chats, T.CHAT_LIMIT, maybe(chats, T.CHAT_LIMIT), chats?.[0]?.tick),
+      row("Solo outings", outings, OUTINGS, maybe(outings, OUTINGS), outings?.[0]?.tick),
       row(
         "Personal memories, shortest of six",
         reach?.mem,
         MEMORIES,
-        reach?.mem.length >= MEMORIES,
+        maybe(reach?.mem, MEMORIES),
         reach && start(reach.day),
+        true,
       ),
       row(
         "Newspaper stories",
@@ -134,7 +142,13 @@
   // half-hour may already be gone, so counting starts with the one after it.
   function windows(town) {
     const from = (rows) => (rows?.length && rows[0].tick < town.tick ? rows[0].tick + 1 : null);
-    return { social: from(town.social), chats: from(town.chats), outings: from(town.outings) };
+    const social = from(town.social);
+    return {
+      social,
+      chats: from(town.chats),
+      outings: from(town.outings),
+      spoken: social !== null && !within(town.social, social).some(unspoken),
+    };
   }
   const within = (rows, from) => (from === null ? null : rows.filter((e) => e.tick >= from));
   function select(town, since) {
@@ -143,6 +157,7 @@
       social: within(town.social, since.social),
       chats: within(town.chats, since.chats),
       outings: within(town.outings, since.outings),
+      spoken: since.spoken,
     };
   }
 
@@ -179,15 +194,18 @@
         social: since.social === null ? null : kept.social,
         chats: since.chats === null ? null : kept.chats,
         outings: since.outings === null ? null : kept.outings,
+        spoken: since.spoken,
       }),
     };
   }
 
   // Everything that is counted, always in the same order for every town. The
   // least spread keeps a tiny difference in a score from ranking as a large one.
-  function measures({ town, social, chats, outings }) {
+  function measures({ town, social, chats, outings, spoken }) {
     const rows = [],
-      add = (name, ids, value, least = 1) => rows.push({ name, ids, value, least });
+      // Compared as shown, so that a rounding error never counts as a difference.
+      add = (name, ids, value, least = 1) =>
+        rows.push({ name, ids, value: Math.round(value * 10) / 10, least });
     const top = (list, key) => tally(list, key)[0]?.[1] || 0,
       again = (list, key) => tally(list, key).reduce((n, [, count]) => n + count - 1, 0),
       pairOf = (e) => T.pair(...e.ids),
@@ -210,7 +228,7 @@
         [],
         again(met, (e) => [pairOf(e), e.kind, e.topic].join()),
       );
-      add("Same spoken words again", [], again(met, words));
+      if (spoken) add("Same spoken words again", [], again(met, words));
     }
     if (chats) {
       add("Small talk", [], chats.length);
@@ -254,7 +272,10 @@
       skipped = years * T.YEAR_DAYS,
       own = windows(town),
       since = Object.fromEntries(
-        Object.entries(own).map(([k, tick]) => [k, tick === null ? null : tick - skipped * DAY]),
+        Object.entries(own).map(([k, from]) => [
+          k,
+          typeof from === "number" ? from - skipped * DAY : from,
+        ]),
       ),
       end = town.tick - skipped * DAY;
     const towns = seeds.map((seed) => simulation(seed, end, since));
@@ -283,8 +304,9 @@
             off: outside(row, range),
           };
         });
-        // The same check on each simulated town, against the other nine, shows how
-        // many measures fall outside by chance.
+        // Checking each simulated town against the other nine shows how many
+        // measures fall outside by chance. Nine make a narrower range than ten, by
+        // about a tenth, so correct for that.
         const chance = (chosen) =>
           others.reduce(
             (n, list, j) =>
@@ -298,7 +320,8 @@
                   ),
               ).length,
             0,
-          ) / others.length;
+          ) /
+          (others.length + 1);
         return { seeds, skipped, day: T.day({ tick: end }), since: own, rows, chance };
       },
     };
@@ -331,8 +354,8 @@
       when: when(e.tick),
       kind: e.kind,
       place: T.LOC[e.loc].name,
-      who: names(e.ids),
-      text: tidy(G.account(e, T)),
+      // The shared account, plus who came to a gathering.
+      text: tidy(G.account(e, T)) + (e.kind === "gathering" ? " There: " + names(e.ids) + "." : ""),
       ...(e.kind === "chat"
         ? { opening: names(e.ids) + ", “" + tidy(T.dialogue(e)[0].text) + "”" }
         : {}),
@@ -369,7 +392,7 @@
             : "None in the last three town hours.",
           since: shift
             ? T.mood(a) + " since " + when(shift.tick) + ": " + T.shiftReason(shift, i) + "."
-            : "The change behind this mood is no longer recorded.",
+            : "No recorded change explains this mood.",
           chapter: num(a.progress) + " of 100, " + (a.accomplished || 0) + " finished",
         },
       ];
@@ -398,6 +421,7 @@
           } else
             changes.push({
               when: when(e.tick),
+              place: T.LOC[e.loc].name,
               kind: e.kind,
               old: num(old),
               next: num(next),
@@ -431,7 +455,12 @@
         name: "Same topic",
         rows: repeated(met, (e) => KINDS[e.kind] + ": " + tidy(e.topic)),
       },
-      { name: "Same spoken words", rows: repeated([...met, ...chats], (e) => tidy(words(e))) },
+      {
+        name:
+          "Same spoken words" +
+          (met.some(unspoken) ? ", leaving out encounters from before words were kept" : ""),
+        rows: repeated([...met, ...chats], (e) => tidy(words(e))),
+      },
     ].map((group) => ({
       name: group.name,
       rows: group.rows.slice(0, 10),
@@ -442,7 +471,7 @@
       chosen,
       title: chosen.length ? names(chosen) : "Everyone",
       about: about(town, meta),
-      notes: notes(town, meta, staged),
+      notes: notes(town, meta, staged, chosen),
       comparison: compared && {
         ...compared,
         rows: compared.rows.filter((row) => matches(row.ids, chosen)),
@@ -484,13 +513,15 @@
     ]);
     return rows;
   }
-  function notes(town, meta, staged) {
+  function notes(town, meta, staged, chosen) {
     const list = [],
-      met = (town.social || []).filter(scored),
+      met = (town.social || []).filter((e) => scored(e) && involves(e.ids, chosen)),
       versions = tally(met, (e) =>
         e.response === undefined ? "no version" : "version " + e.response,
       );
-    if (meta.source === "live")
+    if (town.paused)
+      list.push("The town is paused, so its clock stands still until someone resumes it.");
+    else if (meta.source === "live")
       list.push(
         "Reading does not move the town. It catches up when the owner next opens it, so it can be behind the real time.",
       );
@@ -498,7 +529,9 @@
       list.push("Reading does not move the sandbox. It catches up when its page is next opened.");
     if (meta.clockAsOf !== undefined)
       list.push(
-        "“Clock counted up to” is the real time that this town time stands for. It is not when the town was saved.",
+        town.paused
+          ? "“Clock counted up to” is the real time at which the clock stopped. It is not when the town was saved."
+          : "“Clock counted up to” is the real time that this town time stands for. It is not when the town was saved.",
       );
     if (!meta.simulated)
       list.push(
@@ -510,12 +543,25 @@
           versions.map(([name, n]) => name + " for " + n).join(", ") +
           ".",
       );
+    // Natural events are stories of another kind. Only the owner's differ from
+    // what a simulated town can have, and they change moods and meetings.
+    const introduced = (town.news || []).filter((story) => story.kind === "A little intervention");
+    if (!meta.simulated && introduced.length)
+      list.push(
+        "Events introduced by hand in the kept stories: " +
+          introduced.length +
+          ", the latest on Day " +
+          introduced[0].day +
+          ". Simulated towns have none, so some differences below can come from these.",
+      );
     if (meta.source !== "live" && !meta.simulated) {
-      const rows = [...(town.social || []), ...(town.chats || [])];
+      const rows = [...(town.social || []), ...(town.chats || [])].filter((e) =>
+        involves(e.ids, chosen),
+      );
       list.push(
         "Encounters or chats staged with the sandbox tools: " +
           rows.filter((e) => staged.has(e.id)).length +
-          ". Forced events, weather, moves and time jumps leave no mark here.",
+          ". Changed weather, moved residents and time jumps leave no mark here.",
       );
     }
     return list;
@@ -531,13 +577,14 @@
       ];
     const known = covers.filter(([, tick]) => tick !== null),
       unknown = covers.filter(([, tick]) => tick === null).map(([name]) => name);
+    if (c.since.social !== null && !c.since.spoken) unknown.push("spoken words in encounters");
     return [
       count +
         " of " +
         times(c.rows.length, "measure") +
         " are outside the range of " +
         c.seeds.length +
-        " simulated towns. A simulated town checked the same way is outside on about " +
+        " simulated towns. A simulated town is itself outside on about " +
         num(c.chance) +
         ", by chance alone. Outside means worth a look, not a fault.",
       "Seeds " +
@@ -558,7 +605,11 @@
           ]
         : []),
       ...(unknown.length
-        ? ["Not compared, because this town has too few records: " + unknown.join(", ") + "."]
+        ? [
+            "Not compared, because this town has too few records of them: " +
+              unknown.join(", ") +
+              ".",
+          ]
         : []),
     ];
   }
@@ -574,11 +625,14 @@
       " of " +
       row.limit +
       ", back to " +
-      when(row.oldest) +
-      " (" +
-      num(row.days) +
-      " days)" +
-      (row.dropped ? ". Older ones are gone" : "")
+      (row.dayOnly
+        ? "Day " + T.day({ tick: row.oldest })
+        : when(row.oldest) + " (" + num(row.days) + " days)") +
+      (row.dropped === "maybe"
+        ? ". Older ones may be gone"
+        : row.dropped
+          ? ". Older ones are gone"
+          : "")
     );
   }
   function bondNotes(bond, recorded) {
@@ -658,6 +712,8 @@
             "  - " +
             e.when +
             ", " +
+            e.place +
+            ", " +
             e.old +
             " → " +
             e.next +
@@ -681,6 +737,8 @@
       "How far back this goes",
       report.coverage.map((row) => "- " + row.name + ": " + reach(row) + "."),
     );
+    const gatherings = report.encounters.filter((e) => e.kind === "gathering");
+    section("Gatherings", gatherings.length ? gatherings.map(line) : ["None recorded."]);
     section("Solo outings", report.outings.length ? report.outings.map(line) : ["None recorded."]);
     section(
       "Small talk, first line of each",

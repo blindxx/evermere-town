@@ -85,11 +85,47 @@ test("missing records are reported as missing, never as a count of zero", () => 
   for (const name of ["Arguments", "Small talk", "Solo outings", "Mara: encounters"])
     assert.equal(value(c, name), undefined, name);
   assert(value(c, "Mara: mood now"));
-  assert.match(text, /too few records: encounters, small talk, solo outings/);
+  assert.match(text, /too few records of them: encounters, small talk, solo outings/);
   assert.match(text, /Small talk: No records: none yet, or this save is from before/);
   assert.match(text, /No bond changes are recorded in this save/);
   // An empty night in a town that does keep the record is a real zero.
   assert.equal(value(compared(lived(2)), "Small talk from 11 PM to 5 AM").value, 0);
+});
+
+test("encounters from before spoken words were kept are not counted as never repeating", () => {
+  const { decodeState } = require("../lib/cloud-town");
+  const file = path.join(__dirname, "saves/3b2b.txt"),
+    { town } = decodeState(fs.readFileSync(file, "utf8").trim()),
+    c = compared(town);
+  assert.equal(value(c, "Same spoken words again"), undefined);
+  assert(value(c, "Arguments"));
+  const text = R.text(R.build(town, { compared: c }));
+  assert.match(text, /too few records of them: .*spoken words in encounters/);
+  assert.match(text, /Same spoken words, leaving out encounters from before words were kept:/);
+  assert(value(compared(lived(8)), "Same spoken words again"));
+});
+
+test("scores are compared as shown, so a rounding error is never a difference", () => {
+  const town = lived(3, 1);
+  town.people[4].energy += 1e-9;
+  assert.equal(value(compared(town, [1]), "Bea: energy now").off, 0);
+  town.people[4].energy = 0;
+  assert(value(compared(town, [1]), "Bea: energy now").off < 0);
+});
+
+// Many ordinary towns should, on average, be outside about as often as the page
+// says that chance alone explains.
+test("the number expected by chance matches what ordinary towns show", () => {
+  let outside = 0,
+    expected = 0;
+  const runs = 24;
+  for (let n = 0; n < runs; n++) {
+    const seeds = Array.from({ length: 10 }, (_, i) => 1000 + n * 10 + i),
+      c = compared(lived(8, 5000 + n), seeds);
+    outside += R.standouts(c).length;
+    expected += c.chance([]);
+  }
+  assert(Math.abs(outside - expected) / runs < 2, outside / runs + " against " + expected / runs);
 });
 
 test("coverage says how much is kept and whether older records are gone", () => {
@@ -103,6 +139,9 @@ test("coverage says how much is kept and whether older records are gone", () => 
   const young = R.coverage(lived(1))[0];
   assert(young.kept && !young.dropped);
   assert.doesNotMatch(R.reach(young), /gone/);
+  assert.match(R.reach(rows["Small talk"]), /^48 of 48, .* Older ones may be gone$/);
+  // Memories carry a day and no time.
+  assert.match(R.reach(rows["Personal memories, shortest of six"]), /back to Day \d+\. Older/);
   for (const row of R.coverage(T.fresh())) assert.doesNotMatch(R.reach(row), /NaN|undefined/);
 });
 
@@ -140,13 +179,30 @@ test("choosing a neighbor or a pair leaves out everyone else’s records", () =>
     ["Pip"],
   );
   assert.equal(pip.bonds.length, 5);
-  assert(pip.encounters.length && pip.encounters.every((e) => e.who.includes("Pip")));
+  assert(pip.encounters.length && pip.encounters.every((e) => e.text.includes("Pip")));
   assert(pip.comparison.rows.every((row) => row.name.includes("Pip")));
   const pair = R.build(town, { chosen: [3, 5], compared: c });
   assert.equal(pair.bonds.length, 1);
   assert(pair.comparison.rows.every((row) => row.name.startsWith("Otto and Pip")));
   assert(pair.comparison.chance <= pair.comparison.rows.length);
   assert(R.text(pair).length < R.text(pip).length);
+});
+
+test("the copied text says where each encounter happened and who came to a gathering", () => {
+  const report = R.build(lived(20)),
+    lines = R.text(report)
+      .split("\n")
+      .filter((line) => line.startsWith("  - Day "));
+  assert(lines.length > 100);
+  const places = Object.values(T.LOC).map((l) => l.name);
+  for (const line of lines)
+    assert(
+      places.some((name) => line.includes(", " + name + ", ")),
+      line,
+    );
+  const gathering = report.encounters.find((e) => e.kind === "gathering");
+  assert.match(gathering.text, /^Gathered for .*\. There: \w+(, \w+)* and \w+\.$/);
+  assert(R.text(report).includes(gathering.place + ": " + gathering.text));
 });
 
 test("staged encounters and older mood rules are labeled", () => {
@@ -162,6 +218,16 @@ test("staged encounters and older mood rules are labeled", () => {
   assert.match(report.notes.join(" "), /version 2 for \d+/);
 });
 
+test("events introduced by hand are counted, because simulated towns have none", () => {
+  const town = lived(6),
+    notes = (source) => R.build(town, { meta: { source } }).notes.join(" ");
+  assert(town.news.some((n) => n.kind === "Chance encounter"));
+  assert.doesNotMatch(notes("live"), /introduced by hand/);
+  assert(T.introduce(town, "market"));
+  assert.match(notes("live"), /by hand in the kept stories: 1, the latest on Day 7\..*have none/);
+  assert.match(notes("sandbox"), /by hand in the kept stories: 1,/);
+});
+
 test("a live report separates town time, clock, read and revision, and warns about older rules", () => {
   const meta = { source: "live", revision: 41, clockAsOf: 1.7e12, observedAt: 1.7e12 + 9e6 },
     { about, notes } = R.build(lived(2), { meta });
@@ -172,6 +238,14 @@ test("a live report separates town time, clock, read and revision, and warns abo
   assert.match(notes.join(" "), /not when the town was saved/);
   assert.match(notes.join(" "), /can be behind the real time/);
   assert.match(notes.join(" "), /Bonds and chapters.*older versions/);
+  // A paused town does not catch up, so the page must not say that it will.
+  const town = lived(2);
+  town.paused = true;
+  for (const source of ["live", "sandbox"]) {
+    const text = R.build(town, { meta: { ...meta, source } }).notes.join(" ");
+    assert.match(text, /paused, so its clock stands still.*at which the clock stopped/);
+    assert.doesNotMatch(text, /catches up/);
+  }
 });
 
 test("the copied text is bounded, keeps odd saved text on one line and holds no raw save", () => {
@@ -182,8 +256,8 @@ test("the copied text is bounded, keeps odd saved text on one line and holds no 
   assert(!text.includes("lastReal") && !text.includes('"rel"'));
   assert(text.length <= R.MAX_TEXT);
   assert.doesNotMatch(text, /undefined|NaN|\[object/);
-  // Even with every list full of the longest text that a save may hold.
-  for (const e of town.social) e.topic = "x".repeat(96);
+  // Even with far longer text than a save should hold.
+  for (const e of town.social) e.topic = "x".repeat(400);
   const long = R.text(R.build(town));
   assert(long.length <= R.MAX_TEXT + 100);
   assert.match(long, /Cut short here/);

@@ -40,6 +40,7 @@
     return turn;
   }
   function setKey(next) {
+    const focused = $("liveKey").contains(document.activeElement);
     key = next;
     try {
       if (next) sessionStorage.setItem(KEY, next);
@@ -47,6 +48,8 @@
     } catch {}
     $("key").value = "";
     showKey();
+    // The control in use has just been hidden, so hand the keyboard on.
+    if (focused) $(key ? "read" : "key").focus();
   }
   function showKey() {
     $("liveKey").hidden = source() !== "live";
@@ -56,9 +59,10 @@
 
   async function readLive(mine) {
     const sent = key || $("key").value.trim();
-    // The server asks for at least 32 characters. Do not send it anything shorter.
-    if (sent.length < 32) {
-      say("Enter the inspection key. It has at least 32 characters.");
+    // The server asks for at least 32 characters. Do not send it anything shorter,
+    // or anything that a request cannot carry.
+    if (sent.length < 32 || /[^ -~]/.test(sent)) {
+      say("Enter the inspection key. It has at least 32 characters, with no accents or emoji.");
       return;
     }
     say("Reading the live town…");
@@ -71,7 +75,8 @@
         redirect: "error",
         signal: request.signal,
       });
-      data = await response.json();
+      // A refusal counts by its status, whatever its body holds.
+      data = await response.json().catch(() => null);
     } catch {
       if (mine === turn) say("The live town could not be reached. Try again.");
       return;
@@ -128,7 +133,7 @@
         {
           empty: "No sandbox is saved in this browser yet. Open the town’s sandbox first.",
           invalid: "The saved sandbox could not be read. It has been left as it is.",
-        }[found.status] || "This browser does not allow saved sandboxes to be read here.",
+        }[found.status] || "No saved sandbox can be opened here, in this browser or preview.",
       );
   }
 
@@ -136,7 +141,7 @@
     town = next;
     meta = from;
     $("report").hidden = false;
-    say("");
+    say("Showing " + R.when(town.tick) + ".");
     render();
     compare(turn);
   }
@@ -320,7 +325,20 @@
                   "ol",
                   "entries",
                   b.changes.map((e) => [
-                    el("small", "", e.when + " · " + e.old + " → " + e.next + " (" + e.delta + ")"),
+                    el(
+                      "small",
+                      "",
+                      e.when +
+                        " · " +
+                        e.place +
+                        " · " +
+                        e.old +
+                        " → " +
+                        e.next +
+                        " (" +
+                        e.delta +
+                        ")",
+                    ),
                     badge(e),
                     el("span", "", e.text),
                   ]),

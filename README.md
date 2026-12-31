@@ -68,9 +68,9 @@ Vercel preview deployments open sandbox mode at the root automatically. The buil
 - **Live town** appears only on the production site. It uses `GET /api/inspect-town` with the inspection key (`TOWN_TEST_KEY`), not the town access key. An accepted key stays in that tab until you close it or choose **Forget key**. Anyone can open the empty page. Anyone with the inspection key can read the whole saved town but not change it.
 - **Town time**, **Clock counted up to**, **Read at** and **Revision** are separate. None of them is the time of saving, and the live town can be behind until its owner next opens it.
 
-**What stands out** compares the town with ten seeded towns run in your browser to the same age and time of day. Counts cover the same half-hours in each, because a town keeps only its latest records. A town older than 240 days is compared with younger ones, a whole number of 80-day years behind. Some measures always fall outside the range by chance, so the page also says how many do for a simulated town. Missing records are listed as missing, not as zero.
+**What stands out** compares the town with ten seeded towns run in your browser to the same age and time of day. Counts cover the same half-hours in each, because a town keeps only its latest records. A town older than 240 days is compared with younger ones, a whole number of 80-day years behind. Some measures always fall outside the range by chance, so the page also says how many do for a simulated town. Simulated towns have no events introduced by hand, so the page counts those too. Missing records are listed as missing, not as zero.
 
-Choose a neighbor or a pair under **Show** to see only theirs. **Copy report** copies the same facts as text, roughly 33,000 characters for everyone and 9,000 to 14,000 for one neighbor. It is cut short at 40,000, and never holds a key or the save itself.
+Choose a neighbor or a pair under **Show** to see only theirs. **Copy report** copies the same facts as text, roughly 35,000 characters for everyone and 10,000 to 15,000 for one neighbor. It is cut short at 50,000, and never holds a key or the save itself.
 
 The same report runs in a terminal, for a simulated town or an exported file. It takes no key:
 

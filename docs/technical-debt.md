@@ -18,7 +18,7 @@ The tests share one page, one random generator and one style reader in `tests/su
 | --- | --- | --- |
 | F2 | Sandbox saves use the loose `Town.valid`; live imports use the stricter `validImport` | They disagree on weather, events and missing fields. A sandbox save with an unknown event passes, then soon crashes |
 | F3 | Clock catch-up, speed, pause, step and reset are written twice (`cloud-town.js`, `sandbox.js`); the five-minute tick appears a third time in `app.js` | A fix in one place can leave live and sandbox behaving differently |
-| F4 | Limits and thresholds are repeated as bare numbers: 6 residents, 48 ticks, 35 memories, 600 stories, 12 outings, 9 traditions, energy 17. `report.js` repeats three of them | Easy to change one copy and miss another |
+| F4 | Limits and thresholds are repeated as bare numbers: 6 residents, 48 ticks, 35 memories, 600 stories, 12 outings, 9 traditions, energy 17. `report.js` repeats four of them | Easy to change one copy and miss another |
 | F5 | Display text acts as logic and as save data: "taking a lunch break", "sleeping at home", "taking a walk in the moonlight", and event notices matched by title | Rewording a label can change behavior or invalidate saves |
 | F6 | One event is spread over `EVENTS`, `eventActivities`, `special`, an evening list and puppy exceptions. Residents depend on array position in `routines`, dialogue, drawing and checks like `i === 4` | New content needs many coordinated edits |
 | F7 | `app.js` holds cloud sync, sandbox controls, layout, profiles, newspaper, feed and map drawing, sharing about 35 top-level declarations | Any UI change needs wide reading and can affect unrelated areas |
