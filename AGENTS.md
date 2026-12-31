@@ -24,6 +24,7 @@ Search by name instead of reading the large files end to end. Update this sectio
 | `public/app.js` | The page: cloud sync, sandbox controls, panels and docking, profiles, newspaper, feed, map tips, then map drawing |
 | `public/guide.js` | Town Guide, help tips, status chips and meters, and how encounters and feelings are worded |
 | `public/sandbox.js` | Sandbox actions and local saves |
+| `public/index.html`, `public/style.css` | The page's structure, and its styles in the order they were added, so later rules win |
 | `lib/cloud-town.js` | Live API: owner key, catch-up, owner actions, import checks and Redis. `api/` only connects it to Vercel |
 | `lib/town-inspection.js`, `lib/deployment-mode.js` | Read-only inspection; live or sandbox build and its credential check |
 | `tests/`, `scripts/` | Tests, with helpers in `tests/support` and old saves in `tests/saves`; browser QA, seeded samples and test data tools |
