@@ -14,7 +14,8 @@ function days(seed,count){
   s.lastReal=0;
   while(codes.length<count){
    T.tick(s);
-   if(s.tick%48===0)codes.push(crypto.createHash("sha256").update(JSON.stringify(s,sorted)).digest("hex").slice(0,8));
+   // The last half-hour of a day. Midnight already belongs to the next one.
+   if(s.tick%48===47)codes.push(crypto.createHash("sha256").update(JSON.stringify(s,sorted)).digest("hex").slice(0,8));
   }
   return codes;
  });

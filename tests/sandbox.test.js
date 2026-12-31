@@ -157,11 +157,12 @@ test('secondary mobile panes retain a single sticky map, clock and event notice'
   [".mapwrap .map-scene","width",["min(100%,330px,40vh)","min(100%,330px,40dvh)"]],
   [".mobile-map-clock","display",["flex"]],
   // The hint gives way to the event notice, which stays.
-  [".map-status .maphint","display",["none"]],
-  [".map-status","display",[]]
+  [".map-status .maphint","display",["none"]]
  ])assert.deepEqual(values(elsewhere+part,property,phone),expected,part+" "+property);
+ // No screen size hides them.
+ assert.deepEqual(values(elsewhere+".map-status","display","any"),[]);
  for(const view of ["events","residents","news"])for(const part of [".mapwrap",".world"])
-  assert.deepEqual(values('body[data-mobile-view="'+view+'"] '+part,"display",phone),[],view+" keeps "+part);
+  assert.deepEqual(values('body[data-mobile-view="'+view+'"] '+part,"display","any"),[],view+" keeps "+part);
 });
 
 test('sandbox local store preserves snapshots, isolates scopes, detects stale saves, and falls back without storage',()=>{

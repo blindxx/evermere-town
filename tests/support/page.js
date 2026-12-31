@@ -21,9 +21,10 @@ function classList(){
 }
 // Options: live and scope are what deployment-mode.js would set, so without them
 // the page opens as if that file were missing. mobile and reducedMotion are the
-// starting media. now is a clock, as a function. Without their own versions,
-// using sessionStorage or the network throws.
-function openPage({live,scope,search="",mobile=false,reducedMotion=false,now,localStorage,sessionStorage,fetch}={}){
+// starting media, and without mobile the browser has no matchMedia. now is a
+// clock, as a function. Without their own versions, using sessionStorage or the
+// network throws.
+function openPage({live,scope,search="",mobile,reducedMotion=false,now,localStorage,sessionStorage,fetch}={}){
  const elements={},frames=[],timers=[],events={};
  const calls={scrolls:0,reveals:0,focus:[],network:0,session:0};
  const context=new Proxy({measureText:t=>({width:t.length*7}),createLinearGradient:()=>({addColorStop(){}})},
@@ -47,7 +48,8 @@ function openPage({live,scope,search="",mobile=false,reducedMotion=false,now,loc
  const noSession=refuse("session","This page must not use the live key");
  const listen=(name,fn)=>{events[name]=fn;};
  const box={
-  EVERMERE_LIVE:live,EVERMERE_SANDBOX_SCOPE:scope,console,crypto,Blob,URL,Math:Object.create(Math),
+  ...(live===undefined?{}:{EVERMERE_LIVE:live}),...(scope===undefined?{}:{EVERMERE_SANDBOX_SCOPE:scope}),
+  console,crypto,Blob,URL,Math:Object.create(Math),
   Date:now?class extends Date{constructor(...args){super(...(args.length?args:[now()]));}static now(){return now();}}:Date,
   performance:{now:()=>0},innerWidth:1200,innerHeight:900,
   document:{
@@ -56,7 +58,7 @@ function openPage({live,scope,search="",mobile=false,reducedMotion=false,now,loc
   },
   window:{
    scrollY:300,location:{search},localStorage,addEventListener:listen,scrollTo(){calls.scrolls++;},
-   matchMedia:text=>text.includes("max-width")?media.mobile:media.reducedMotion
+   matchMedia:mobile===undefined?undefined:text=>text.includes("max-width")?media.mobile:media.reducedMotion
   },
   sessionStorage:sessionStorage||{getItem:noSession,setItem:noSession,removeItem:noSession},
   fetch:fetch||(async()=>refuse("network","This page must not use the network")()),

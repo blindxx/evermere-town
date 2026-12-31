@@ -29,9 +29,10 @@ function parse(css,media=""){
 }
 const rules=parse(read("style.css").replace(/\/\*[\s\S]*?\*\//g,""));
 // Every value the file gives a property for exactly this selector, in order.
-// media is the query as written, such as "(max-width:780px)".
+// media is the query as written, such as "(max-width:780px)", or "any" to look
+// both outside and inside every query.
 function values(selector,property,media=""){
- return rules.filter(rule=>rule.media===media&&rule.selectors.includes(tidy(selector)))
+ return rules.filter(rule=>(media==="any"||rule.media===media)&&rule.selectors.includes(tidy(selector)))
   .flatMap(rule=>rule.lines.filter(line=>line[0]===property).map(line=>line[1]));
 }
 module.exports={values};
