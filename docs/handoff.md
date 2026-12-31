@@ -21,7 +21,7 @@ There is deliberately no separate status file; it would go stale. When a decisio
 
 Scott says "Continue PR 12" or "Start issue 15". Then:
 
-1. Read `AGENTS.md`, the PR description and comments, and the roadmap Vision plus the section it names. That replaces reading the full roadmap, README, history and older PRs.
+1. Read `AGENTS.md`, the PR description and comments, and the roadmap's Vision, Still in force list and the section it names. That replaces reading the full roadmap, README, history and older PRs.
 2. Check out **the PR's existing branch**. The preview address and its saved sandbox town belong to that branch, so do not start a new one.
 3. Compare the branch with "As of commit". Git is the truth: if there are later commits, read them and correct the status before continuing.
 4. If "Working now" names another platform, ask Scott before pushing. Only one agent works on a branch at a time.

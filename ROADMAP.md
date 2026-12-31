@@ -1,6 +1,6 @@
 # Evermere - Project direction and continuation handoff
 
-This is the canonical, living roadmap for Evermere Town. To start or continue work, read `AGENTS.md`, then the Vision below and only the section for that work, from the current GitHub branch. `README.md` explains how existing features behave. Check the actual PR, deployment and test status before claiming a phase is complete. Update this roadmap whenever Scott approves a new direction or changes the scope. Future ideas are not current implemented capabilities or permission to advance a phase. The roadmap is a flexible development guide. Its order and scope may be adjusted with owner approval.
+This is the canonical, living roadmap for Evermere Town. To start or continue work, read `AGENTS.md`, then the Vision, the short Still in force list and only the section for that work, from the current GitHub branch. `README.md` explains how existing features behave. Check the actual PR, deployment and test status before claiming a phase is complete. Update this roadmap whenever Scott approves a new direction or changes the scope. Future ideas are not current implemented capabilities or permission to advance a phase. The roadmap is a flexible development guide. Its order and scope may be adjusted with owner approval.
 
 ## Vision
 
@@ -33,7 +33,9 @@ The full records are in [docs/history.md](docs/history.md). New work does not ne
 | 3B.2B | Around Evermere, readable map cues, timed events, Founders’ Day | [PR 7](https://github.com/blindxx/evermere-town/pull/7) |
 | 3B.3A | Moods, energy and daily routines with recorded causes | [PR 8](https://github.com/blindxx/evermere-town/pull/8) |
 
-**Still in force.** Later work must keep these. `AGENTS.md` and `README.md` hold the other rules and describe how each feature behaves.
+#### Still in force
+
+Rules from finished phases that later work must keep. `AGENTS.md` and `README.md` hold the other rules and describe how each feature behaves.
 
 - **Records (3B.1).** Each real encounter is recorded once, when it happens, and its memories, headlines and stories link to that record. Never work out a past cause or date from a score or from prose. Record daily drift separately, so an encounter is never blamed for it.
 - **Text equivalent (3B.1).** Every map cue also has a text version, and a resident shows at most one bubble at a time.
@@ -153,11 +155,11 @@ Build these as separate PRs in the A/B/C order, with owner approval for each. Ke
 
 ## Permanent development workflow
 
-1. When resuming work, including in a new chat, read AGENTS.md, the current PR and its deployment state, and the Vision and matching section of this roadmap. Continue the agreed phase, not an assumed later phase.
+1. When resuming work, including in a new chat, read AGENTS.md, the current PR and its deployment state, and this roadmap's Vision, Still in force list and matching section. Continue the agreed phase, not an assumed later phase.
 2. Discuss questions, feedback and proposed changes first; read/review relevant code when useful, but do not implement until Scott approves the specific fix or explicitly asks to fix/implement it. A roadmap note is not approval to implement. Once approved, use a focused branch or update the currently open PR when refining the same phase. Keep owner approval for phase advancement, merge and destructive/live changes.
 3. Vercel preview opens the branch-scoped local sandbox by default; preview API cannot touch live Redis. Production history stays intact until an explicitly approved launch reset.
 4. Run automated tests, review with Codex, visually test preview at practical desktop and mobile sizes; report what was actually verified. Merge only with owner approval, then verify production deployment/history continuity.
-5. Update Town Guide, relevant contextual explanations, README and this roadmap in the same PR when mechanics, controls or project direction change. Keep AGENTS.md as standing review/implementation rules, and this file as the canonical source for agreed direction and decisions. When a phase or slice is finished, move its section to docs/history.md, add it to the Finished phases table and keep any rule that later work relies on. New ideas wait in the "Future ideas" issue (#11) until Scott picks them.
+5. Update Town Guide, relevant contextual explanations, README and this roadmap in the same PR when mechanics, controls or project direction change. Keep AGENTS.md as standing review/implementation rules, and this file as the canonical source for agreed direction and decisions. When a phase or slice is finished, move its section to docs/history.md, add it to the Finished phases table and keep any rule that later work relies on under Still in force. New ideas wait in the "Future ideas" issue (#11) until Scott picks them.
 6. Medium reasoning is adequate for routine UI; consider High reasoning for complex simulation architecture, persistence, permissions and structured social-event design.
 7. Whenever a new simulation mechanic, activity or encounter is introduced, include appropriate sandbox-only controls or deterministic test scenarios in the same implementation so it can be reproduced without waiting for random events. Keep production autonomy and permissions unchanged.
 

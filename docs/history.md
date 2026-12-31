@@ -2,7 +2,7 @@
 
 The full plans and results of finished phases, moved here from `ROADMAP.md` word for word. You do not need this file to start new work. Open it to learn why something was built the way it was.
 
-These are records, not current instructions. Where they differ from `AGENTS.md`, `README.md` or `ROADMAP.md`, those files win. Rules that later work still relies on are listed under "Finished phases" in `ROADMAP.md`. When a phase or slice is finished, move its section to the end of this file.
+These are records, not current instructions. Where they differ from `AGENTS.md`, `README.md` or `ROADMAP.md`, those files win. Rules that later work still relies on are listed under "Still in force" in `ROADMAP.md`. When a phase or slice is finished, move its section to the end of this file.
 
 ## Phase 1 - Cloud foundation (complete)
 
