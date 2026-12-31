@@ -73,7 +73,7 @@ Design a backward-compatible structured event/history model first. Extend the si
 
 Build these as separate PRs in the A/B/C order, with owner approval for each. Keep the approved 3B.2B map and overall dashboard layout stable.
 
-**Next:** a technical debt cleanup with no visible change, before 3B.3B. The approved plan and its progress are in [issue #13](https://github.com/blindxx/evermere-town/issues/13).
+**Next:** plan 3B.3B. The technical debt cleanup before it is finished ([issue #13](https://github.com/blindxx/evermere-town/issues/13)). First check the developer diagnostics idea in [Future Ideas (#11)](https://github.com/blindxx/evermere-town/issues/11), which Scott would like considered before 3B.3B; it is not approved yet.
 
 ##### 3B.3B — expressive residents, activities and movement
 
@@ -160,7 +160,7 @@ Build these as separate PRs in the A/B/C order, with owner approval for each. Ke
 3. Vercel preview opens the branch-scoped local sandbox by default; preview API cannot touch live Redis. Production history stays intact until an explicitly approved launch reset.
 4. Run automated tests, review with Codex, visually test preview at practical desktop and mobile sizes; report what was actually verified. Merge only with owner approval, then verify production deployment/history continuity.
 5. Update Town Guide, relevant contextual explanations, README and this roadmap in the same PR when mechanics, controls or project direction change. Keep AGENTS.md as standing review/implementation rules, and this file as the canonical source for agreed direction and decisions. When a phase or slice is finished, move its section to docs/history.md, add it to the Finished phases table and keep any rule that later work relies on under Still in force. New ideas wait in the "Future ideas" issue (#11) until Scott picks them.
-6. Medium reasoning is adequate for routine UI; consider High reasoning for complex simulation architecture, persistence, permissions and structured social-event design.
+6. Each plan for a new phase or major slice recommends a model and reasoning effort for GPT/Codex and Claude Code; see "Model and effort" in docs/technical-director.md.
 7. Whenever a new simulation mechanic, activity or encounter is introduced, include appropriate sandbox-only controls or deterministic test scenarios in the same implementation so it can be reproduced without waiting for random events. Keep production autonomy and permissions unchanged.
 
 Do not treat this roadmap as automatic authorization to implement all future phases.

@@ -1,2 +1,2 @@
-const {createInspectHandler}=require("../lib/town-inspection");
-module.exports=createInspectHandler();
+const { createInspectHandler } = require("../lib/town-inspection");
+module.exports = createInspectHandler();

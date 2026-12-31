@@ -36,6 +36,15 @@ Choose the lowest depth that fits. If unsure between two, say why and pick the h
 
 **Coordination.** Scott's request to implement something also asks for the Director reviews it needs; agents do not wait to be told. Launch the platform's Director agent where that is possible. Otherwise the working session does the scope review itself from this file, and asks Scott to run the final review in another chat. A phase review is never done by the session that wrote the plan. The Director may recommend other agents or platforms, but launching those still needs Scott's request.
 
+### Model and effort
+
+When scoping a new phase or major implementation slice, recommend an appropriate model and reasoning effort for both GPT/Codex and Claude Code. Base the recommendation on complexity, architectural impact, risk and expected token usage. Avoid unnecessarily expensive models or reasoning levels for straightforward work. Reassess only if the scope materially changes.
+
+- Put it in the plan Scott approves, with one line of reasoning. If the pieces differ, say so for each.
+- Medium reasoning is usually enough for routine UI. Consider high for complex simulation architecture, persistence, permissions and structured social-event design.
+- Models change often. Name ones that are available now, not from memory, and say so if you cannot check a platform.
+- It is advice. Scott chooses the model and effort.
+
 ### Scott's go-ahead
 
 Read Scott's messages for meaning, not exact wording or spelling. He does not need special phrases, and should not be asked to rephrase something that is clear enough. If a word could change what gets built, say how you read it.
@@ -76,7 +85,7 @@ Work that already has a scope record, or that follows an approved phase plan, do
 
 Do this once per phase, before its first piece. Do not repeat it for each slice or follow-up.
 
-1. **Plan.** The planning agent reviews the phase's roadmap section, Future ideas (#11) and `docs/technical-debt.md` for enhancements or foundations that naturally fit. It drafts the pieces, their order and size, and the risks and dependencies.
+1. **Plan.** The planning agent reviews the phase's roadmap section, Future ideas (#11) and `docs/technical-debt.md` for enhancements or foundations that naturally fit. It drafts the pieces, their order and size, the risks and dependencies, and the recommended model and effort.
 2. **Independent review.** The Director, in a separate agent or session, checks the scope and the relevant ideas for missed opportunities, dependencies and unnecessary complexity. If one cannot be launched, ask Scott to run it in another chat.
 3. **Approval.** Scott approves the plan and any recommended scope changes, and says whether that starts every piece or only the first. It covers the risks of a Major piece only if the plan spells them out; otherwise he approves those before that piece starts. It never covers a merge.
 
@@ -102,6 +111,7 @@ On a later round, review only what changed since the last recorded commit. Do no
 - Could it change simulation results, saves, the live API, or what visitors see?
 - Is any debt item worth doing first, or safer to leave alone?
 - Which checks will prove it works?
+- For a new phase or major slice: which model and reasoning effort suit it on each platform?
 
 **Final review**
 - Does the diff match the scope record? List anything extra or missing.

@@ -1,6 +1,6 @@
 # Technical debt plan
 
-Item D is approved in the cleanup plan, [issue #13](https://github.com/blindxx/evermere-town/issues/13). **Everything else here is a proposal.** The Technical Director keeps this list current and removes finished items.
+**Everything here is a proposal.** The cleanup in [issue #13](https://github.com/blindxx/evermere-town/issues/13) is finished: saved towns are protected, the tests are stronger, the docs are shorter and Prettier lays out the code. The Technical Director keeps this list current and removes finished items.
 
 From a full read-only review of `main` at `894097f` (after 3B.2B), rechecked against `main` at `45c65ea` (after 3B.3A). Names are used instead of line numbers because lines will move.
 
@@ -20,23 +20,14 @@ The tests share one page, one random generator and one style reader in `tests/su
 | F3 | Clock catch-up, speed, pause, step and reset are written twice (`cloud-town.js`, `sandbox.js`); the five-minute tick appears a third time in `app.js` | A fix in one place can leave live and sandbox behaving differently |
 | F4 | Limits and thresholds are repeated as bare numbers: 6 residents, 48 ticks, 35 memories, 600 stories, 9 traditions, energy 17 | Easy to change one copy and miss another |
 | F5 | Display text acts as logic and as save data: "taking a lunch break", "sleeping at home", "taking a walk in the moonlight", and event notices matched by title | Rewording a label can change behavior or invalidate saves |
-| F6 | One event is spread over `EVENTS`, `eventActivities`, `special`, an evening list and puppy exceptions. Residents depend on array position in `routines`, dialogue, drawing and checks like `i===4` | New content needs many coordinated edits |
+| F6 | One event is spread over `EVENTS`, `eventActivities`, `special`, an evening list and puppy exceptions. Residents depend on array position in `routines`, dialogue, drawing and checks like `i === 4` | New content needs many coordinated edits |
 | F7 | `app.js` holds cloud sync, sandbox controls, layout, profiles, newspaper, feed and map drawing, sharing about 35 top-level declarations | Any UI change needs wide reading and can affect unrelated areas |
-| F8 | Very dense lines: over 1,000 characters in `app.js` and `guide.js`, 7,000 in `style.css` | Unsafe edits, unreadable diffs, frequent merge conflicts |
 | F9 | One sandbox test covers dozens of behaviors | Its failures need reading to place. Split it when a feature next changes those controls |
 | F10 | `style.css` is ordered by phase, with 26 media blocks and at least nine class names that appear unused | Hard to find which rule wins |
 
 ## Order
 
 Each item is its own PR, with no intended change to what visitors see. Depth refers to `docs/technical-director.md`.
-
-### Approved: before 3B.3B starts
-
-| Item | Covers | Value / risk | Depth | Done when |
-| --- | --- | --- | --- | --- |
-| **D. One formatting pass,** checked in CI only, without `index.html` or Markdown | F8 | High / low, but conflicts with every open branch | Major (adds a tool) | Formatting-only diff, all tests and browser QA pass, no other PR open |
-
-D needs no other PR open. Issue #13 lists the backup steps to finish before it merges.
 
 ### Do alongside the phase that needs it
 
@@ -58,6 +49,7 @@ Until E is done, check any new saved field in `Town.valid`, so that both save pa
 
 ### Leave until there is a reason
 
+- Split the long Town Guide text in `guide.js` when it is next edited. Prettier does not break up text, so a few lines still run to about 1,900 characters.
 - Split the newspaper, and reorganize the remaining CSS, when a feature next changes them.
 - Pass the random generator into the engine if the seeded tests become awkward without it.
 
