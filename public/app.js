@@ -491,10 +491,12 @@ function memories(a){
  const items=a.mem.slice(0,memoryLimit).map(m=>{
   const row=m.socialId&&s.social?.find(e=>e.id===m.socialId);
   const when=row?stamp(row):"Day "+m.day+(m.shift?" · "+time(hour(m.shift)):"");
-  const copy=row&&Town.isEncounter(row)?TownGuide.account(row,Town):m.text;
   const reason=m.shift?Town.shiftReason(m.shift,selected)+".":"";
-  const change=m.shift?'<div class="memory-shift">'+escape(m.shift.from+" to "+m.shift.to+(copy===reason?"":" · "+reason))+'</div>':"";
-  return '<li><span class="memory-day">'+escape(when)+'</span>'+escape(copy)+' '+TownGuide.linkedHistory(s,Town,time,m)+change+'</li>';
+  const copy=row&&Town.isEncounter(row)?TownGuide.account(row,Town):m.text;
+  const change=m.shift?'<div class="memory-shift">Became '+TownGuide.chip(m.shift.to)+'</div>':"";
+  // Historical copies can outlive their encounter. Keep the original story.
+  const description=m.shift?.kind==="settling"&&copy==="The earlier mood gradually faded."?reason:copy;
+  return '<li><span class="memory-day">'+escape(when)+'</span>'+escape(description)+' '+TownGuide.linkedHistory(s,Town,time,m)+change+'</li>';
  }).join("");
  const more=a.mem.length>3?'<button type="button" class="history-more" id="moreMemories">'+(memoryLimit===3?"Show older memories":"Show fewer memories")+'</button>':"";
  return '<div class="profile-detail-head"><b>Personal memories</b></div>'+(items?'<ul class="memory-list">'+items+'</ul>'+more:'<p>Memories will appear here.</p>');
@@ -503,7 +505,8 @@ function refresh(){let d=day(s),h=hour(s),season=["Spring","Summer","Autumn","Wi
  refreshResidentCards();
 
  let p=PEOPLE[selected], a=s.people[selected];
- const reason=Town.moodExplanation(a,selected);
+ const lastChange=Town.lastMoodChange(a);
+ const reason=lastChange?"Last mood change · Day "+day(lastChange)+" · "+time(hour(lastChange))+" — "+Town.moodExplanation(a,selected):"";
  refreshQuickResident(p,a);const sameProfile=renderedResident===selected;
  if(!sameProfile)memoryLimit=3;
  const activeControl=document.activeElement;
@@ -686,7 +689,7 @@ function stamp(e){
 }
 const residentNames=new RegExp("\\b("+PEOPLE.map(p=>p.name).join("|")+")\\b","g");
 function entryMarkup(e){
- const [mark,label,paper,ink]=symbols[e.kind];
+ const [mark,label,paper,ink]=e.kind==="outing"&&e.progress?["☀","Morning progress","#fff5cf","#765627"]:symbols[e.kind];
  const test=sandboxMode&&Array.isArray(s.sandboxTests)&&s.sandboxTests.includes(e.id);
  const heading='<div class="stamp"><span class="symbol" title="'+label+'" aria-label="'+label+'" style="--cue-paper:'+paper+';--cue-ink:'+ink+'">'+mark+'</span>'+
   '<span>'+escape(stamp(e))+'</span>'+(test?'<b class="test-label">Sandbox test</b>':'')+'<span class="now" hidden>Now</span></div>';

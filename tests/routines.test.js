@@ -161,3 +161,114 @@ test("a month of cloud catch-up agrees with uninterrupted play across a sandbox 
   assert(validImport(loaded));assert.deepEqual(loaded,s);
  }finally{Math.random=random;}
 });
+
+test("versioned responses survive retuning and reject altered history on both save paths",()=>{
+ const town=T.fresh();
+ withRoll(.99,()=>T.tick(town,{kind:"dispute",ids:[2,3],loc:"inn"}));
+ const event=town.social.at(-1);
+ assert.equal(event.response,2);
+ assert.equal(event.moods[0][1],event.moods[0][0]-15);
+ const older=structuredClone(town),record=older.social.at(-1);
+ record.response=1;
+ record.moods[0][1]=record.moods[0][0]-12;
+ const previous=T.PEOPLE[2].temper;
+ try{
+  T.PEOPLE[2].temper=.95;
+  for(const s of [town,older]){
+   assert(validImport(s));
+   assert.deepEqual(local(s).town,s);
+   const forged=structuredClone(s);
+   forged.social.at(-1).moods[0][1]++;
+   assert(!validImport(forged));
+   assert.equal(local(forged).status,"invalid");
+  }
+ }finally{T.PEOPLE[2].temper=previous;}
+ withRoll(.99,()=>T.tick(older,{kind:"moment",ids:[2,3],loc:"garden"}));
+ assert.deepEqual(older.social.slice(-2).map(e=>e.response),[1,2]);
+ assert(validImport(older));
+ for(const version of [0,3,"1",null]){
+  const invalid=structuredClone(older);
+  invalid.social.at(-1).response=version;
+  assert(!validImport(invalid));
+ }
+});
+
+test("ordinary boundary changes persist through reload until the resident clears the buffer",()=>{
+ const town=T.fresh();
+ town.people[1].mood=61.7;
+ withRoll(.5,()=>T.tick(town));
+ const finn=town.people[1];
+ assert(finn.mood>65&&finn.mood<67);
+ assert.equal(T.mood(finn),"Quiet");
+ assert.equal(finn.mem.length,0);
+ const copy=local(town).town;
+ assert.equal(T.mood(copy.people[1]),"Quiet");
+ const bad=structuredClone(copy);
+ bad.people[1].moodBand="Grumpy";
+ assert(!validImport(bad));
+ withRoll(.5,()=>{T.tick(town);T.tick(copy);});
+ assert.deepEqual(copy,town);
+ assert.equal(T.mood(finn),"Content");
+ assert.equal(finn.moodBand,undefined);
+ assert.deepEqual(finn.mem[0].shift,{tick:18,from:"Quiet",to:"Content",kind:"progress"});
+});
+
+test("a dispute, an apology and a milestone immediately cross even a narrow boundary",()=>{
+ for(const [kind,start,target,label] of [["dispute",57,45,"Uneasy"],["apology",49,65,"Content"]]){
+  const town=T.fresh();
+  town.people[2].mood=start;
+  withRoll(.99,()=>T.tick(town,{kind:kind==="apology"?"repair":kind,ids:[2,3],loc:"inn"}));
+  const resident=town.people[2];
+  assert(Math.abs(resident.mood-target)<2);
+  assert.equal(T.mood(resident),label);
+  assert.equal(resident.mem[0].shift.kind,kind);
+ }
+ const s=T.fresh(),finn=s.people[1];
+ Object.assign(finn,{mood:64,progress:99});
+ withRoll(.5,()=>T.tick(s));
+ assert(finn.mood>=85&&finn.mood<87);
+ assert.equal(T.mood(finn),"Delighted");
+ assert.equal(finn.mem[0].shift.kind,"achievement");
+});
+
+test("Mara takes a smaller hit only on consecutive stalls and Otto can settle back to Content",()=>{
+ const s=T.fresh();
+ withRoll(.99,()=>T.tick(s));
+ assert.equal(s.people[0].cause.delta,-16);
+ assert.equal(s.people[3].cause.delta,-12);
+ const copy=local(s).town;
+ withRoll(.99,()=>T.tick(copy));
+ assert.equal(copy.people[0].cause.delta,-12);
+ withRoll(.5,()=>T.tick(copy));
+ withRoll(.99,()=>T.tick(copy));
+ assert.equal(copy.people[0].cause.delta,-16);
+ const otto=s.people[3];
+ s.tick=45;otto.mood=44;
+ withRoll(.99,()=>{for(let i=0;i<15;i++)T.tick(s);});
+ assert.equal(T.mood(otto),"Content");
+ assert.equal(T.lastMoodChange(otto).to,"Content");
+});
+
+test("a silent opening can yield a single real work observation without an invented conversation",()=>{
+ const s=T.fresh();
+ withRoll(.5,()=>{T.tick(s);T.tick(s);});
+ assert(!s.outings);
+ const before=s.people.map(a=>a.progress);
+ withRoll(.5,()=>T.tick(s));
+ const note=s.outings[0],id=note.ids[0];
+ assert.equal(note.tick,19);
+ assert.equal(note.progress,true);
+ assert(s.people[id].progress>before[id]);
+ assert.equal(note.topic,s.people[id].activity);
+ assert.equal(note.loc,s.people[id].loc);
+ assert(!s.social&&!s.chats);
+ assert.deepEqual(local(s).town,s);
+ withRoll(.5,()=>{while(T.hour(s)<11.5)T.tick(s);});
+ assert.equal(s.outings.length,1);
+ assert(validImport(s));
+ note.topic="invented work";
+ assert(!validImport(s));
+ const quiet=T.fresh();
+ withRoll(.99,()=>{T.tick(quiet);T.tick(quiet);T.tick(quiet);});
+ assert(!quiet.outings);
+});

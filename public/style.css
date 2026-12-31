@@ -323,6 +323,8 @@
 /* Around Evermere. The map sets the height of the first row. */
 .map-scene{position:relative;min-width:0}
 .map-scene canvas{border-radius:inherit}
+/* The canvas draws its own selection ring and name. Keep native scrolling. */
+#map{-webkit-tap-highlight-color:transparent}
 #mapCues{position:absolute;inset:0;pointer-events:none}
 .map-cue{
  position:absolute;pointer-events:auto;transform:translate(-50%,-50%);display:grid;place-items:center;

@@ -120,6 +120,7 @@ Build these as separate PRs in the A/B/C order, with owner approval for each. Ke
 
 ##### 3B.3A — emotional simulation and mood balancing (current slice)
 
+- Preserve saved encounter outcomes when tuning temperaments. Smooth minor mood fluctuations while letting consequential events have immediate effects. Show the resulting mood in memories and date its cause in the profile. Let real work progress surface on otherwise quiet first mornings.
 - Explain mood changes in profiles and personal memories using actual influences. Keep routine changes out of Around Evermere. Give new arguments, apologies and some friendly moments four spoken lines alongside the consequences. Vary disputes by place and recent topics. Give the Evening Post more specific headlines and short accounts of real outcomes.
 - Let early risers and late walkers occasionally cross paths. Show occasional solo outings. Show the trip home before sleep or a nap, correct Otto’s detour, and include a resident selector for existing sandbox movement and inspection.
 

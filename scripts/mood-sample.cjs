@@ -32,7 +32,7 @@ for(let seed=1;seed<=20;seed++){
    rows[j][label]++;rows.at(-1)[label]++;
    if(p.activity==="napping at home")naps++;
    if(label==="Grumpy"&&since[j]===null&&i<93*48){since[j]=i;grumpy++;}
-   if(since[j]!==null&&p.mood>=45){
+   if(since[j]!==null&&["Quiet","Content","Delighted"].includes(label)){
     if(i-since[j]<=48)recovered++;
     since[j]=null;
    }

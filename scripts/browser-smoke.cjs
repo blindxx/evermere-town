@@ -71,7 +71,7 @@ async function checkLiveNavigation(browser,base){
  }finally{await page.close();}
 }
 async function checkView(browser,base,width,height,scope){
- const context=await browser.newContext({viewport:{width,height},reducedMotion:"reduce"});
+ const context=await browser.newContext({viewport:{width,height},hasTouch:width<781,reducedMotion:"reduce"});
  const page=await context.newPage(),apiCalls=[],errors=[];
  page.setDefaultTimeout(6500);
  try{
@@ -128,6 +128,19 @@ async function checkView(browser,base,width,height,scope){
   await page.screenshot({path:path.join(screenshots,width+"-town.png")});
   if(width<781){
    assert(await page.locator(".desktop-nav").isVisible());
+   const map=page.locator("#map");
+   assert.equal(await map.evaluate(el=>getComputedStyle(el).webkitTapHighlightColor),"rgba(0, 0, 0, 0)");
+   // Tap Finn on the rendered map. Return to Mara for the profile checks below.
+   await page.waitForFunction(()=>displayPos.some(p=>p.i===1));
+   const point=await map.evaluate(el=>{
+    const p=displayPos.find(p=>p.i===1),r=el.getBoundingClientRect();
+    return {x:p.x*r.width/1000,y:(p.y-17)*r.height/660};
+   });
+   await map.tap({position:point});
+   await page.waitForFunction(()=>document.querySelector("#residentButton1").getAttribute("aria-expanded")==="true");
+   assert.match(await page.locator("#mapHint").textContent(),/Following Finn/);
+   await page.locator("#residentButton0").click();
+   await page.locator('[data-mobile-tab="town"]').click();
    await page.locator("#quickProfile").click();
    assert(await page.locator("#profile").isVisible());
    await page.locator("#residentButton1").click();
@@ -477,10 +490,10 @@ async function checkView(browser,base,width,height,scope){
   if(width!==1024){
    // Replay a real seeded dispute, a choice to give space, and a repair.
    await page.evaluate(key=>{
-    const random=Math.random;let n=11;
+    const random=Math.random;let n=88;
     try{
      Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-     const town=Town.fresh();while(town.tick<601)Town.tick(town);town.paused=true;
+     const town=Town.fresh();while(town.tick<451)Town.tick(town);town.paused=true;
      town.traditions=["Teatime tales","Seed-swap afternoon","Fountain wishes","Whisperbank lantern walk","The shared loaf","The secret story circle"].map((name,i)=>({
       name,loc:["inn","garden","square","river","bakery","library"][i],every:2,first:1,hour:19,founders:[0,1],gatherings:18,last:3
      }));
@@ -570,10 +583,10 @@ async function checkView(browser,base,width,height,scope){
    // it to the center would cross the dock boundary and hide the button.
    if(width>=781)await toggle.evaluate(el=>el.scrollIntoView({block:"nearest",behavior:"instant"}));
    await toggle.click();assert(await feed.isVisible());
-   // Seed 1 naturally puts Finn and Pip at Whisperbank. Run the regular
+   // Seed 2 naturally puts Finn and Pip at Whisperbank. Run the regular
    // 1x clock over a five-minute boundary without clicking Step or Gather.
    const seed=await page.evaluate(key=>{
-    const random=Math.random;let n=1;
+    const random=Math.random;let n=2;
     try{
      Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
      const town=Town.fresh();while(town.tick<20)Town.tick(town);
@@ -701,6 +714,25 @@ async function checkView(browser,base,width,height,scope){
   await row.waitFor({state:"visible"});
   assert.doesNotMatch(await row.innerText(),/Recent|Now/);
   assert.equal(await page.evaluate(()=>window.qaLiveKeyReads),0);
+  assert.deepEqual(apiCalls,[]);assert.deepEqual(errors,[]);
+  // Exercise the same profile after a new shift and a reload.
+  await page.evaluate(key=>{
+   const town=Town.fresh();
+   town.people[3].mood=36;
+   Town.tick(town,{kind:"dispute",ids:[3,5],loc:"bakery"});
+   town.paused=true;
+   localStorage.setItem(key,JSON.stringify(town));
+  },key);
+  await page.reload();await ready();
+  if(width<781)await page.locator('[data-mobile-tab="residents"]').click();
+  await page.locator("#residentButton3").evaluate(el=>el.click());
+  assert.match(await page.locator(".mood-reason").innerText(),/Last mood change · Day 1 · 8:30 AM .*An argument weighed heavily/);
+  const memory=page.locator("#profile .memory-list li").first();
+  assert.match(await memory.innerText(),/Otto and Pip argued/);
+  assert.doesNotMatch(await memory.innerText(),/Uneasy to|weighed heavily|Both felt worse/);
+  assert.match(await memory.locator(".memory-shift").innerText(),/Became\s+😠\s+Grumpy/);
+  await memory.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+  await page.screenshot({path:path.join(screenshots,width+"-mood.png")});
   assert.deepEqual(apiCalls,[]);assert.deepEqual(errors,[]);
   console.log(width+"x"+height+": sandbox, layout, profile, guide, reload, catch-up, pause and reset passed.");
  }catch(error){
