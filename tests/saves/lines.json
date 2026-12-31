@@ -51,9 +51,9 @@
   {"topic":"discovered a smooth heart-shaped stone","lines":["Look at the shape of this one.","A heart! Turn it over.","Even the other side?","Even the other side."]}
  ],
  "amends":[
-  {"kind":"apology","bond":0,"lines":["I owe you an apology.","I'm listening.","I'm sorry. I could have been kinder.","It helps to hear you say that."]},
-  {"kind":"apology","bond":-20,"lines":["I'm sorry for my part in it.","I'm still upset.","I'll give you some room.","Thank you. I need that."]},
-  {"kind":"repair","bond":0,"lines":["I'm sorry about our argument.","I wish we'd talked it through.","Could we start again?","Let's take it slowly."]},
-  {"kind":"repair","bond":-20,"lines":["I'm sorry for my part in it.","I'm still upset.","I'll give you some room.","Thank you. I need that."]}
+  {"kind":"apology","bond":-10,"lines":["I owe you an apology.","I'm listening.","I'm sorry. I could have been kinder.","It helps to hear you say that."]},
+  {"kind":"apology","bond":-11,"lines":["I'm sorry for my part in it.","I'm still upset.","I'll give you some room.","Thank you. I need that."]},
+  {"kind":"repair","bond":-10,"lines":["I'm sorry about our argument.","I wish we'd talked it through.","Could we start again?","Let's take it slowly."]},
+  {"kind":"repair","bond":-11,"lines":["I'm sorry for my part in it.","I'm still upset.","I'll give you some room.","Thank you. I need that."]}
  ]
 }

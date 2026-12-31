@@ -14,7 +14,7 @@ Saved history is protected. Mood responses have versions, and `tests/saves.test.
 
 | # | Finding | Why it matters |
 | --- | --- | --- |
-| F2 | Sandbox saves use the loose `Town.valid`; live imports use the stricter `validImport` | They disagree on weather, events and missing fields. A sandbox save with an unknown event passes, and the next tick crashes |
+| F2 | Sandbox saves use the loose `Town.valid`; live imports use the stricter `validImport` | They disagree on weather, events and missing fields. A sandbox save with an unknown event passes, then soon crashes |
 | F3 | Clock catch-up, speed, pause, step and reset are written twice (`cloud-town.js`, `sandbox.js`); the five-minute tick appears a third time in `app.js` | A fix in one place can leave live and sandbox behaving differently |
 | F4 | Limits and thresholds are repeated as bare numbers: 6 residents, 48 ticks, 35 memories, 600 stories, 9 traditions, energy 17 | Easy to change one copy and miss another |
 | F5 | Display text acts as logic and as save data: "taking a lunch break", "sleeping at home", "taking a walk in the moonlight", and event notices matched by title | Rewording a label can change behavior or invalidate saves |
@@ -22,7 +22,7 @@ Saved history is protected. Mood responses have versions, and `tests/saves.test.
 | F7 | `app.js` holds cloud sync, sandbox controls, layout, profiles, newspaper, feed and map drawing, sharing about 35 top-level declarations | Any UI change needs wide reading and can affect unrelated areas |
 | F8 | Very dense lines: over 1,000 characters in `app.js` and `guide.js`, 7,000 in `style.css` | Unsafe edits, unreadable diffs, frequent merge conflicts |
 | F9 | Tests build the fake page four times and copy the seeded random generator in several files; one sandbox test covers dozens of behaviors; 13 checks match exact CSS spacing; three social tests rely on exact seeds and record numbers | Slow to extend, unclear failures when a rule changes, and the CSS checks block formatting |
-| F10 | `style.css` is ordered by phase, with 24 media blocks and at least nine class names that appear unused | Hard to find which rule wins |
+| F10 | `style.css` is ordered by phase, with 26 media blocks and at least nine class names that appear unused | Hard to find which rule wins |
 | F11 | `AGENTS.md`, `ROADMAP.md` and `README.md` total about 90 KB, with no file map. Finished phases are about 25 KB of the roadmap | High reading cost at the start of every session |
 
 ## Order

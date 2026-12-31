@@ -46,7 +46,11 @@ for(const [name,special] of Object.entries(towns))test("the saved "+name+" town 
  opens(town,name);
  // The live server continues a stored town without validating it first.
  let stored=raw,n=5;
- const db={async get(){return stored;},async compareAndSet(key,old,next){if(old!==stored)return false;stored=next;return true;}};
+ const db={
+  // Under any other key the live site would find nothing and start a new town.
+  async get(key){assert.equal(key,"evermere:shared-town:v1");return stored;},
+  async compareAndSet(key,old,next){assert.equal(key,"evermere:shared-town:v1");if(old!==stored)return false;stored=next;return true;}
+ };
  const random=Math.random;
  let later;
  try{
@@ -74,7 +78,8 @@ const effects={
 const unversioned={moment:[5,5],friends:[5,5],dispute:[-8,-6],rivals:[-8,-6],repair:[7,7],apology:[7,7]};
 function meeting(type,ids){
  const s=T.fresh(),kind={friends:"moment",rivals:"dispute",apology:"repair"}[type]||type;
- s.rel[T.pair(...ids)]={friends:35,rivals:-36}[type]??0;
+ // Bonds on both sides of each boundary.
+ s.rel[T.pair(...ids)]={moment:34,friends:35,dispute:-35,rivals:-36}[type]??0;
  withRandom(()=>.99,()=>{
   if(type==="repair")T.tick(s,{kind:"dispute",ids,loc:"garden"});
   T.tick(s,{kind,ids,loc:"garden"});
@@ -100,9 +105,10 @@ test("published mood changes stay valid for every resident, kind of meeting and 
 });
 
 test("published activities, event moments and held moods stay valid",()=>{
- const outing=(s,id,loc,topic,extra)=>{
+ const outing=(id,loc,topic,tick=20,extra={})=>{
+  const s=T.fresh();
   s.tick=68;
-  s.outings=[{kind:"outing",tick:20,id:"outing-20",ids:[id],loc,topic,...extra}];
+  s.outings=[{kind:"outing",tick,id:"outing-"+tick,ids:[id],loc,topic,...extra}];
   return s;
  };
  for(const [loc,topic,ids] of [
@@ -111,8 +117,8 @@ test("published activities, event moments and held moods stay valid",()=>{
   ["workshop","tinkering by lamplight",[3]],
   ["library","reading by lamplight",[4]],
   ["square","mapping the moonlit square",[5]]
- ])for(const id of ids)opens(outing(T.fresh(),id,loc,topic),topic);
- // A quiet first morning records one resident at work.
+ ])for(const id of ids)opens(outing(id,loc,topic),topic);
+ // A quiet first morning, from 9:30 to 11:30, records one resident at work.
  for(const [id,[loc,...work]] of [
   ["bakery","kneading dough","testing a honey loaf","packing warm rolls"],
   ["river","casting a line","watching kingfishers","comparing river stones"],
@@ -120,7 +126,7 @@ test("published activities, event moments and held moods stay valid",()=>{
   ["workshop","sorting brass gears","testing a contraption","sketching blueprints"],
   ["library","cataloguing books","writing town history","mending old pages"],
   ["square","drawing a treasure map","looking for lost buttons","inventing a game"]
- ].entries())for(const topic of work)opens(outing(T.fresh(),id,loc,topic,{progress:true}),topic);
+ ].entries())for(const topic of work)for(const tick of [19,23])opens(outing(id,loc,topic,tick,{progress:true}),topic);
  for(const [trigger,topic] of [
   ["rain","shared an umbrella and laughed at the puddles"],
   ["market","bought matching little wooden charms"],
@@ -144,6 +150,15 @@ test("published activities, event moments and held moods stay valid",()=>{
    assert.equal(T.mood(s.people[3]),moodBand);
   }
  }
+ // Weather now, and the weather that returns after a storm.
+ for(const weather of ["Clear","Cloudy","Mist","Rain"]){
+  const s=T.fresh();
+  s.weather=weather;
+  opens(s,weather);
+  s.weather="Rain";
+  s.event={id:"rain",until:s.tick+3,previousWeather:weather};
+  opens(s,"A storm after "+weather);
+ }
  // The reasons residents remember for a change of mood.
  for(const kind of ["setback","progress","achievement","solitude","loneliness","boredom","favorite","bustle",
   "rain","fatigue","rest","settling","moment","dispute","repair","apology"]){
@@ -152,6 +167,19 @@ test("published activities, event moments and held moods stay valid",()=>{
   if(kind!=="settling")a.cause={tick:s.tick,kind,delta:3};
   opens(s,"A change because of "+kind);
  }
+});
+
+test("a town filled to every published limit opens",()=>{
+ const {town}=decodeState(fs.readFileSync(path.join(folder,"3b2b.txt"),"utf8").trim());
+ const note=town.people[0].mem.find(m=>!m.socialId),place=town.traditions[0];
+ assert(note);
+ for(const a of town.people)while(a.mem.length<35)a.mem.push({...note});
+ while(town.news.length<600)town.news.push({id:1,day:1,hour:8,title:"Old news",body:"A quiet day.",kind:"Town news"});
+ while(town.traditions.length<9)town.traditions.push({...place,name:"Tradition "+town.traditions.length});
+ town.outings=Array.from({length:12},(_,i)=>({kind:"outing",tick:60+i*9,id:"outing-"+(60+i*9),ids:[1],loc:"inn",topic:"stopping for an early tea"}));
+ assert.equal(town.social.length,128);
+ assert.equal(town.chats.length,48);
+ opens(town,"A full town");
 });
 
 // Only topics are saved. The words come from the game each time, so an edited
