@@ -14,9 +14,9 @@ Evermere is an original, persistent, cozy town with stories worth following. Res
 ## Technical Director and handoffs
 - **Continuing work** ("Continue PR 12"): follow `docs/handoff.md`. The PR description holds the approved scope, status and next step; its short reading list replaces reading the full roadmap. Keep that description current and push at every meaningful step, so another platform can take over.
 - **Scott's go-ahead:** read his messages for meaning, not exact wording or spelling; no special phrases are needed. Build nothing until he gives a clear yes in any wording ("ok do it", "go for it", "fix that"). Ideas, questions and bug reports are discussion, not a go-ahead: keep a running list, suggest where each item fits, and save later ideas to the "Future ideas" issue (#11). A yes to a plan is not a yes to merge, deploy or touch the live town.
-- **Implementing work:** the request includes the Technical Director reviews, so do not wait to be asked. Before writing code, follow `docs/technical-director.md`: clearly requested minor fixes go ahead with a short final check; features and major changes get a scope review and a short plan, then wait for Scott's go-ahead. They end with a final review by an agent or session that did not write the code.
-- **Starting a phase:** do one Director check of the whole phase and get Scott's approval of the plan before its first piece.
-- `docs/technical-debt.md` is a proposal, not approved work. This section applies to work started after 3B.3A (PR 8).
+- **Implementing work:** the request includes the Technical Director reviews, so do not wait to be asked. Before writing code, follow `docs/technical-director.md`: clearly requested minor fixes go ahead with a short final check; features and major changes get a scope review, unless an approved phase plan already covers them, and a short plan, then wait for Scott's go-ahead. They end with a final review by an agent or session that did not write the code.
+- **Starting a phase:** the planning agent drafts one plan for the whole phase, a separate agent or session reviews it as Technical Director, and Scott approves it with any scope changes before the first piece. Do this once per phase; its pieces follow the approved plan.
+- `docs/technical-debt.md` is a ranked proposal. Only items in an approved phase plan are approved work.
 
 ## Code review guidelines
 
@@ -24,6 +24,7 @@ Evermere is an original, persistent, cozy town with stories worth following. Res
 - Redis is the authoritative shared live state. Flag changes that make browser-local state authoritative, silently reset saves, discard catch-up time, or diverge across devices.
 - Preserve atomic compare-and-set updates, retry idempotency and revision ordering. Flag a reproducible race, duplicated action, stale write, incorrect pause/speed accounting, or lost progress.
 - Preserve existing save/import compatibility unless an explicit, tested migration is provided. Validate imported and request data before changing persistent state.
+- Published mood responses, activity and topic wording, and conversation lines are save data. Add new ones and keep accepting the old. Never edit or rebuild a town in `tests/saves`, or an expected value in `tests/saves.test.js`, to make a test pass.
 - Keep the simulation's rules separate from decorative rendering. A visual animation must not advance the authoritative clock, fabricate a persistent interaction, or trigger extra writes. Phase 3B should connect visible social expressions to real recorded events, including participants, causes and consequences; future agent visit summaries must be grounded in those records, not invented.
 
 ### Security, participation and deployment

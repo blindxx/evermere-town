@@ -162,15 +162,15 @@ test("a month of cloud catch-up agrees with uninterrupted play across a sandbox 
  }finally{Math.random=random;}
 });
 
+// The published numbers themselves are fixed in saves.test.js.
 test("versioned responses survive retuning and reject altered history on both save paths",()=>{
  const town=T.fresh();
  withRoll(.99,()=>T.tick(town,{kind:"dispute",ids:[2,3],loc:"inn"}));
- const event=town.social.at(-1);
- assert.equal(event.response,2);
- assert.equal(event.moods[0][1],event.moods[0][0]-15);
+ const current=town.social.at(-1).response;
+ assert(Number.isInteger(current)&&current>1);
  const older=structuredClone(town),record=older.social.at(-1);
  record.response=1;
- record.moods[0][1]=record.moods[0][0]-12;
+ record.moods=record.moods.map(([mood],i)=>[mood,mood-[12,18][i]]);
  const previous=T.PEOPLE[2].temper;
  try{
   T.PEOPLE[2].temper=.95;
@@ -184,9 +184,9 @@ test("versioned responses survive retuning and reject altered history on both sa
   }
  }finally{T.PEOPLE[2].temper=previous;}
  withRoll(.99,()=>T.tick(older,{kind:"moment",ids:[2,3],loc:"garden"}));
- assert.deepEqual(older.social.slice(-2).map(e=>e.response),[1,2]);
+ assert.deepEqual(older.social.slice(-2).map(e=>e.response),[1,current]);
  assert(validImport(older));
- for(const version of [0,3,"1",null]){
+ for(const version of [0,9999,"1",null]){
   const invalid=structuredClone(older);
   invalid.social.at(-1).response=version;
   assert(!validImport(invalid));
@@ -214,12 +214,21 @@ test("ordinary boundary changes persist through reload until the resident clears
 });
 
 test("a dispute, an apology and a milestone immediately cross even a narrow boundary",()=>{
- for(const [kind,start,target,label] of [["dispute",57,45,"Uneasy"],["apology",49,65,"Content"]]){
-  const town=T.fresh();
-  town.people[2].mood=start;
-  withRoll(.99,()=>T.tick(town,{kind:kind==="apology"?"repair":kind,ids:[2,3],loc:"inn"}));
-  const resident=town.people[2];
-  assert(Math.abs(resident.mood-target)<2);
+ for(const [kind,boundary,from,label] of [["dispute",45,"Quiet","Uneasy"],["apology",65,"Quiet","Content"]]){
+  function meet(start){
+   const town=T.fresh();
+   town.people[2].mood=start;
+   withRoll(.99,()=>T.tick(town,{kind:kind==="apology"?"repair":kind,ids:[2,3],loc:"inn"}));
+   return town.people[2];
+  }
+  // Find a start that ends just past the boundary, whatever the size of the change.
+  const starts=Array.from({length:21},(_,i)=>45+i).filter(n=>T.mood({mood:n})===from);
+  const start=starts.find(n=>{
+   const past=(meet(n).mood-boundary)*(kind==="dispute"?-1:1);
+   return past>0&&past<2;
+  });
+  assert(start!==undefined,"No start in "+from+" ends just past "+boundary);
+  const resident=meet(start);
   assert.equal(T.mood(resident),label);
   assert.equal(resident.mem[0].shift.kind,kind);
  }
