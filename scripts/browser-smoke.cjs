@@ -254,7 +254,7 @@ async function checkObservatory(browser, base, width, height, scope) {
 // sideways. Returns how far the box moved, so that a check cannot pass by not moving.
 async function pinned(page, name) {
   const box = page.locator('.scroller[aria-label="' + name + '"]');
-  const [down, across, top, corner, row] = await box.evaluate((node) => {
+  const [down, across, top, corner, row, edge] = await box.evaluate((node) => {
     for (let n = node.closest("details"); n; n = n.parentElement.closest("details")) n.open = true;
     node.scrollTop = node.scrollLeft = 300;
     const frame = node.getBoundingClientRect(),
@@ -262,11 +262,14 @@ async function pinned(page, name) {
       first = node.querySelector("tbody th").getBoundingClientRect();
     const seen = [node.scrollTop, node.scrollLeft, head.top - frame.top];
     seen.push(head.left - frame.left, first.left - frame.left);
+    seen.push(getComputedStyle(node.querySelector("tbody th")).boxShadow);
     node.scrollTop = node.scrollLeft = 0;
     return seen;
   });
   if (down) assert(Math.abs(top) < 2, name + " keeps its column names");
   assert(Math.abs(corner) < 2 && Math.abs(row) < 2, name + " keeps its row names");
+  // A wide table can scroll sideways on a computer too, so the names always have an edge.
+  assert.notEqual(edge, "none", name + " marks where the row names end");
   return { down, across };
 }
 async function checkSimulated(page, width, sandboxCopy) {
