@@ -261,7 +261,7 @@ test("a long period is shown by the week with the same totals", () => {
   assert.equal(Trends.view(lines, { from: 1, to: 62 }).step, 1);
 });
 
-test("two periods are compared for each full day recorded", () => {
+test("two periods are compared for every 24 hours recorded", () => {
   const { lines } = lived(15),
     now = Trends.view(lines, { from: 9, to: 14 }),
     before = Trends.view(lines, { from: 6, to: 8 }),
@@ -303,6 +303,50 @@ test("two periods are compared for each full day recorded", () => {
   assert.match(Trends.text(now, before).join("\n"), /compared with Day 6 to Day 8[^]*Arguments: /);
 });
 
+test("a comparison tells of changed rules between its periods and of earlier gaps", () => {
+  const change = 9 * DAY + 20,
+    lines = lived(18)
+      .lines.filter(({ tick }) => tick < 3 * DAY + 10 || tick > 3 * DAY + 15)
+      .map((line) => ({ ...line, rules: line.tick < change ? "old" : "new" })),
+    view = (from, to) => Trends.view(lines, { from, to }),
+    told = (now, before) => Trends.compareNotes(now, before).join("\n");
+  assert.deepEqual(
+    Trends.notes(view(15, 18))
+      .join()
+      .match(/rules changed/),
+    null,
+  );
+  // Between the two, inside the earlier one, and whichever is chosen first.
+  for (const [now, before] of [
+    [view(15, 18), view(3, 6)],
+    [view(15, 18), view(8, 12)],
+    [view(3, 6), view(15, 18)],
+  ])
+    assert.match(told(now, before), /rules changed at Day 10, 10:00 AM, so differences can/);
+  // Rules that changed before or after both periods do not matter.
+  assert.doesNotMatch(told(view(15, 18), view(11, 14)), /rules/);
+  assert.doesNotMatch(told(view(5, 6), view(2, 3)), /rules/);
+  assert.match(
+    told(view(15, 18), view(3, 6)),
+    /Day 3 to Day 6: 186 half-hours recorded.* 6 half-hours missing in these days\.\nMissing: 6 half-hours from Day 4, 5:00 AM/,
+  );
+  assert.match(Trends.text(view(15, 18), view(3, 6)).join("\n"), /so differences can come/);
+  // A period that begins inside a gap does not claim a half-hour on both sides.
+  const inside = lines.filter(({ tick }) => tick < 4 * DAY || tick > 4 * DAY + 9);
+  assert.match(
+    Trends.notes(Trends.view(inside, { from: 5, to: 5 }))[0],
+    /^Day 5: 38 half-hours recorded, from Day 5, 5:00 AM .* 10 half-hours missing in these days\.$/,
+  );
+  assert.deepEqual(Trends.text(view(5, 5), null, ["Another town."]).slice(0, 2), [
+    "## Trends: Day 5",
+    "- Another town.",
+  ]);
+});
+
+test("a day's mood is written with its lowest and highest", () => {
+  assert.equal(Trends.moods({ mood: 61.4, low: 20, high: 90.6 }), "61 (20 to 91)");
+});
+
 test("the first recorded half-hour alone can be shown", () => {
   const line = lived(1).lines.at(-1),
     v = Trends.view([line], { from: T.day(line), to: T.day(line) });
@@ -321,7 +365,10 @@ test("lines read the same from storage and from the inspection API", () => {
 test("the report in a terminal follows a simulated town over its days", () => {
   const text = run(["--seed", "3", "--days", "30", "--for", "Otto,Pip"]);
   assert.match(text, /## Trends: Day 1 to Day 31\n- .*1440 half-hours recorded.*None missing/);
-  assert.match(text, /### Average mood by week\n- Day 1 to Day 7 \(in part\): Otto \d+, Pip \d+\n/);
+  assert.match(
+    text,
+    /### Average mood by week \(lowest to highest\)\n- Day 1 to Day 7 \(in part\): Otto \d+ \(\d+ to \d+\), Pip \d+ \(\d+ to \d+\)\n/,
+  );
   assert.match(text, /- Otto and Pip: .* → .*midnight drift/);
   assert.match(text, /activities and bonds: 1440 half-hours, all that it lived/);
   assert(text.indexOf("## Trends") < text.indexOf("## Residents now"));

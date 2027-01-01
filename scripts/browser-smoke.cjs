@@ -294,10 +294,10 @@ async function checkSimulated(page, width, sandboxCopy) {
   assert.match(said, /^Day 14: mood \d+ \(\d+ to \d+\), energy \d+$/);
   await page.mouse.move(0, 0);
   assert.match(await chart.locator(".reading").innerText(), /^average mood/);
-  await trends.getByText("Average mood and energy by day as a table").click();
+  await trends.getByText("Average mood (lowest to highest) and energy by day as a table").click();
   const row = trends.locator("tr", { has: page.getByRole("rowheader", { name: "Day 14" }) });
   const cells = await row.first().locator("td").allTextContents();
-  assert.deepEqual(cells.slice(0, 2), [/mood (\d+)/.exec(said)[1], /energy (\d+)/.exec(said)[1]]);
+  assert.deepEqual(cells.slice(0, 2), [/mood (.+),/.exec(said)[1], /energy (\d+)/.exec(said)[1]]);
   await trends.screenshot({ path: path.join(screenshots, width + "-observatory-trends.png") });
 
   // Comparing, choosing days and choosing a neighbor all follow through to the copy.
@@ -395,6 +395,7 @@ async function checkLiveObservatory(browser, base) {
   let hold = null,
     holdPages = null,
     pagesFail = 0,
+    failFrom = 0,
     revoked = false;
   try {
     await page.route("**/deployment-mode.js", (r) =>
@@ -417,7 +418,7 @@ async function checkLiveObservatory(browser, base) {
             ? { status: 401, json: { error: "A town inspection key is required." } }
             : part === "summary"
               ? { json: snapshot }
-              : pagesFail
+              : pagesFail && Number(part) >= failFrom
                 ? { status: pagesFail, json: { error: "Not now." } }
                 : { json: pageOf(Number(part)) },
         )
@@ -498,14 +499,33 @@ async function checkLiveObservatory(browser, base) {
     const first = parts().lastIndexOf("summary");
     assert.deepEqual(parts().slice(first), ["summary", "0", "1"]);
     const seen = await trends.innerText();
-    assert.match(seen, /51 half-hours missing between them/);
+    assert.match(seen, /51 half-hours missing in these days/);
     assert.match(seen, /Missing: 48 half-hours from Day 9, 12:00 AM; 3 half-hours from Day 10/);
     assert.match(seen, /rules changed at Day 1[23]/);
     assert.match(seen, /In real time, /);
     assert(await page.locator("#townChoice").isHidden());
     assert((await trends.locator(".chart .missing").count()) >= 29);
     assert((await trends.locator(".chart .rules").count()) >= 29);
+    // Days recorded in part are left open on lines, and say so when read.
+    const mara = trends.locator(".chart").first(),
+      across = await (await mara.scrollIntoViewIfNeeded(), mara.locator("svg").boundingBox());
+    assert.equal(await mara.locator(".open").count(), 4);
+    await page.mouse.move(across.x + across.width * 0.99, across.y + 20);
+    assert.match(await mara.locator(".reading").innerText(), /^Day 13 \(in part\): mood /);
+    await page.mouse.move(0, 0);
     await trends.screenshot({ path: path.join(screenshots, "live-observatory-trends.png") });
+    // One day alone still shows its range and averages.
+    await page.locator("#period").selectOption("pick");
+    await page.locator("#from").fill("8");
+    await page.locator("#to").fill("8");
+    await page.locator("#to").blur();
+    await settled(/Day 8: 48 half-hours recorded/);
+    assert.equal(await mara.locator(".dot").count(), 2);
+    assert((await mara.locator(".band").evaluate((node) => node.getBBox().width)) > 1);
+    await trends
+      .locator(".group")
+      .first()
+      .screenshot({ path: path.join(screenshots, "live-observatory-day.png") });
     await page.locator("#period").selectOption("all");
     await settled(/Day 1 to Day 13: /);
     assert.deepEqual(parts().slice(first), ["summary", "0", "1", "2", "3", "4"]);
@@ -523,7 +543,66 @@ async function checkLiveObservatory(browser, base) {
     await compared(page);
     assert.match(await trends.innerText(), /could not be read this time/);
     assert.match(await page.locator("#about").innerText(), /Live town/);
-    pagesFail = 0;
+    // Older pages that fail are told on the page and in the copy, until days are
+    // chosen that do not need them.
+    const copied = async () => {
+      await page.evaluate(() => {
+        window.qaCopies = [];
+        navigator.clipboard.writeText = async (text) => void window.qaCopies.push(text);
+      });
+      await page.locator("#copy").click();
+      await page.waitForFunction(() => window.qaCopies.length);
+      return page.evaluate(() => window.qaCopies[0]);
+    };
+    failFrom = 1;
+    await read();
+    await compared(page);
+    await page.waitForFunction(() =>
+      /Older days could not be read/.test(document.querySelector("#trendStatus").textContent),
+    );
+    assert.match(await copied(), /## Trends: .*\n- Older days could not be read this time/);
+    await page.locator("#period").selectOption("pick");
+    await page.locator("#from").fill("12");
+    await page.locator("#to").fill("13");
+    await page.locator("#to").blur();
+    await settled(/Day 12 to Day 13: /);
+    assert.doesNotMatch(await copied(), /could not be read/);
+    pagesFail = failFrom = 0;
+    await page.locator("#period").selectOption("7");
+
+    // Just after a reset nothing is recorded, so an earlier town is never shown as
+    // this one, and it says so when it is chosen.
+    snapshot.history.world = 2;
+    await read();
+    await compared(page);
+    await page.waitForFunction(() =>
+      /Nothing has been recorded since the latest reset/.test(
+        document.querySelector("#trendStatus").textContent,
+      ),
+    );
+    assert.equal(await page.locator("#trendBody").innerText(), "");
+    assert.match(await copied(), /## Trends\n- No trends were on the page/);
+    const towns = () => page.locator("#which option").allTextContents();
+    assert.match((await towns()).join("|"), /^This town: nothing yet\|Before a reset .*Day 13/);
+    await page.locator("#which").selectOption("1");
+    await settled(/Day 7 to Day 13: /);
+    assert.match(await page.locator("#trendBody .warning").innerText(), /from another town/);
+    assert.match(await copied(), /## Trends: Day 7 to Day 13\n- These days are from another town/);
+    // Reading again, or coming from a simulated town, starts with this one.
+    await read();
+    await compared(page);
+    assert.equal(await page.locator("#which").inputValue(), "2");
+    await page.getByLabel("Simulated town").check();
+    await page.locator("#length").fill("2");
+    await read();
+    await compared(page);
+    assert.equal(await page.locator("#which").inputValue(), "0");
+    await page.getByLabel("Live town").check();
+    snapshot.history.world = 1;
+    await read();
+    await compared(page);
+    await settled(/Day 7 to Day 13: /);
+    assert.equal(await page.locator("#trendBody .warning").count(), 0);
     // A town whose latest half-hours never reached its history says so at the top.
     snapshot.history = history(snapshot.town.tick - 3);
     await read();

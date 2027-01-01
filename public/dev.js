@@ -22,7 +22,8 @@
     history = null;
   // Kept by hand, because clearing the report takes them off the page.
   const trendPanel = $("trends"),
-    trendBody = $("trendBody");
+    trendBody = $("trendBody"),
+    trendControl = (id) => trendPanel.querySelector("#" + id);
 
   function el(tag, className, ...children) {
     const node = document.createElement(tag);
@@ -35,7 +36,9 @@
   const say = (text) => ($("status").textContent = text);
   const source = () => document.querySelector("[name=source]:checked").value;
 
-  function clear() {
+  // Reading the same source again keeps the chosen days. Otherwise nothing of the
+  // last town stays, not even in a hidden control.
+  function clear(again = false) {
     turn++;
     request?.abort();
     request = town = compared = history = null;
@@ -43,6 +46,12 @@
     $("report").hidden = $("manual").hidden = true;
     $("sections").replaceChildren();
     trendBody.replaceChildren();
+    trendControl("which").replaceChildren();
+    trendControl("trendStatus").textContent = "";
+    if (!again) {
+      trendControl("period").value = "7";
+      for (const id of ["from", "to", "against", "from2", "to2"]) trendControl(id).value = "";
+    }
     $("manualText").value = $("copied").textContent = "";
     say("");
     return turn;
@@ -101,7 +110,10 @@
     const { status, data } = await ask("summary", sent);
     if (mine !== turn) return;
     if (status !== 200) {
-      if (status === 401 || status === 403) setKey("");
+      if (status === 401 || status === 403) {
+        clear();
+        setKey("");
+      }
       say(refusal(status, data));
       return;
     }
@@ -123,7 +135,14 @@
         observedAt: data.observedAt,
         history: data.history,
       },
-      { lines: [], page: 0, more: !!data.history?.kept, trouble: !!data.history?.unavailable },
+      {
+        // Which of the towns in the history is the one on this page.
+        world: data.history?.world ?? 0,
+        lines: [],
+        page: 0,
+        more: !!data.history?.kept,
+        trouble: !!data.history?.unavailable,
+      },
     );
   }
   // Run a little at a time, so the page stays responsive.
@@ -156,7 +175,7 @@
           seed,
           lines: work.lines.length,
         },
-        { lines: work.lines, more: false },
+        { world: 0, lines: work.lines, more: false },
       );
     });
   }
@@ -435,9 +454,23 @@
   // Which town and which days Trends shows, from its controls and what has been
   // read. problem says what to change when they make no sense.
   function wanted() {
-    const towns = Trends.towns(history.lines),
-      shown = towns.find((t) => String(t.world) === $("which").value) || towns[0];
-    if (!shown) return { towns };
+    const { world } = history,
+      towns = Trends.towns(history.lines);
+    // Just after a reset or import, only an earlier town has a history. Never show
+    // it as this one.
+    if (!towns.some((t) => t.world === world)) {
+      towns.push({ world, lines: [] });
+      towns.sort((a, b) => b.world - a.world);
+    }
+    const shown =
+      towns.find((t) => String(t.world) === $("which").value) ||
+      towns.find((t) => t.world === world);
+    if (!shown.lines.length)
+      return {
+        towns,
+        shown,
+        problem: "Nothing has been recorded since the latest reset or import.",
+      };
     const first = Town.day(shown.lines[0]),
       last = Town.day(shown.lines.at(-1)),
       days = (from, to) => {
@@ -551,8 +584,10 @@
   function trendCharts(v) {
     const weekly = v.step > 1,
       unit = weekly ? "week" : "day",
-      pale = (b) => b.recorded < v.step * Trends.DAY,
-      partly = v.buckets.some((b) => b.recorded && pale(b)),
+      partly = (b) => b.recorded < b.due,
+      some = v.buckets.some((b) => b.recorded && partly(b)),
+      // An open dot on lines, and a paler column for counts.
+      open = some ? [["part", "Recorded only in part"]] : [],
       gone = v.buckets.some((b) => !b.recorded),
       shared = [
         ...(gone ? [["missing", "Not recorded"]] : []),
@@ -570,7 +605,7 @@
               caption,
               [weekly ? "Week" : "Day", ...heads],
               v.buckets.map((b, i) => [
-                b.name + (b.recorded && pale(b) ? " (in part)" : ""),
+                b.name + (b.recorded && partly(b) ? " (in part)" : ""),
                 ...cells(i),
               ]),
             ),
@@ -596,6 +631,7 @@
           ["mood", "Average mood"],
           ["band", "Lowest to highest mood"],
           ["energy", "Average energy"],
+          ...open,
           ...shared,
         ),
         el(
@@ -609,6 +645,7 @@
               lo: 0,
               hi: 100,
               ticks: [0, 50, 100],
+              partly,
               band: {
                 low: a.buckets.map((b) => b && b.low),
                 high: a.buckets.map((b) => b && b.high),
@@ -619,24 +656,19 @@
               })),
               read: (i) => {
                 const b = a.buckets[i];
-                return (
-                  "mood " +
-                  Trends.whole(b.mood) +
-                  " (" +
-                  Trends.whole(b.low) +
-                  " to " +
-                  Trends.whole(b.high) +
-                  "), energy " +
-                  Trends.whole(b.energy)
-                );
+                return "mood " + Trends.moods(b) + ", energy " + Trends.whole(b.energy);
               },
             }),
           ),
         ),
         byDay(
-          "Average mood and energy by " + unit,
+          "Average mood (lowest to highest) and energy by " + unit,
           v.people.flatMap((a) => [a.name + " mood", a.name + " energy"]),
-          (i) => v.people.flatMap((a) => [value(a.buckets[i]?.mood), value(a.buckets[i]?.energy)]),
+          (i) =>
+            v.people.flatMap((a) => [
+              value(a.buckets[i], Trends.moods),
+              value(a.buckets[i]?.energy),
+            ]),
         ),
       ),
       topic(
@@ -648,7 +680,11 @@
       topic(
         "bonds",
         "Bonds by " + unit,
-        legend(["bond", "Score at the end of each " + unit + ", from −100 to 100"], ...shared),
+        legend(
+          ["bond", "Score at the end of each " + unit + ", from −100 to 100"],
+          ...open,
+          ...shared,
+        ),
         el(
           "div",
           "charts",
@@ -667,6 +703,7 @@
               lo: -100,
               hi: 100,
               ticks: [-100, 0, 100],
+              partly,
               lines: [{ className: "bond", values: bond.buckets }],
               read: (i) => R.num(bond.buckets[i]),
             }),
@@ -683,7 +720,7 @@
         "Encounters by " + unit,
         legend(
           ["count", "Number each " + unit],
-          ...(partly ? [["count pale", "Recorded only in part"]] : []),
+          ...(some ? [["count pale", "Recorded only in part"]] : []),
           ...shared,
         ),
         el(
@@ -697,13 +734,13 @@
                 " in all" +
                 (v.recorded < Trends.DAY
                   ? ""
-                  : ", " + R.num(Trends.perDay(kind, v)) + " for each full day recorded"),
+                  : ", " + R.num(Trends.perDay(kind, v)) + " for every 24 hours recorded"),
               buckets: v.buckets,
               lo: 0,
               hi: busiest,
               ticks: [0, busiest / 2, busiest],
               columns: kind.buckets,
-              pale,
+              partly,
               read: (i) => String(kind.buckets[i]),
             }),
           ),
@@ -725,7 +762,7 @@
           name,
           name,
           i < 2,
-          scroller(
+          wide(
             name,
             grid(
               name,
@@ -761,11 +798,15 @@
     const { towns, shown, now, before, problem } = wanted();
     $("townChoice").hidden = towns.length < 2;
     $("which").replaceChildren(
-      ...towns.map((t, i) => {
+      ...towns.map((t) => {
         const option = choice(
           String(t.world),
-          (i ? "Before a reset or import: " : "This town: ") +
-            Trends.days(Town.day(t.lines[0]), Town.day(t.lines.at(-1))),
+          (t.world === history.world
+            ? "This town: "
+            : (t.world < history.world ? "Before" : "After") + " a reset or import: ") +
+            (t.lines.length
+              ? Trends.days(Town.day(t.lines[0]), Town.day(t.lines.at(-1)))
+              : "nothing yet"),
         );
         option.selected = t === shown;
         return option;
@@ -776,15 +817,20 @@
       old = before && Trends.view(shown.lines, { ...before, chosen: chosen() });
     $("trendStatus").textContent = reading
       ? "Reading older days…"
-      : history.trouble
+      : history.trouble && !enough()
         ? "Older days could not be read this time. Choose Read town to try again."
         : "";
     trendBody.replaceChildren(
+      ...earlier(shown).map((text) => el("p", "warning", text)),
       ...Trends.notes(v).map((text) => el("p", "note", text)),
       ...(old && v.recorded ? trendComparison(v, old) : []),
       ...(v.recorded ? trendCharts(v) : []),
     );
   }
+  const earlier = (shown) =>
+    shown.world === history.world
+      ? []
+      : ["These days are from another town, not the one in the rest of this report."];
   // The chosen days as text, for the copied report.
   function trendText() {
     if (!history) return [];
@@ -793,14 +839,20 @@
       return ["## Trends", "- No trends were on the page when this was copied."];
     const view = (days) =>
       Trends.view(shown.lines, { ...days, chosen: chosen(), daily: Trends.DAILY_TEXT });
-    return Trends.text(view(now), before && view(before));
+    return Trends.text(view(now), before && view(before), [
+      ...earlier(shown),
+      ...(history.trouble && !enough()
+        ? ["Older days could not be read this time, so days shown as not recorded may exist."]
+        : []),
+    ]);
   }
   for (const id of ["which", "period", "from", "to", "against", "from2", "to2"])
     $(id).onchange = () => {
       if (!history) return;
       // Start choosing from the days on the page.
-      if (id === "period" && $(id).value === "pick" && !$("from").value) {
-        const last = Town.day(wanted().shown.lines.at(-1));
+      const newest = wanted().shown.lines.at(-1);
+      if (newest && $("period").value === "pick" && !$("from").value && !$("to").value) {
+        const last = Town.day(newest);
         $("to").value = last;
         $("from").value = Math.max(1, last - 6);
       }
@@ -810,7 +862,7 @@
 
   $("reader").onsubmit = (event) => {
     event.preventDefault();
-    const mine = clear();
+    const mine = clear(true);
     if (live && source() === "live") readLive(mine);
     else if (source() === "simulated") readSimulated(mine);
     else readSandbox();

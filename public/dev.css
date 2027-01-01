@@ -247,6 +247,12 @@ summary h3 {
 .legend .missing {
   background: var(--missing);
 }
+.legend .part {
+  width: 10px;
+  height: 10px;
+  border: 2px solid #56655d;
+  border-radius: 50%;
+}
 .legend .rules {
   width: 0;
   height: 14px;
@@ -339,6 +345,10 @@ summary h3 {
 }
 .chart .dot {
   stroke-width: 8;
+}
+.chart .open {
+  stroke: #fffdf5;
+  stroke-width: 4;
 }
 .chart .band {
   fill: var(--mood);

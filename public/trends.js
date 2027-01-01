@@ -180,16 +180,16 @@
 
     // What is missing between two recorded half-hours, and where the rules changed.
     const gaps = [],
-      rules = [];
+      changes = [];
     lines.forEach((line, i) => {
       const last = lines[i - 1];
       if (!last) return;
       const first = Math.max(last.tick + 1, start(from)),
         end = Math.min(line.tick, start(to + 1));
       if (end > first) gaps.push({ from: first, count: end - first });
-      if (line.rules !== last.rules && dayOf(line) >= from && dayOf(line) <= to)
-        rules.push(line.tick);
+      if (line.rules !== last.rules) changes.push(line.tick);
     });
+    const rules = changes.filter((tick) => T.day({ tick }) >= from && T.day({ tick }) <= to);
     return {
       from,
       to,
@@ -218,14 +218,18 @@
       kinds,
       gaps,
       rules,
+      // Every change in this town's history, because one between two periods matters
+      // when they are compared.
+      changes,
       first: inside[0],
       last: inside.at(-1),
     };
   }
-  const perDay = (kind, v) => (kind.total / v.recorded) * DAY;
+  const moods = (b) => whole(b.mood) + " (" + whole(b.low) + " to " + whole(b.high) + ")",
+    perDay = (kind, v) => (kind.total / v.recorded) * DAY;
 
-  // Two periods side by side. They can differ in length, so counts are for each
-  // full day recorded. Less than a day says too little about either.
+  // Two periods side by side. They can differ in length, so counts are for every 24
+  // hours recorded. Less than a day says too little about either.
   function compare(now, before) {
     if (now.recorded < DAY || before.recorded < DAY) return null;
     const row = (name, a, b, show = num) => ({
@@ -241,7 +245,7 @@
     };
     return [
       {
-        name: "Encounters for each full day recorded",
+        name: "Encounters for every 24 hours recorded",
         rows: now.kinds.map((kind, i) =>
           row(kind.name, perDay(kind, now), perDay(before.kinds[i], before)),
         ),
@@ -265,38 +269,48 @@
     ];
   }
 
+  // How much of a period is there, and what is not.
+  function covered(v) {
+    const missing = v.gaps.reduce((n, gap) => n + gap.count, 0);
+    return (
+      v.name +
+      ": " +
+      times(v.recorded, "half-hour") +
+      " recorded, from " +
+      when(v.first.tick) +
+      " to " +
+      when(v.last.tick) +
+      ". " +
+      // A gap can also lie before the first of them or after the last.
+      (missing
+        ? times(missing, "half-hour") + " missing in these days."
+        : "None missing between them.")
+    );
+  }
+  const gone = (v) =>
+      v.gaps.length
+        ? [
+            "Missing: " +
+              v.gaps
+                .slice(0, 5)
+                .map((gap) => times(gap.count, "half-hour") + " from " + when(gap.from))
+                .join("; ") +
+              (v.gaps.length > 5 ? "; and " + times(v.gaps.length - 5, "more gap") : "") +
+              ".",
+          ]
+        : [],
+    changed = (ticks, more = "") =>
+      ticks.length
+        ? ["The town’s rules changed at " + ticks.map(when).join(" and ") + more + "."]
+        : [];
   // What the numbers rest on. Shared by the page and the copied text.
   function notes(v) {
     if (!v.recorded) return ["No half-hours are recorded for " + v.name + "."];
-    const list = [],
-      missing = v.gaps.reduce((n, gap) => n + gap.count, 0);
-    list.push(
-      v.name +
-        ": " +
-        times(v.recorded, "half-hour") +
-        " recorded, from " +
-        when(v.first.tick) +
-        " to " +
-        when(v.last.tick) +
-        ". " +
-        (missing ? times(missing, "half-hour") : "None") +
-        " missing between them.",
-    );
+    const list = [covered(v)];
     // A simulated town has no real time.
     if (v.first.at)
       list.push("In real time, " + R.stamp(v.first.at) + " to " + R.stamp(v.last.at) + ".");
-    if (v.gaps.length)
-      list.push(
-        "Missing: " +
-          v.gaps
-            .slice(0, 5)
-            .map((gap) => times(gap.count, "half-hour") + " from " + when(gap.from))
-            .join("; ") +
-          (v.gaps.length > 5 ? "; and " + times(v.gaps.length - 5, "more gap") : "") +
-          ".",
-      );
-    if (v.rules.length)
-      list.push("The town’s rules changed at " + v.rules.map(when).join(" and ") + ".");
+    list.push(...gone(v), ...changed(v.rules));
     const some = v.buckets.filter((b) => b.recorded && b.recorded < b.due);
     if (some.length)
       list.push(
@@ -314,9 +328,19 @@
     if (!before.recorded) return ["No half-hours are recorded for " + before.name + "."];
     if (now.recorded < DAY || before.recorded < DAY)
       return ["Each period needs at least one full day recorded before they can be compared."];
-    const list = [
-      now.name + " against " + before.name + ". Time is compared in points of a percentage.",
-    ];
+    // A change of the rules counts from the first day compared to the last, so one
+    // that lies between the two periods is told as well.
+    const first = Math.min(now.first.tick, before.first.tick),
+      last = Math.max(now.last.tick, before.last.tick),
+      list = [
+        now.name + " against " + before.name + ". Time is compared in points of a percentage.",
+        covered(before),
+        ...gone(before),
+        ...changed(
+          now.changes.filter((tick) => tick > first && tick <= last),
+          ", so differences can come from that",
+        ),
+      ];
     if ([now, before].some((v) => v.recorded < (v.to - v.from + 1) * DAY))
       list.push(
         "At least one period has days recorded only in part, so small differences can come from the hours that are missing.",
@@ -333,9 +357,10 @@
       .map(([name, by]) => name + " " + signed(by))
       .join(", ") || "nothing moved it";
 
-  // The same facts as lines of plain text, for the copied report.
-  function text(v, before = null) {
-    const out = ["## Trends: " + v.name, ...notes(v).map((note) => "- " + note)];
+  // The same facts as lines of plain text, for the copied report. remarks are what
+  // the page says above them.
+  function text(v, before = null, remarks = []) {
+    const out = ["## Trends: " + v.name, ...[...remarks, ...notes(v)].map((note) => "- " + note)];
     if (v.recorded) {
       const add = (title, lines) => out.push("", "### " + title, ...lines),
         by = v.step > 1 ? "week" : "day",
@@ -356,11 +381,14 @@
               ": " +
               v.people.map((a, n) => a.name + " " + part(row.shares[n])).join(", "),
           );
-      for (const key of ["mood", "energy"])
-        add(
-          "Average " + key + " by " + by,
-          table((i) => v.people.map((a) => a.name + " " + whole(a.buckets[i][key]))),
-        );
+      add(
+        "Average mood by " + by + " (lowest to highest)",
+        table((i) => v.people.map((a) => a.name + " " + moods(a.buckets[i]))),
+      );
+      add(
+        "Average energy by " + by,
+        table((i) => v.people.map((a) => a.name + " " + whole(a.buckets[i].energy))),
+      );
       add("Share of time by place", use(v.places));
       add("Share of time by activity", use(v.activities));
       add(
@@ -406,6 +434,7 @@
     towns,
     view,
     perDay,
+    moods,
     compare,
     notes,
     compareNotes,

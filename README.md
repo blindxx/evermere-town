@@ -91,8 +91,8 @@ This repository is public. Never commit an export or report of the live town, or
 - **Days** covers the latest 7, 14, 30 or 60 town days, everything recorded, or days you choose. More than 62 days are shown a week at a time, and copied text turns to weeks after 21.
 - It shows average moods and energy, with the lowest and highest mood, time by place and activity, each bond, and encounters by kind. Each chart has a table of the same numbers. Point at a chart, or tap it, to read one day.
 - A bond's change is split into encounters, gatherings and midnight drift. Anything left over happened while nothing was recorded, and is listed as **not recorded**.
-- **Compare with** sets two periods side by side. Encounters are counted for each full day recorded, because periods can differ in length, and both need at least one full day.
-- Missing half-hours are listed, break the lines and leave a gray band. Days recorded only in part have paler columns. A dashed line marks a change of the town's rules. After a reset or import, **Town** chooses which one to show.
+- **Compare with** sets two periods side by side. Encounters are averaged for every 24 town hours recorded, because periods can differ in length, and both need at least one full day. Gaps in the other period are listed, and so is a change of rules anywhere between the first and last day compared.
+- Missing half-hours are listed, break the lines and leave a gray band. Days recorded only in part have an open dot or a paler column, and say "in part" in tables. A dashed line marks a change of the town's rules. Trends starts with the town as it is now. After a reset or import, **Town** can choose an earlier one, which is then named as another town.
 - **Read town** reads the latest 60 town days, about 2 MB. Older ones are read, once, only when the chosen days need them.
 
 ### Recorded history
