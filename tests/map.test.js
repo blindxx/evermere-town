@@ -220,8 +220,10 @@ function shapes(calls, wanted) {
 }
 test("a skipped stone lands on the water, never on the dock or the boat", () => {
   const look = alone(),
-    { bank } = globalThis.TownMotion.PLACES.river;
-  for (const spot of bank.flat()) {
+    { bank, dock: pier } = globalThis.TownMotion.PLACES.river,
+    spots = [...bank, ...pier].flat().filter((spot) => spot.length === 3),
+    counts = [];
+  for (const spot of spots) {
     const [x, y] = spot,
       landed = new Set();
     for (let time = 0; time < 1430; time += 10) {
@@ -240,11 +242,13 @@ test("a skipped stone lands on the water, never on the dock or the boat", () => 
               Math.abs(ring.y - other.y) > ring.h + other.h,
             [x, y] + ": " + JSON.stringify(ring),
           );
-        assert(ring.y - ring.h > 536, "on the sand");
+        assert(ring.y - ring.h > 536 && ring.y + ring.h < 597, "on the sand");
       }
     }
-    assert.equal(landed.size, 3);
+    counts.push(landed.size);
   }
+  // From the end of the dock no open water is in reach, so nothing is shown landing.
+  assert.deepEqual(counts, [3, 3, 3, 3, 3, 0]);
 });
 test("the river's moving highlights pass under the dock and the boat", () => {
   const order = colors(alone()(0, ""));

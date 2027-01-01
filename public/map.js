@@ -684,11 +684,13 @@
       ellipse(c, 12, -9 + sway * 0.5, 4.2, 3, "#9aa4a8", "#5f686c");
       ellipse(c, 11, -10 + sway * 0.5, 1.5, 0.8, "#d3dadb");
     },
-    skips(c, sway, t) {
+    skips(c, sway, t, y) {
       ITEMS.pebble(c, sway);
+      // No open water is in reach from the end of the dock, so only the stone shows there.
+      if (y > 570) return;
       // Out across the river, one after another, short of the dock and the boat.
       const at = (t * 0.0007) % 1;
-      [...pts(17, 19, 21, 26), [26, 31]].forEach(([x, y], k) => {
+      [...pts(21, 19, 24, 26), [27, 31]].forEach(([x, y], k) => {
         const age = at * 4 - k;
         if (age > 0 && age < 1.6)
           ellipse(c, x, y, 2 + age * 4, 1 + age * 1.6, "#0000", "#f3fbf6cc", 1.2);
@@ -883,7 +885,7 @@
       c.save();
       c.translate(x, y);
       c.scale(k ? -side : side, 1);
-      ITEMS[item](c, sway, t);
+      ITEMS[item](c, sway, t, y);
       c.restore();
     });
   }
