@@ -19,6 +19,8 @@ let connected = false,
   queue = Promise.resolve(),
   backlog = 0,
   sandboxStore = null;
+// What the sandbox tools hold neighbors to. This page alone knows it, and it is never saved.
+const held = {};
 if (!sandboxMode)
   try {
     accessKey = sessionStorage.getItem(SESSION_KEY) || "";
@@ -154,6 +156,7 @@ const unreadable = () =>
 function adoptSandboxSnapshot(result) {
   if (!result.changed) return;
   cues.clear();
+  TownSandbox.letGo(held);
   s = result.town || Town.fresh();
   positions = TownMotion.create(s.people, LOC);
   refresh();
@@ -187,6 +190,7 @@ function persistSandbox() {
 function refreshEncounterControl() {
   const catchingUp = TownSandbox.pendingTicks(s, Date.now()) > 0;
   $("devStage").disabled = $("devNextEncounter").disabled = s.paused || catchingUp;
+  for (const id of ["devHold", "devFeelings", "devBond"]) $(id).disabled = catchingUp;
   $("encounterHelp").textContent = catchingUp
     ? "Town catching up… Jump will be available when caught up."
     : "Advances and saves up to one town day. Resume the clock first if paused.";
@@ -195,6 +199,12 @@ function refreshEncounterControl() {
 }
 function sandboxAction(type, fields = {}) {
   if (!sandboxMode) return;
+  // What was chosen for a neighbor is answered beside those controls. Let time that is
+  // due pass first, so that a refused choice leaves nothing half done.
+  const choosing = ["hold", "release", "feelings", "bond"].includes(type),
+    status = choosing ? "devChoice" : "devStatus";
+  if (choosing) advanceSandbox();
+  $("devChoice").textContent = "";
   try {
     // The town this was meant for is gone. Leave the notice that says so.
     if (syncSandbox().status === "invalid") return;
@@ -202,7 +212,7 @@ function sandboxAction(type, fields = {}) {
       oldTick = s.tick,
       oldId = s.socialSeq ?? 0,
       oldLoc = s.people.map((a) => a.loc);
-    s = TownSandbox.apply(s, { type, ...fields }, Date.now());
+    s = TownSandbox.apply(s, { type, ...fields }, Date.now(), held);
     const seeking = type === "nextEncounter";
     const found = seeking && s.social?.find((e) => e.tick === s.tick && Town.isEncounter(e));
     const staged = type === "stageEncounter";
@@ -225,11 +235,14 @@ function sandboxAction(type, fields = {}) {
     )
       positions = TownMotion.create(s.people, LOC);
     if (persistSandbox()) {
-      $("devStatus").textContent = seeking
+      $(status).textContent = seeking
         ? found
           ? TownGuide.account(found, Town) + " · " + LOC[found.loc].name
           : "One town day passed without a pair encounter."
-        : "Applied: " + type;
+        : sandboxResult(type, fields);
+      // These are set once. Left in place, they would be set again with the next one.
+      if (type === "feelings") $("devMood").value = $("devEnergy").value = "";
+      if (type === "bond") $("devCloseness").value = "";
       if (staged) {
         const entry = fields.kind === "chat" ? s.chats.at(-1) : s.social.at(-1);
         $("devStatus").textContent = "Sandbox test · " + TownGuide.account(entry, Town);
@@ -244,9 +257,32 @@ function sandboxAction(type, fields = {}) {
     }
     refresh();
   } catch (e) {
-    $("devStatus").textContent = e.message;
+    $(status).textContent = e.message;
     if (type === "nextEncounter") refreshEncounterControl();
   }
+}
+function sandboxResult(type, { person, mood, energy, first, second, value }) {
+  // The line that names everyone held says it, for as long as it is true.
+  if (type === "hold" || type === "release") return "";
+  if (type === "feelings")
+    return (
+      "Set for " +
+      PEOPLE[person].name +
+      (mood === null ? "" : " · Mood " + mood + ", " + Town.mood(s.people[person])) +
+      (energy === null ? "" : " · Energy " + energy)
+    );
+  if (type === "bond")
+    return (
+      "Set for " +
+      PEOPLE[first].name +
+      " and " +
+      PEOPLE[second].name +
+      " · Bond " +
+      value +
+      ", " +
+      Town.relation(value)
+    );
+  return "Applied: " + type;
 }
 function advanceSandbox(forceSync = false) {
   if (!sandboxMode) return;
@@ -256,7 +292,7 @@ function advanceSandbox(forceSync = false) {
   syncSandbox();
   const oldTick = s.tick,
     oldId = s.socialSeq ?? 0;
-  if (TownSandbox.advanceClock(s, now)) {
+  if (TownSandbox.advanceClock(s, now, held)) {
     cues.observe(s, oldTick, oldId, forceSync || document.hidden);
     if (s.tick - oldTick > 8) positions = TownMotion.create(s.people, LOC);
     persistSandbox();
@@ -919,6 +955,67 @@ function initMobileNavigation() {
   $("mobileMode").hidden = !sandboxMode;
 }
 let devTarget = null;
+// Whom the activity list was last built for, and everything in it.
+let offeredTo = null,
+  offered = "";
+function refreshHolds(target) {
+  const choices = TownSandbox.activities(s, target),
+    list = target + ":" + choices.map((c) => c.activity).join();
+  // Building it again would close an open list, so do it only when it differs.
+  if (list !== offered) {
+    const wanted = (target !== offeredTo && held[target]?.[1]) || $("devActivity").value,
+      kinds = [...new Set(choices.map((c) => c.kind))];
+    $("devActivity").innerHTML = kinds
+      .map(
+        (kind) =>
+          '<optgroup label="' +
+          ACTIVITY_GROUPS[kind] +
+          '">' +
+          choices
+            .filter((c) => c.kind === kind)
+            .map((c) => "<option>" + escape(c.activity) + "</option>")
+            .join("") +
+          "</optgroup>",
+      )
+      .join("");
+    $("devActivity").value = (choices.find((c) => c.activity === wanted) || choices[0]).activity;
+    $("devWho").textContent = PEOPLE[target].name;
+    $("devOther").innerHTML = PEOPLE.flatMap((p, i) =>
+      i === target ? [] : ['<option value="' + i + '">' + escape(p.name) + "</option>"],
+    ).join("");
+    offered = list;
+    offeredTo = target;
+    refreshSpots(target);
+  }
+  const names = Object.entries(held).map(
+      ([i, [loc, activity]]) => PEOPLE[i].name + " (" + activity + ", " + LOC[loc].name + ")",
+    ),
+    line = names.length ? "Held: " + names.join(", ") + "." : "No one is held.";
+  // It is read out when it changes.
+  if ($("devHeld").textContent !== line) $("devHeld").textContent = line;
+  $("devRelease").disabled = !held[target];
+  $("devReleaseAll").hidden = names.length < 2;
+}
+const ACTIVITY_GROUPS = {
+  work: "Work",
+  rest: "Rest",
+  late: "Late at night",
+  event: "During this event",
+  free: "Free time",
+  other: "Everyday",
+};
+function refreshSpots(target) {
+  const chosen = $("devSpot").value,
+    { activity, places } = TownSandbox.activities(s, target).find(
+      (c) => c.activity === $("devActivity").value,
+    );
+  $("devSpot").innerHTML = places
+    .map((loc) => '<option value="' + loc + '">' + escape(LOC[loc].name) + "</option>")
+    .join("");
+  const [loc, now] = held[target] || [],
+    wanted = now === activity ? loc : chosen;
+  $("devSpot").value = places.includes(wanted) ? wanted : places[0];
+}
 const returning = new Set();
 // Encounters whose bubbles are on the map right now, as last drawn.
 let talking = [];
@@ -1183,6 +1280,7 @@ function refresh() {
         j === target ? [] : [other.name + " " + s.rel[pair(j, target)]],
       ).join(", ");
     $("devResident").value = devTarget === null ? "follow" : String(target);
+    refreshHolds(target);
     $("devWeather").value = s.weather;
   }
   newspaper();
@@ -1935,6 +2033,30 @@ function initSandbox() {
       refresh();
     }
   };
+  const target = () => devTarget ?? selected,
+    // An empty box leaves that one as it is.
+    number = (id) => ($(id).value === "" ? null : Number($(id).value));
+  $("devActivity").onchange = () => refreshSpots(target());
+  $("devHold").onclick = () =>
+    action("hold", {
+      person: target(),
+      activity: $("devActivity").value,
+      loc: $("devSpot").value,
+    });
+  $("devRelease").onclick = () => action("release", { person: target() });
+  $("devReleaseAll").onclick = () => action("release", { person: null });
+  $("devFeelings").onclick = () =>
+    action("feelings", {
+      person: target(),
+      mood: number("devMood"),
+      energy: number("devEnergy"),
+    });
+  $("devBond").onclick = () =>
+    action("bond", {
+      first: target(),
+      second: Number($("devOther").value),
+      value: number("devCloseness"),
+    });
   $("devFirst").innerHTML = $("devSecond").innerHTML = peopleOptions;
   $("devSecond").value = "1";
   $("devRandom").onchange = () => {

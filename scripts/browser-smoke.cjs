@@ -2302,6 +2302,27 @@ async function checkView(browser, base, width, height, scope) {
     await page.locator("#devLocation").selectOption("workshop");
     await page.locator("#devMove").click();
     assert.equal((await state()).people[3].activity, "exploring The Tinkery");
+    // Hold Otto to his work, see it last through a jump, then set how he feels.
+    const ottoDoes = async () => (await state()).people[3].activity,
+      held = page.locator("#devHeld");
+    assert.equal(await held.textContent(), "No one is held.");
+    await page.locator("#devActivity").selectOption("testing a contraption");
+    await page.locator("#devHold").click();
+    assert.equal(await held.textContent(), "Held: Otto (testing a contraption, The Tinkery).");
+    await page.locator('[data-dev-ticks="2"]').click();
+    assert.equal(await ottoDoes(), "testing a contraption");
+    await page.locator("#devMood").fill("10");
+    await page.locator("#devEnergy").fill("90");
+    await page.locator("#devFeelings").click();
+    await page.locator("#devOther").selectOption("0");
+    await page.locator("#devCloseness").fill("-60");
+    await page.locator("#devBond").click();
+    assert.match(await page.locator("#devChoice").textContent(), /Otto and Mara.*-60, Rivals/);
+    assert.match(await page.locator("#devScores").textContent(), /Mood 10 · Energy 90.*Mara -60/);
+    await page.locator("#devHeld").evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await page.screenshot({ path: path.join(screenshots, width + "-held.png") });
+    await page.locator("#devRelease").click();
+    assert.equal(await held.textContent(), "No one is held.");
     await page.locator("#devResident").selectOption("follow");
     await page.locator("#devRandom").uncheck();
     await page.locator("#devFirst").selectOption("0");

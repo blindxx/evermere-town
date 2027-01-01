@@ -692,6 +692,7 @@ footer div {
   margin-top: 10px;
 }
 .dev-grid button,
+.dev-grid input[type="number"],
 .dev-grid select {
   background: #fff;
   border: 1px solid #c8c4d5;
@@ -707,8 +708,19 @@ footer div {
 .dev-grid button:hover {
   background: #e9e0f5;
 }
+.dev-grid button:disabled {
+  opacity: 0.5;
+  background: #fff;
+}
 .dev-grid select {
   flex: 1;
+}
+.dev-actions label {
+  margin: 0;
+  align-self: center;
+}
+.dev-actions input[type="number"] {
+  width: 76px;
 }
 .dev-grid .dev-check {
   display: flex;

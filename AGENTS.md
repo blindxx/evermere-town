@@ -38,13 +38,13 @@ Search by name instead of reading the large files end to end. Update this sectio
 **To add something, edit here.** Saved text and lists only grow; see the save rules below. Anything that changes a seeded town also needs new fingerprints.
 
 - **Event:** `EVENTS`, `eventActivities` and `special` in `engine.js`, and `specials` in `chronicle.js`. What neighbors do during it is an activity of its own. Events that start in the evening are also listed in `advanceEvents`. An event that is retired must still load, as the kitten does.
-- **Activity:** its definition in `ACTIVITIES` in `engine.js`, and its text in the list in `tests/saves.test.js`. Free time picks up a `free` one by itself. Any other also needs a resident's `work` list or a rule that chooses it, such as `destination` or `restChoice`. `activityProp` in `map.js` draws it. The text is the permanent name, and some rules compare it exactly, so never reword one.
+- **Activity:** its definition in `ACTIVITIES` in `engine.js`, and its text in the list in `tests/saves.test.js`. Free time picks up a `free` one by itself. Any other also needs a resident's `work` list or a rule that chooses it, such as `destination` or `restChoice`. The sandbox offers it by itself; list it in `NOT_OFFERED` in `sandbox.js` if holding someone to it would tell a false story. `activityProp` in `map.js` draws it. The text is the permanent name, and some rules compare it exactly, so never reword one.
 - **Something drawn on the map:** `map.js`. Anything new it needs to know is passed in by `draw` in `app.js`, and listed above `draw` in `map.js`.
 - **Small talk topic:** `exchanges`, `followUps` and `writeChat` in `engine.js`.
 - **Argument topic:** `disputes` in `chronicle.js`. **Friendly moment:** `moments` in `engine.js`, with its headline at the same position in `titles` and optional spoken lines in `friendly`, both in `chronicle.js`.
 - **Mood effect of an encounter:** a new version in `responses`, named in `currentResponse`. **Other mood cause:** `influences` and `reasons` in `engine.js`, and `FEELINGS` in `guide.js`.
 - **Saved field:** make it optional and check it in `Town.valid`, so live imports and sandbox saves both get it. Add a town to `tests/saves`.
-- **Sandbox control:** the control in `index.html`, `initSandbox` in `app.js`, and `apply` in `sandbox.js`. **Owner action:** `applyAction` in `cloud-town.js`, and `apply` if the sandbox needs it too.
+- **Sandbox control:** the control in `index.html`, `initSandbox` in `app.js`, and `apply` in `sandbox.js`. Inside `apply`, pass time with `tick` in that file, which keeps holds, never with `Town.tick`. **Owner action:** `applyAction` in `cloud-town.js`, and `apply` if the sandbox needs it too.
 - **Observatory measure:** `measures` in `report.js`. The page, the copied text and the comparison all follow it.
 - **Observatory trend:** `view`, `compare` and `text` in `trends.js`, and `trendCharts` in `dev.js` to draw it, always with a table of the same numbers.
 - **Something to record each half-hour:** `write` and `read` in `history.js`, with the same change to "lines alone hold everything a town lived" in `tests/history.test.js`.

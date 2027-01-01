@@ -53,8 +53,18 @@
 <p class="note">This town stays separate from the live town. When local saving is available, reopen this link in the same browser to continue. Choose Reset sandbox to start over.</p>
 <div class="dev-grid">
 <div><h4>Advance time</h4><div class="dev-actions"><button data-dev-ticks="2">+1 hour</button><button data-dev-ticks="12">+6 hours</button><button data-dev-ticks="48">+1 day</button></div><div class="dev-actions"><button id="devNextEncounter" aria-describedby="encounterHelp">Jump to next encounter</button></div><p id="encounterHelp" class="note">Advances and saves up to one town day. Resume the clock first if paused.</p><h4>Time of day</h4><div class="dev-actions"><button data-dev-hour="6">Dawn</button><button data-dev-hour="12">Noon</button><button data-dev-hour="18">Dusk</button><button data-dev-hour="22">Night</button></div></div>
-<div><h4>Resident movement</h4><label for="devResident">Resident to move and inspect</label><select id="devResident"></select><label for="devLocation">Destination</label><div class="dev-actions"><select id="devLocation"></select><button id="devMove">Move</button></div><div class="dev-actions"><button id="devGather">Gather everyone in the square</button></div><label class="dev-check"><input id="devRoutes" type="checkbox"> Show roads and active walking routes</label></div>
 <div><h4>World scenarios</h4><label for="devWeather">Weather</label><select id="devWeather"><option>Clear</option><option>Rain</option><option>Mist</option><option>Cloudy</option></select><label for="devEvent">Trigger any event (unlimited)</label><div class="dev-actions"><select id="devEvent"></select><button id="devForceEvent">Trigger</button></div></div>
+<div><h4>Resident movement</h4><label for="devResident">Resident to change and inspect</label><select id="devResident"></select><label for="devLocation">Destination</label><div class="dev-actions"><select id="devLocation"></select><button id="devMove">Move</button></div><div class="dev-actions"><button id="devGather">Gather everyone in the square</button></div><label class="dev-check"><input id="devRoutes" type="checkbox"> Show roads and active walking routes</label></div>
+<div><h4>Choose for <span id="devWho">Mara</span></h4>
+<label for="devActivity">Activity</label><select id="devActivity"></select>
+<label for="devSpot">Place</label>
+<div class="dev-actions"><select id="devSpot"></select><button id="devHold" aria-describedby="holdHelp">Hold</button><button id="devRelease">Release</button></div>
+<p id="devHeld" class="note" role="status">No one is held.</p>
+<div class="dev-actions"><button id="devReleaseAll" hidden>Release everyone</button></div>
+<p id="holdHelp" class="note">Held neighbors keep at it through time jumps and still meet people. After Release they choose again from the next half-hour. A hold also ends with its event, a reset or a reload, when another tab changes this town, or when you are away for more than half a town hour.</p>
+<div class="dev-actions"><label for="devMood">Mood</label><input id="devMood" type="number" min="0" max="100" placeholder="0–100"><label for="devEnergy">Energy</label><input id="devEnergy" type="number" min="0" max="100" placeholder="0–100"><button id="devFeelings" aria-label="Set mood and energy">Set</button></div>
+<div class="dev-actions"><label for="devOther">Bond with</label><select id="devOther"></select><input id="devCloseness" type="number" min="-100" max="100" placeholder="±100" aria-label="Bond, from -100 to 100"><button id="devBond" aria-label="Set bond">Set</button></div>
+<p class="note">Mood, energy and bonds are set once, then change as usual.</p><p id="devChoice" class="note" role="status"></p></div>
 <div><h4>Stage an encounter</h4>
 <label for="devKind">Encounter</label>
 <select id="devKind"><option value="chat">Casual conversation</option><option value="moment">Friendly moment</option><option value="dispute">Argument</option><option value="repair">Reconciliation</option></select>
