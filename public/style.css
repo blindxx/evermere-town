@@ -2604,6 +2604,74 @@ footer button[hidden] {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* Who is at a building. The names of a pinned list can be chosen, and it scrolls on a small
+   map. Beside the names a tap still reaches the map. */
+.map-tip {
+  max-height: calc(100% - 10px);
+}
+.map-tip.choosing {
+  overflow-y: auto;
+}
+#tipPeople {
+  display: grid;
+}
+#tipPeople[hidden],
+#tipActivity:empty {
+  display: none;
+}
+#tipPeople h4 {
+  margin: 2px 0 0;
+  font:
+    700 12px/1.35 system-ui,
+    sans-serif;
+  color: #5e7164;
+}
+#tipPeople p {
+  margin: 2px 0 0;
+}
+#tipPeople button {
+  width: 100%;
+  margin: 0;
+  font-weight: 400;
+  text-decoration: none;
+  color: inherit;
+}
+#tipPeople button b {
+  color: #34553f;
+}
+.choosing #tipPeople button {
+  pointer-events: auto;
+}
+.choosing #tipPeople button b {
+  text-decoration: underline;
+}
+.map-tip:not(.choosing) #tipPeople button {
+  pointer-events: none;
+  min-height: 0;
+  padding: 1px 0;
+}
+/* The buildings for the keyboard. A mouse or a finger uses the map under them. */
+#mapPlaces {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#mapPlaces button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 9%;
+  min-width: 24px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  pointer-events: none;
+}
+#mapPlaces button:focus-visible {
+  outline: 3px solid #fff;
+  box-shadow: 0 0 0 5px #2f4839;
+}
 .map-cue {
   position: absolute;
   pointer-events: auto;

@@ -5,11 +5,16 @@ const T = globalThis.Town,
   { LOC, fresh } = T;
 const {
   ROADS,
+  BUILDINGS,
+  DOORS,
+  FOUNTAIN,
+  FENCE,
   PLACES,
   STANDS,
   route,
   create,
   advance,
+  whoIsAt,
   encounterCues,
 } = require("../public/motion");
 const { seeded, withRandom } = require("./support/random");
@@ -19,11 +24,14 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const between = (a, b) => (p) => Math.abs(dist(a, p) + dist(p, b) - dist(a, b)) < 0.001;
 const onRoad = (p) =>
   ROADS.some(({ points }) => points.slice(1).some((b, i) => between(points[i], b)(p)));
-const inFence = ([x, y]) => x > 666 && x < 797 && y > 125 && y < 194;
+const inFence = ([x, y]) => x > FENCE.left && x < FENCE.right && y > FENCE.top && y < FENCE.bottom;
 // Into or out of the garden beds, anywhere but at the gate.
 const overFence = (a, b) =>
-  inFence(a) !== inFence(b) && !(b[0] > 718 && b[0] < 744 && Math.abs(b[1] - 194) < 5);
-const inFountain = ([x, y]) => ((x - 498) / 28) ** 2 + ((y - 308) / 17) ** 2 < 1;
+  inFence(a) !== inFence(b) &&
+  !(b[0] > FENCE.gate[0] && b[0] < FENCE.gate[1] && Math.abs(b[1] - FENCE.bottom) < 5);
+const inFountain = ([x, y]) =>
+  ((x - FOUNTAIN.x) / FOUNTAIN.width) ** 2 + ((y - FOUNTAIN.y) / FOUNTAIN.height) ** 2 < 1;
+const indoors = (activity) => !!T.activityInfo(activity).inside;
 const spots = (loc) =>
   Object.values(PLACES[loc])
     .flat(2)
@@ -104,9 +112,11 @@ test("six neighbors at any activity each find a spot of their own, walk there an
         positions = create(people, LOC),
         known = spots(loc).map((p) => p.slice(0, 2));
       people.forEach((a, i) => Object.assign(a, { loc: i < 2 ? "river" : loc, activity }));
+      // Indoors there is one door for everyone, and nobody is left standing at it.
+      const inside = indoors(activity);
       const apart = () => {
-        const taken = positions.map((p) => p.spot.join());
-        assert.equal(new Set(taken).size, 6, label);
+        const taken = positions.flatMap((p) => (p.spot === DOORS[p.loc] ? [] : [p.spot.join()]));
+        assert.equal(new Set(taken).size, taken.length, label);
       };
       watch(positions, people, 2, apart, 12);
       for (const i of [0, 1]) people[i].loc = loc;
@@ -126,7 +136,9 @@ test("six neighbors at any activity each find a spot of their own, walk there an
       );
       positions.forEach((p) => {
         assert(p.arrived, label);
-        if (!p.moving)
+        assert.equal(p.inside, inside, label);
+        if (inside) assert.deepEqual(where(p), DOORS[loc], label);
+        else if (!p.moving)
           assert(
             known.some((spot) => dist(spot, where(p)) < 0.001),
             label,
@@ -244,26 +256,104 @@ test("a lived week keeps everyone on their feet, apart, and out of the fountain"
           assert(!inFountain(where(p)), "in the fountain");
         });
       }
-      const taken = positions.map((p) => p.spot.join());
-      assert.equal(new Set(taken).size, 6);
+      const taken = positions.flatMap((p) => (p.spot === DOORS[p.loc] ? [] : [p.spot.join()]));
+      assert.equal(new Set(taken).size, taken.length);
       assert(positions.every((p) => p.arrived || p.moving));
+      // Everyone who should be indoors is, unless they were wanted outside or are on the way.
+      positions.forEach((p, i) => {
+        if (p.inside) assert(indoors(town.people[i].activity));
+      });
       assert.equal(JSON.stringify(town), snapshot);
     }
   });
 });
-test("resting at home settles by the cottage rather than patrolling streets", () => {
+test("resting at home happens indoors, and another way of resting is no reason to get up", () => {
   const town = fresh();
   Object.assign(town.people[0], { loc: "home0", activity: "napping at home" });
   const p = create(town.people, LOC);
+  assert.equal(p[0].inside, true, "A town that opens with someone asleep has them in already");
+  town.people[0].activity = "sleeping at home";
+  watch(p, town.people, 2, (before) => assert.deepEqual(p.map(where)[0], before[0]));
+  assert.deepEqual([p[0].inside, p[0].moving], [true, false]);
+  // Anything else at home is done out front.
+  town.people[0].activity = "out for a visit";
+  advance(p, town.people, LOC, 100, 1, false);
+  assert.equal(p[0].inside, false);
   watch(p, town.people, 10);
   const before = JSON.stringify(p[0]);
   watch(p, town.people, 10);
   assert.equal(JSON.stringify(p[0]), before);
-  assert.ok(dist(where(p[0]), at("home0")) <= 8.001);
-  // Another way of resting is no reason to get up.
-  town.people[0].activity = "sleeping at home";
-  watch(p, town.people, 2, (before) => assert.deepEqual(p.map(where)[0], before[0]));
-  assert.equal(p[0].moving, false);
+  assert(dist(where(p[0]), at("home0")) <= 8.001);
+});
+test("work and rest happen behind a door, and visitors stay out front", () => {
+  const people = T.PEOPLE.map(() => ({ loc: "square", activity: "watching the fountain" }));
+  Object.assign(people[0], { loc: "bakery", activity: "kneading dough" });
+  Object.assign(people[1], { loc: "bakery", activity: "stopping by for a warm roll" });
+  const town = { people },
+    p = create(
+      people.map(() => ({ loc: "square", activity: "watching the fountain" })),
+      LOC,
+    );
+  const here = () => whoIsAt("bakery", town, p);
+  advance(p, people, LOC, 100, 1, false);
+  assert.deepEqual(here(), { inside: [], front: [] }, "On the way is not there yet");
+  watch(p, people, 60);
+  assert.deepEqual(here(), { inside: [0], front: [1] });
+  assert.deepEqual(where(p[0]), DOORS.bakery);
+  // Work elsewhere starts with a walk out of the door, not a jump.
+  people[0].loc = "library";
+  people[0].activity = "mending old pages";
+  watch(p, people, 2, (before) => assert(dist(before[0], where(p[0])) <= 4.601));
+  assert.deepEqual([p[0].inside, here().inside], [false, []]);
+  watch(p, people, 60);
+  assert.deepEqual([p[0].inside, whoIsAt("library", town, p).inside], [true, [0]]);
+  // Opening the town again, or catching up, finds everyone where they belong.
+  const again = create(people, LOC);
+  assert.deepEqual(
+    again.map((q) => q.inside),
+    [true, false, false, false, false, false],
+  );
+  // With reduced motion they are simply there.
+  Object.assign(people[2], { loc: "workshop", activity: "sorting brass gears" });
+  advance(again, people, LOC, 100, 1, false, true);
+  assert.deepEqual([again[2].inside, again[2].moving], [true, false]);
+});
+test("a talk brings someone to the door for its bubble, and then they go back in", () => {
+  for (const reduced of [false, true]) {
+    const town = fresh();
+    town.tick = 20;
+    town.people.forEach((a) => Object.assign(a, { loc: "square", activity: "drinking tea" }));
+    Object.assign(town.people[0], { loc: "bakery", activity: "kneading dough" });
+    Object.assign(town.people[1], { loc: "bakery", activity: "stopping by for a warm roll" });
+    town.social = [{ id: 1, kind: "moment", ids: [1, 0], tick: 20, loc: "bakery" }];
+    const cues = encounterCues(),
+      p = create(town.people, LOC);
+    assert.equal(p[0].inside, true);
+    cues.observe(town, 19, 0);
+    let shown = 0;
+    for (let now = 0; now < 60000; now += 100) {
+      advance(p, town.people, LOC, 100, 1, false, reduced, cues.participants(town));
+      if (!cues.visible(town, p, LOC, now).length) continue;
+      shown += 100;
+      assert.deepEqual([p[0].inside, p[1].inside], [false, false], "Seen while the bubble shows");
+    }
+    assert.equal(shown, 30000);
+    assert.deepEqual([p[0].inside, p[1].inside], [true, false]);
+  }
+});
+test("doors, the fountain and the fence are where they are painted", () => {
+  for (const [loc, { x, y, size }] of Object.entries(BUILDINGS)) {
+    const [doorX, doorY] = DOORS[loc];
+    assert(Math.abs(doorX - x) <= 10 * size && doorY > y && doorY < y + 20 * size, loc);
+    // Each is a few steps from where its place is.
+    assert(dist(DOORS[loc], at(loc)) < 45, loc);
+  }
+  assert.deepEqual(
+    Object.keys(BUILDINGS).sort(),
+    Object.keys(LOC)
+      .filter((loc) => !["square", "garden", "river"].includes(loc))
+      .sort(),
+  );
 });
 test("pause freezes movement and reduced motion uses stable destination positions", () => {
   const town = fresh(),
@@ -453,4 +543,31 @@ test("a thought comes now and then, only to those with something to think about"
   positions[0].moving = false;
   town.paused = true;
   assert.deepEqual(cues.thoughts(town, positions, 0), []);
+});
+test("a yawn on the way home turns into sleep, which lasts and also shows while paused", () => {
+  const { cues, positions, town, show } = feeling([[1, "setback", -10]]);
+  town.people.forEach(
+    (a, i) => i > 1 && Object.assign(a, { activity: "listening to conversation" }),
+  );
+  Object.assign(town.people[0], { loc: "home0", activity: "sleeping at home" });
+  Object.assign(town.people[1], { loc: "home1", activity: "napping at home" });
+  const walk = (seconds) => {
+    for (let n = 0; n < seconds * 10; n++)
+      advance(positions, town.people, LOC, 100, 12, false, false, null);
+  };
+  walk(1);
+  assert.deepEqual(show(0), ["0 tired ", "1 tired "]);
+  walk(60);
+  assert.deepEqual(show(1000), ["0 asleep ", "1 napping "]);
+  assert.deepEqual(show(500000), ["0 asleep ", "1 napping "]);
+  town.paused = true;
+  assert.deepEqual(show(500000), ["0 asleep ", "1 napping "]);
+  town.paused = false;
+  // A strong feeling comes first, for its few seconds.
+  cues.observe(town, 29, 0);
+  assert.deepEqual(show(600000), ["0 asleep ", "1 upset setback"]);
+  assert.deepEqual(show(611000), ["0 asleep ", "1 napping "]);
+  town.people[0].activity = "starting the day";
+  walk(1);
+  assert.deepEqual(show(620000), ["1 napping "]);
 });

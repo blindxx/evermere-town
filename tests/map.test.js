@@ -84,6 +84,7 @@ test("drawing changes nothing it is given, and the same frame always looks the s
             residents,
             selected: 2,
             hover: 4,
+            outlined: ["inn"],
             thoughts: [
               { i: 1, kind: "thinking" },
               { i: 4, kind: "proud" },
@@ -93,14 +94,14 @@ test("drawing changes nothing it is given, and the same frame always looks the s
             darkness,
             reduced,
             small: false,
-            compass: true,
+            full: true,
             routes: true,
           });
           const first = look(view);
           // The scenery comes first on every frame, and only once.
           assert.deepEqual([first[0][0], first[0].slice(2)], ["drawImage", [0, 0]]);
           assert.equal(first.filter(([name]) => name === "drawImage").length, 1);
-          look({ ...view, time: 99999, selected: 5, hover: -1, ring: null, compass: false });
+          look({ ...view, time: 99999, selected: 5, hover: -1, ring: null, full: false });
           assert.deepEqual(look(view), first);
           pictures.add(JSON.stringify(first));
         }
@@ -127,13 +128,14 @@ function alone() {
       residents: [{ x: 500, y: 300, i }],
       selected: -1,
       hover: -1,
+      outlined: [],
       thoughts: [],
       ring: null,
       time: 1300,
       darkness: 0,
       reduced: false,
       small: false,
-      compass: false,
+      full: false,
       routes: false,
       ...view,
     });
@@ -405,4 +407,166 @@ test("each frame shows what the page knows: weather, night, names, taps, compass
   assert.equal(shows(route), true);
   page.run("toolsHidden=true");
   assert.equal(shows(route), false);
+});
+// Two neighbors at one place, and the picture of it.
+function indoors(people, { event, ...view } = {}) {
+  const page = openPage(),
+    { LOC, PEOPLE } = page.run("Town"),
+    { ctx, calls } = recorder(),
+    draw = page.run("TownMap").create(ctx);
+  const everyone = PEOPLE.map((_, i) => people[i] || { loc: "square", activity: "drinking tea" }),
+    positions = page.run("TownMotion").create(everyone, LOC);
+  calls.length = 0;
+  draw({
+    town: { ...page.town(), people: everyone, event: event ? { id: event } : null },
+    positions,
+    residents: positions.flatMap(({ x, y, inside }, i) => (inside ? [] : [{ x, y, i }])),
+    selected: -1,
+    hover: -1,
+    outlined: [],
+    thoughts: [],
+    ring: null,
+    time: 1300,
+    darkness: 0,
+    reduced: false,
+    small: false,
+    full: true,
+    routes: false,
+    ...view,
+  });
+  return [...calls];
+}
+test("a door stands open while someone awake is inside, and closes for sleep", () => {
+  const leaf = "#57402e",
+    open = (people) => shapes(indoors(people), leaf).length;
+  assert.equal(open([]), 0);
+  assert.equal(open([{ loc: "home0", activity: "sleeping at home" }]), 0);
+  assert.equal(open([{ loc: "bakery", activity: "taking a lunch break" }]), 0);
+  assert.equal(open([{ loc: "bakery", activity: "kneading dough" }]), 1);
+  assert.equal(
+    open([
+      { loc: "bakery", activity: "kneading dough" },
+      { loc: "home1", activity: "resting at home" },
+    ]),
+    2,
+  );
+});
+test("windows shine where someone is awake, and the inn turns to candles when its lamps fail", () => {
+  const { BUILDINGS } = globalThis.TownMotion;
+  // How strongly the windows of each building are lit.
+  const light = (people, view) => {
+    const lit = {};
+    let alpha = 1;
+    for (const [name, ...args] of indoors(people, { darkness: 0.32, ...view })) {
+      if (name === "globalAlpha") alpha = args[0];
+      if (name !== "ellipse") continue;
+      for (const [loc, { x, y, size }] of Object.entries(BUILDINGS))
+        if (
+          Math.abs(args[0] - (x - 25 * size)) < 0.01 &&
+          Math.abs(args[1] - (y - 15 * size)) < 0.01
+        )
+          lit[loc] = alpha;
+    }
+    return lit;
+  };
+  const shining = (people, view) =>
+    Object.entries(light(people, view)).flatMap(([loc, alpha]) => (alpha > 0.5 ? [loc] : []));
+  assert.deepEqual(Object.keys(light([])).sort(), Object.keys(BUILDINGS).sort());
+  assert(Object.values(light([])).every((alpha) => alpha > 0.1 && alpha < 0.4));
+  const people = [
+    { loc: "workshop", activity: "tinkering by lamplight" },
+    { loc: "inn", activity: "drinking tea" },
+    { loc: "home2", activity: "sleeping at home" },
+  ];
+  assert.deepEqual(shining(people).sort(), ["inn", "workshop"]);
+  const flames = (view) => shapes(indoors(people, { darkness: 0.32, ...view }), "#ffb53d").length;
+  assert.equal(flames(), 0);
+  assert.deepEqual(shining(people, { event: "power" }), ["workshop"]);
+  assert.equal(flames({ event: "power" }), 2);
+  // Nobody is there to light one.
+  people[1].loc = "square";
+  assert.equal(flames({ event: "power" }), 0);
+});
+test("someone inside is not drawn, but their name, feeling and sleep show over the roof", () => {
+  const coat = globalThis.Town.PEOPLE[0].color,
+    words = (calls) => calls.filter(([name]) => name === "fillText").map(([, text]) => text);
+  const home = [{ loc: "home0", activity: "sleeping at home" }];
+  const plain = indoors(home),
+    shown = indoors(home, { selected: 0, thoughts: [{ i: 0, kind: "asleep" }] });
+  assert(!colors(plain).includes(coat));
+  assert(!colors(shown).includes(coat));
+  assert(!words(plain).includes("Mara"));
+  assert.deepEqual(
+    ["Mara", "💤"].filter((text) => words(shown).includes(text)),
+    ["Mara", "💤"],
+  );
+  // The cottage of a followed neighbor is pointed out, like a chosen building.
+  const edge = "#fff5bc",
+    edges = (calls) => colors(calls).filter((color) => color === edge).length;
+  assert.equal(edges(plain), 0);
+  assert.equal(edges(shown), 1);
+  assert.equal(edges(indoors(home, { selected: 0, outlined: ["home0", "inn"] })), 2);
+  for (const [kind, face] of [
+    ["napping", "😴"],
+    ["tired", "🥱"],
+  ])
+    assert(words(indoors(home, { thoughts: [{ i: 0, kind }] })).includes(face));
+});
+test("the full map names each cottage, and the mini map does not", () => {
+  const names = globalThis.Town.PEOPLE.map((p) => p.name + "'s"),
+    seen = (view) =>
+      indoors([], view)
+        .filter(([name, text]) => name === "fillText" && names.includes(text))
+        .map(([, text]) => text);
+  assert.deepEqual(seen().sort(), names.sort());
+  assert.deepEqual(seen({ full: false }), []);
+});
+test("a tap picks a drawn neighbor, then the building, then whoever is near", () => {
+  const page = openPage(),
+    map = page.elem("map").listeners;
+  page.run('action("pause",{paused:true})');
+  const put = (i, loc, activity) =>
+    page.run("Object.assign(s.people[" + i + "]," + JSON.stringify({ loc, activity }) + ")");
+  for (let i = 0; i < 6; i++) put(i, "square", "drinking tea");
+  put(0, "bakery", "kneading dough");
+  put(1, "bakery", "taking a lunch break");
+  page.run("positions=TownMotion.create(s.people,LOC)");
+  page.draw();
+  const { x, y } = JSON.parse(page.run("JSON.stringify(positions[1])")),
+    tap = (x, y) => {
+      map.pointerdown({ pointerType: "touch" });
+      map.click({ clientX: x, clientY: y });
+      page.draw();
+      return JSON.parse(page.run("JSON.stringify(tip)"));
+    };
+  const selected = () => page.run("selected"),
+    list = () => page.elem("tipPeople").innerHTML.replace(/<[^>]*>/g, "|");
+  // Finn stands in front of the bakery. A tap on Finn is for Finn.
+  assert.deepEqual(tap(x, y - 15), { person: 1, pinned: true });
+  assert.equal(selected(), 1);
+  // Right behind the door Mara is at work, but a tap there is for the bakery.
+  page.run("selected=5");
+  assert.deepEqual(tap(...page.run("TownMotion.DOORS.bakery")), { place: "bakery", pinned: true });
+  assert.equal(selected(), 5, "Looking inside follows nobody");
+  assert.match(list(), /\|Inside\|.*Mara.*Kneading dough.*Out front.*Finn.*Taking a lunch break/);
+  assert.equal(page.elem("tipName").textContent, "Crumb & Clover");
+  // The same tap again puts it away.
+  assert.equal(tap(...page.run("TownMotion.DOORS.bakery")), null);
+  // Near someone on open ground is still good enough, and nothing is nothing.
+  assert.deepEqual(tap(x, y + 10), { person: 1, pinned: true });
+  assert.equal(tap(330, 470), null);
+  // An empty cottage says so.
+  const { x: homeX, y: homeY } = page.run("TownMotion.BUILDINGS.home2");
+  assert.deepEqual(tap(homeX, homeY - 20), { place: "home2", pinned: true });
+  assert.match(list(), /Nobody is here right now/);
+  // Choosing a name from a list follows them, and the tip stays at their building.
+  tap(...page.run("TownMotion.DOORS.bakery"));
+  page.elem("tipPeople").onclick({
+    detail: 1,
+    target: { closest: () => ({ dataset: { neighbor: "0" } }) },
+  });
+  page.draw();
+  assert.deepEqual([selected(), page.run("tip.person")], [0, 0]);
+  assert.equal(page.elem("tipActivity").textContent, "Kneading dough");
+  assert.equal(page.elem("tipPeople").hidden, true);
 });

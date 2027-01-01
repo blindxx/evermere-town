@@ -10,7 +10,7 @@ let accessKey = "",
   edition = null,
   expandedEdition = null,
   last = performance.now(),
-  hover = -1;
+  hover = null;
 let connected = false,
   loading = false,
   revision = -1,
@@ -1651,11 +1651,13 @@ function initFeed() {
     followNeighbor(Number(button.dataset.speaker));
   };
 }
-// One compact tip serves residents and bubbles: {person} or {cue}, pinned
+// One compact tip serves residents, buildings and bubbles: {person}, {place} or {cue}, pinned
 // after a tap or an opened bubble. The feed keeps the full story.
 let tip = null,
   returningFocus = false;
+const { BUILDINGS, DOORS } = TownMotion;
 function tipCopy() {
+  if (tip.place) return [LOC[tip.place].name, "", ""];
   if (tip.person !== undefined) {
     const { activity, place } = activityAt(tip.person),
       felt = thoughts.find((n) => n.i === tip.person && n.cause);
@@ -1674,6 +1676,42 @@ function tipCopy() {
     ]
   );
 }
+// Who is at a building, inside and out front. Each name follows that neighbor. Rebuilt only
+// when something changes, so that it never drops the focus or a click.
+function fillTipPeople() {
+  const box = $("tipPeople");
+  box.hidden = !tip.place;
+  if (!tip.place) return;
+  const { inside, front } = TownMotion.whoIsAt(tip.place, s, positions);
+  const list = (title, ids) =>
+    ids.length
+      ? "<h4>" +
+        title +
+        "</h4>" +
+        ids
+          .map(
+            (i) =>
+              '<button type="button" data-neighbor="' +
+              i +
+              '"><b>' +
+              escape(PEOPLE[i].name) +
+              "</b> · " +
+              escape(activityAt(i).activity) +
+              "</button>",
+          )
+          .join("")
+      : "";
+  const markup =
+    list("Inside", inside) + list("Out front", front) || "<p>Nobody is here right now.</p>";
+  if (box.dataset.shown === markup) return;
+  const focused = document.activeElement?.closest?.("[data-neighbor]")?.dataset.neighbor;
+  box.dataset.shown = markup;
+  box.innerHTML = markup;
+  if (focused === undefined) return;
+  (box.querySelector('[data-neighbor="' + focused + '"]') || $("place-" + tip.place)).focus({
+    preventScroll: true,
+  });
+}
 function showTip(target) {
   tip = target;
   placeTip();
@@ -1682,7 +1720,7 @@ function hideTip() {
   if (!tip) return;
   const box = $("mapTip"),
     focused = box.contains?.(document.activeElement);
-  const cue = $("cue-" + tip.cue);
+  const cue = $(tip.place ? "place-" + tip.place : "cue-" + tip.cue);
   tip = null;
   box.hidden = true;
   // Do not strand the keyboard when a bubble ends or its tip is dismissed.
@@ -1710,6 +1748,8 @@ function placeTip() {
   }
   ["tipName", "tipActivity", "tipPlace"].forEach((id, i) => setText(id, copy[i]));
   $("tipRead").hidden = !(cue && tip.pinned);
+  fillTipPeople();
+  box.classList.toggle("choosing", !!tip.place && !!tip.pinned);
   box.hidden = false;
   const map = box.parentElement,
     w = map.offsetWidth,
@@ -1730,6 +1770,17 @@ function placeTip() {
     x = cue.offsetLeft;
     over = cue.offsetTop - cue.offsetHeight / 2 - 7;
     under = ((site.y + 13) * h) / H + 6;
+  } else if (tip.place || positions[tip.person].inside) {
+    // A building's own tip, or the tip of a neighbor inside it.
+    const loc = tip.place || positions[tip.person].loc,
+      building = BUILDINGS[loc],
+      // The name of a followed neighbor inside shows over the roof.
+      named = positions[selected].inside && positions[selected].loc === loc ? 17 : 0;
+    x = (building.x * w) / W;
+    over = ((building.y - 92 * building.size - named) * h) / H - 6;
+    under = ((LOC[loc].y + 13) * h) / H + 6;
+    // Sleep and feelings show over the roof.
+    below = thoughts.some((n) => positions[n.i].inside && positions[n.i].loc === loc);
   } else {
     const p = positions[tip.person];
     x = (p.x * w) / W;
@@ -1744,6 +1795,12 @@ function placeTip() {
   const fitsOver = over - height >= top + edge,
     fitsUnder = under + height <= bottom - edge;
   const y = fitsUnder && (below || !fitsOver) ? under : over - height;
+  // With no room above or below on a small map, a list goes beside its building, so that the
+  // building can still be seen and tapped.
+  if (tip.place && !fitsOver && !fitsUnder) {
+    const aside = width / 2 + (72 * BUILDINGS[tip.place].size * w) / W;
+    x += x - left < right - x ? aside : -aside;
+  }
   const within = (n, min, max) => Math.max(min, Math.min(n, max));
   box.style.transform =
     "translate(" +
@@ -1788,6 +1845,62 @@ function initTips() {
     const id = tip?.cue;
     hideTip();
     if (id !== undefined) openExchange(id);
+  };
+  // The buildings again, for the keyboard: one stop, then the arrow keys. A mouse or a finger
+  // goes through these to the map.
+  const places = $("mapPlaces"),
+    order = Object.keys(BUILDINGS).sort((a, b) => BUILDINGS[a].x - BUILDINGS[b].x);
+  places.innerHTML = order
+    .map((loc, n) => {
+      const { x, y, size } = BUILDINGS[loc];
+      return (
+        '<button type="button" id="place-' +
+        loc +
+        '" data-place="' +
+        loc +
+        '" tabindex="' +
+        (n ? -1 : 0) +
+        '" aria-label="' +
+        escape("Who is at " + LOC[loc].name) +
+        '" style="left:' +
+        x / 10 +
+        "%;top:" +
+        ((y - 35 * size) * 100) / H +
+        '%"></button>'
+      );
+    })
+    .join("");
+  const placeAt = (event) => event.target.closest?.("[data-place]")?.dataset.place;
+  places.addEventListener("focusin", (event) => {
+    const place = placeAt(event);
+    if (!place) return;
+    for (const loc of order) $("place-" + loc).tabIndex = loc === place ? 0 : -1;
+    if (!returningFocus && event.target.matches(":focus-visible")) showTip({ place });
+  });
+  places.addEventListener("focusout", () => {
+    if (tip?.place && !tip.pinned) hideTip();
+  });
+  places.addEventListener("keydown", (event) => {
+    const way = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!way) return;
+    event.preventDefault();
+    const next = order.indexOf(placeAt(event)) + way;
+    $("place-" + order.at(next % order.length)).focus({ preventScroll: true });
+  });
+  places.onclick = (event) => {
+    const place = placeAt(event);
+    if (!place) return;
+    showTip({ place, pinned: true });
+    $("tipPeople").querySelector("button")?.focus({ preventScroll: true });
+  };
+  $("tipPeople").onclick = (event) => {
+    const button = event.target.closest("[data-neighbor]");
+    if (!button) return;
+    const person = Number(button.dataset.neighbor),
+      keyboard = !event.detail;
+    followOnMap(person);
+    if (keyboard) hideTip();
+    showTip({ person, pinned: true });
   };
   // Taps on the map choose their own result when the click arrives.
   document.addEventListener("pointerdown", (event) => {
@@ -1898,7 +2011,9 @@ function draw(t, dt) {
     }
   }
   // Back to front. Taps follow the same order.
-  displayPos = positions.map((p, i) => ({ x: p.x, y: p.y, i })).sort((a, b) => a.y - b.y);
+  displayPos = positions
+    .flatMap((p, i) => (p.inside ? [] : [{ x: p.x, y: p.y, i }]))
+    .sort((a, b) => a.y - b.y);
   if (sandboxMode) {
     const moving = positions.filter((p) => p.moving).length;
     const status = "Tick " + s.tick + " · " + moving + " of " + positions.length + " moving";
@@ -1913,48 +2028,66 @@ function draw(t, dt) {
     positions,
     residents: displayPos,
     selected,
-    hover,
+    hover: hover?.person ?? -1,
+    outlined: tip?.place ? [tip.place] : [],
     thoughts,
     ring: ring && { person: ring.person, age: ringAge },
     time: visualTime,
     darkness,
     reduced,
     small: smallMap(),
-    compass: !docked && mobileView !== "news" && (!isResidentMobile() || mobileView === "town"),
+    full: !docked && mobileView !== "news" && (!isResidentMobile() || mobileView === "town"),
     routes: sandboxMode && !toolsHidden && $("devRoutes").checked,
   });
   drawEncounters();
   trackPointer();
   placeTip();
 }
-// The nearest resident within reach, drawn in front when two are level.
+// What a tap or the mouse means at this point: a neighbor's drawn figure first, then the
+// building there, then the nearest neighbor within reach. A finger may also land just beside a
+// small cottage. Nobody inside can be picked.
 function hit(e, touch = false) {
   const r = canvas.getBoundingClientRect(),
     x = ((e.clientX - r.left) * W) / r.width,
-    y = ((e.clientY - r.top) * H) / r.height;
-  let found = -1,
-    gap = touch ? Math.max(28, (22 * W) / r.width) : 28;
+    y = ((e.clientY - r.top) * H) / r.height,
+    reach = Math.max(28, touch ? (22 * W) / r.width : 0);
+  const figure = displayPos.findLast(
+    (p) => Math.abs(p.x - x) <= 12 && y >= p.y - 41 && y <= p.y + 8,
+  );
+  if (figure) return { person: figure.i };
+  let found = null,
+    gap = reach;
   for (const p of displayPos) {
     const distance = Math.hypot(p.x - x, p.y - 17 - y);
     if (distance <= gap) {
       gap = distance;
-      found = p.i;
+      found = { person: p.i };
     }
+  }
+  for (const [place, { x: middle, y: floor, size }] of Object.entries(BUILDINGS)) {
+    const across = Math.abs(x - middle),
+      up = floor + 21 * size - y,
+      tall = 112 * size;
+    // Walls, then a roof that narrows toward its ridge.
+    const half = up > 62 * size ? (62 * (tall - up)) / 50 : 70 * size;
+    if (up >= 0 && up <= tall && across <= half) return { place };
+    if (touch && !found && across <= reach && Math.abs(up - tall / 2) <= reach) found = { place };
   }
   return found;
 }
+const same = (a, b) => a?.person === b?.person && a?.place === b?.place;
 // Residents can walk under a resting mouse, so check again on each frame.
 let pointer = null,
   touched = false,
   ring = null;
 function trackPointer() {
-  const i = pointer ? hit(pointer) : -1;
-  if (i === hover) return;
-  hover = i;
-  canvas.style.cursor = i >= 0 ? "pointer" : "default";
+  const found = pointer && hit(pointer);
+  if (same(found, hover)) return;
+  hover = found;
+  canvas.style.cursor = found ? "pointer" : "default";
   if (tip?.pinned) return;
-  if (i >= 0) showTip({ person: i });
-  else if (tip?.person !== undefined) hideTip();
+  if (found) showTip({ ...found });
+  else if (tip && tip.cue === undefined) hideTip();
 }
 canvas.addEventListener("pointermove", (e) => {
   if (e.pointerType !== "touch") {
@@ -1970,17 +2103,24 @@ canvas.addEventListener("pointerdown", (e) => {
   touched = e.pointerType === "touch";
 });
 canvas.addEventListener("click", (e) => {
-  const i = hit(e, touched);
-  if (i < 0) {
+  const found = hit(e, touched);
+  if (!found) {
     hideTip();
     return;
   }
-  // A second tap on the same neighbor puts the tip away.
-  const close = touched && tip?.pinned && tip.person === i;
-  followOnMap(i);
-  if (!close && (touched || isResidentMobile())) ring = { person: i, start: performance.now() };
+  // A second tap on the same neighbor or building puts the tip away.
+  const again = tip?.pinned && same(tip, found);
+  if (found.place) {
+    if (again) hideTip();
+    else showTip({ ...found, pinned: true });
+    return;
+  }
+  const close = touched && again;
+  followOnMap(found.person);
+  if (!close && (touched || isResidentMobile()))
+    ring = { person: found.person, start: performance.now() };
   if (close) hideTip();
-  else showTip({ person: i, pinned: touched });
+  else showTip({ ...found, pinned: touched });
 });
 function frame(t) {
   const dt = Math.max(0, t - last);

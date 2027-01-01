@@ -773,7 +773,9 @@ async function checkMap(browser, base, width, height, reducedMotion) {
   try {
     await page.goto(base);
     await page.waitForFunction(
-      () => document.querySelector("#cloudGate").hidden && displayPos.length === 6,
+      () =>
+        document.querySelector("#cloudGate").hidden &&
+        / of 6 moving/.test(document.querySelector("#devInspector").textContent),
     );
     const at = (id) =>
       page.evaluate((id) => {
@@ -1129,6 +1131,109 @@ async function checkMap(browser, base, width, height, reducedMotion) {
         "The keyboard keeps its place when a bubble ends",
       );
     }
+    // Who is inside: a building lists its neighbors, and a name follows one of them.
+    await page.evaluate(() => {
+      action("pause", { paused: true });
+      for (let person = 0; person < 6; person++)
+        action("hold", { person, activity: "drinking tea", loc: "inn" });
+      action("hold", { person: 0, activity: "kneading dough", loc: "bakery" });
+      action("hold", { person: 1, activity: "stopping by for a warm roll", loc: "bakery" });
+      selected = 5;
+      refresh();
+    });
+    const on = (loc) =>
+      page.evaluate((loc) => {
+        const { x, y, size } = TownMotion.BUILDINGS[loc],
+          r = document.querySelector("#map").getBoundingClientRect();
+        return {
+          x: r.left + (x * r.width) / 1000,
+          y: r.top + ((y - 45 * size) * r.height) / 660,
+        };
+      }, loc);
+    const lists = async (label) => {
+      await page.evaluate(() => document.activeElement.blur());
+      await settle();
+      const before = await place();
+      await press(await on("bakery"));
+      await settle();
+      assert.equal(
+        (await tip.innerText()).replace(/\n+/g, "\n"),
+        "Crumb & Clover\nInside\nMara · Kneading dough\nOut front\nFinn · Stopping by for a warm roll",
+        label,
+      );
+      await contained(label + " bakery");
+      const spare = await on("bakery");
+      assert(
+        await page.evaluate(({ x, y }) => document.elementFromPoint(x, y).id === "map", spare),
+        label + ": the list leaves its building free",
+      );
+      assert.equal(
+        await page.locator("#followedName").textContent(),
+        "Pip",
+        label + ": looking inside follows nobody",
+      );
+      await page.screenshot({
+        path: path.join(screenshots, width + "-" + reducedMotion + "-" + label + "-inside.png"),
+      });
+      const name = tip.locator('[data-neighbor="0"]');
+      assert((await name.boundingBox()).height >= 27, label + ": room for a finger");
+      await (phone ? name.tap() : name.click());
+      await settle();
+      assert.equal(await page.locator("#followedName").textContent(), "Mara", label);
+      assert.deepEqual((await tip.innerText()).split("\n"), [
+        "Mara",
+        "Kneading dough",
+        "Crumb & Clover",
+      ]);
+      await contained(label + " Mara inside");
+      // Mara cannot be tapped through the wall, and the same tap twice puts the list away.
+      await press(await on("bakery"));
+      await settle();
+      assert.match(await tip.innerText(), /^Crumb & Clover/);
+      await press(await on("bakery"));
+      await settle();
+      assert(await tip.isHidden(), label);
+      // Four names fit, or scroll, on the smallest map.
+      await press(await on("inn"));
+      await settle();
+      await contained(label + " inn");
+      await tip.locator('[data-neighbor="5"]').scrollIntoViewIfNeeded();
+      await (phone
+        ? tip.locator('[data-neighbor="5"]').tap()
+        : tip.locator('[data-neighbor="5"]').click());
+      await settle();
+      assert.equal(await page.locator("#followedName").textContent(), "Pip", label);
+      assert.deepEqual(
+        (await place()).slice(0, 5),
+        before.slice(0, 5),
+        label + ": the page stays where it is",
+      );
+      // The keyboard: one stop for the buildings, then arrows, Enter and Escape.
+      assert.equal(await page.locator("#mapPlaces [tabindex='0']").count(), 1);
+      await page.locator("#place-inn").focus();
+      await page.keyboard.press("ArrowLeft");
+      assert.match(await tip.innerText(), /^Crumb & Clover/, label);
+      await page.keyboard.press("Enter");
+      assert(await name.evaluate((el) => el === document.activeElement), label);
+      await page.keyboard.press("Escape");
+      assert(await tip.isHidden());
+      assert.equal(await page.evaluate(() => document.activeElement.id), "place-bakery", label);
+      await page.evaluate(() => document.activeElement.blur());
+    };
+    if (phone) {
+      await page.evaluate(() => scrollTo(0, 0));
+      await lists("mini");
+      await page.locator('[data-mobile-tab="town"]').tap();
+      await page.evaluate(() => scrollTo(0, 0));
+      await lists("full");
+    } else {
+      await page.evaluate(() => scrollTo(0, 0));
+      await lists("full");
+      await page.evaluate(() => scrollTo(0, 700));
+      await page.waitForFunction(() => document.body.classList.contains("desktop-map-docked"));
+      await lists("mini");
+      await page.evaluate(() => scrollTo(0, 0));
+    }
     if (width === 1360 || width === 390) {
       // A real ordinary-play apology that the old fixed order could never produce.
       // Seed 13: Pip apologizes to Mara in Bellflower Square on tick 137.
@@ -1335,7 +1440,8 @@ async function checkView(browser, base, width, height, scope) {
         await map.evaluate((el) => getComputedStyle(el).webkitTapHighlightColor),
         "rgba(0, 0, 0, 0)",
       );
-      // Tap Finn on the rendered map. Return to Mara for the profile checks below.
+      // Tap Finn on the rendered map, outdoors. Return to Mara for the profile checks below.
+      await page.evaluate(() => action("move", { person: 1, loc: "square" }));
       await page.waitForFunction(() => displayPos.some((p) => p.i === 1));
       const point = await map.evaluate((el) => {
         const p = displayPos.find((p) => p.i === 1),

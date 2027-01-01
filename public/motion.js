@@ -70,6 +70,27 @@
       width: 20,
     },
   ];
+  // Every building: where it stands, its size and its colors. The map paints, lights and names
+  // them from this list, taps find them by it, and neighbors go in and out of their doors.
+  const BUILDINGS = {
+    home0: { x: 103, y: 147, size: 0.64, wall: "#f1d4af", roof: "#ad7656" },
+    home1: { x: 94, y: 440, size: 0.67, wall: "#e8e1bc", roof: "#71938d" },
+    home2: { x: 862, y: 111, size: 0.65, wall: "#f4e1b2", roof: "#a87855" },
+    home3: { x: 113, y: 289, size: 0.62, wall: "#e3d2af", roof: "#77917b" },
+    home4: { x: 881, y: 400, size: 0.65, wall: "#ecd4c7", roof: "#987a94" },
+    home5: { x: 863, y: 280, size: 0.62, wall: "#efd3a0", roof: "#b99052" },
+    bakery: { x: 292, y: 182, size: 1.02, wall: "#f5d9af", roof: "#bc7759", board: "BAKERY" },
+    inn: { x: 498, y: 100, size: 0.91, wall: "#ede4be", roof: "#7d9c73", board: "FIRE FLY" },
+    workshop: { x: 228, y: 375, size: 0.95, wall: "#dfd0b1", roof: "#7b8d8a", board: "TINKERY" },
+    library: { x: 708, y: 361, size: 1, wall: "#e9d5b7", roof: "#8a799a", board: "BOOKS" },
+  };
+  // The fountain's basin and the garden's fence, with its gate. They are painted from here too.
+  const FOUNTAIN = { x: 498, y: 308, width: 28, height: 17 },
+    FENCE = { left: 666, right: 797, top: 125, bottom: 194, gate: [718, 744] };
+  // Just inside each door, where a neighbor steps out of sight.
+  const DOORS = Object.fromEntries(
+    Object.entries(BUILDINGS).map(([loc, { x, y, size }]) => [loc, [x + size, y + 20 * size - 7]]),
+  );
   // Where people stand, place by place. What happens at a place belongs to its first group,
   // unless STANDS says otherwise, and the other groups have room when that one is full.
   // Each group is one or more footpaths, in walking order. [x, y, face] is a spot, with the
@@ -230,7 +251,8 @@
   };
   // Roads run on under the fountain and a corner of the fenced garden. People walk around both.
   const blocked = ([x, y]) =>
-    ((x - 498) / 28) ** 2 + ((y - 308) / 17) ** 2 < 1 || (x > 666 && x < 797 && y > 125 && y < 194);
+    ((x - FOUNTAIN.x) / FOUNTAIN.width) ** 2 + ((y - FOUNTAIN.y) / FOUNTAIN.height) ** 2 < 1 ||
+    (x > FENCE.left && x < FENCE.right && y > FENCE.top && y < FENCE.bottom);
   const standing = (text) => (Object.hasOwn(STANDS, text) ? STANDS[text] : {});
   const key = ([x, y]) => x + "," + y,
     distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -249,19 +271,22 @@
       real = ([a, b]) => distance(a, b) > 0;
     let roads = ROADS.flatMap(({ points }) => pieces(points, 1));
     const footpaths = [];
+    // A few steps from the nearest road.
+    const join = (p) => {
+      const { edge, q } = nearest(p, roads),
+        split = pieces([edge[0], q, edge[1]], 1).filter(real);
+      roads = roads.flatMap((e) => (e === edge ? split : [e]));
+      footpaths.push([q, p, 3]);
+    };
     for (const groups of Object.values(PLACES))
       for (const [group, lines] of Object.entries(groups))
         for (const line of lines) {
           footpaths.push(...pieces(line, 1));
           if (group === "beds") continue;
-          // Each of the others is a few steps from the road, and can be reached from there.
-          for (const p of line) {
-            const { edge, q } = nearest(p, roads),
-              split = pieces([edge[0], q, edge[1]], 1).filter(real);
-            roads = roads.flatMap((e) => (e === edge ? split : [e]));
-            footpaths.push([q, p, 3]);
-          }
+          // Each of the others can be reached from the road.
+          line.forEach(join);
         }
+    Object.values(DOORS).forEach(join);
     const open = ([a, b]) =>
       ![1, 2, 3, 4, 5, 6, 7, 8, 9].some((n) =>
         blocked([a[0] + ((b[0] - a[0]) * n) / 10, a[1] + ((b[1] - a[1]) * n) / 10]),
@@ -334,15 +359,22 @@
       angle = i * 2.399;
     return [x + Math.cos(angle) * 8, y + Math.sin(angle) * 8];
   }
+  // Work and rest happen indoors, and so do a few other activities. engine.js says which.
+  const goesIn = ({ loc, activity }) =>
+    Object.hasOwn(DOORS, loc) && !!root.Town.activityInfo(activity).inside;
   const spotsIn = (loc, group) => PLACES[loc][group].flat().filter((p) => p.length === 3),
     free = (positions, spot) => positions.every((p) => p.spot !== spot);
   // Chooses where to stand for what a neighbor does now. Whoever is already at a fitting
   // spot keeps it, and nobody is sent to a spot that someone else has.
   function takeSpot(positions, i, { loc, activity }, locations) {
     const p = positions[i],
-      moved = p.loc !== loc,
+      moved = p.loc !== loc || p.spot === DOORS[loc],
       { at, stay, roam } = standing(activity);
     Object.assign(p, { loc, activity, turn: 0, wait: stay || roam });
+    if (goesIn({ loc, activity })) {
+      p.spot = DOORS[loc];
+      return;
+    }
     if (atHome(loc)) {
       if (moved) p.spot = porch(loc, i, locations);
       return;
@@ -360,7 +392,7 @@
   function moveOn(positions, i, seconds) {
     const p = positions[i],
       { at, stay, roam } = standing(p.activity);
-    if (atHome(p.loc) || !(stay || roam)) return;
+    if (p.inside || atHome(p.loc) || !(stay || roam)) return;
     p.wait -= seconds;
     if (p.wait > 0) return;
     p.turn++;
@@ -380,6 +412,7 @@
       const p = { waypoints: [], moving: false, arrived: true, meeting: null };
       positions.push(p);
       takeSpot(positions, i, a, locations);
+      p.inside = p.spot === DOORS[a.loc];
       p.heading = p.spot;
       [p.x, p.y] = p.spot;
     });
@@ -448,6 +481,7 @@
         p.waypoints = [];
         p.moving = false;
         p.arrived = true;
+        p.inside = p.heading === DOORS[a.loc];
         return;
       }
       // A real trip always comes first. It ends in the middle if someone is waiting there.
@@ -475,6 +509,8 @@
       if (there) p.arrived = true;
       // Someone who has just come to meet a neighbor still has the last steps to walk.
       p.moving = !there || (plan !== null && !meeting);
+      // Nobody is kept in. Whoever is wanted outside comes to the door, and goes back in after.
+      p.inside = !p.moving && p.heading === DOORS[a.loc];
       if (!p.moving) moveOn(positions, i, seconds);
     });
   }
@@ -568,10 +604,14 @@
       });
       return result;
     }
-    // The small bubbles beside one neighbor's head: a strong feeling for a few seconds after
-    // it was recorded, or a thought now and then. An encounter always comes first.
+    // The small bubbles for one neighbor, beside their head or over the roof they are under: a
+    // strong feeling for a few seconds after it was recorded, sleep for as long as it lasts, a
+    // yawn on a tired walk home, or a thought now and then. An encounter always comes first.
+    // Only sleep also shows in a paused town.
     function thoughts(town, positions, now) {
-      if (town.paused) return [];
+      const resting = (i) => positions[i].inside && ASLEEP.get(town.people[i].activity);
+      if (town.paused)
+        return town.people.flatMap((_, i) => (resting(i) ? [{ i, kind: resting(i) }] : []));
       const meeting = participants(town),
         here = (i) =>
           positions[i].arrived && positions[i].loc === town.people[i].loc && !meeting?.has(i),
@@ -585,6 +625,8 @@
         // Once it shows, a feeling also comes along to the next spot.
         const felt = feelings.find((f) => f.i === i && f.started !== null);
         if (felt && here(i)) return [{ i, kind: felt.kind, cause: felt.cause }];
+        if (resting(i)) return [{ i, kind: resting(i) }];
+        if (returningHome(town.people[i], positions[i])) return [{ i, kind: "tired" }];
         if (!settled(i)) return [];
         // Four seconds in every 24, and not everyone at once.
         const thinking = standing(activity).thinks && (now / 1000 + i * 7) % 24 < 4;
@@ -596,6 +638,16 @@
       return observed.filter((e) => current({ e }, town));
     }
     return { observe, visible, participants, thoughts, recent, clear };
+  }
+  // Who is at one place now, inside and out front. Someone still on the way is neither.
+  function whoIsAt(loc, town, positions) {
+    const here = town.people.flatMap((a, i) =>
+      a.loc === loc && positions[i].loc === loc && positions[i].arrived ? [i] : [],
+    );
+    return {
+      inside: here.filter((i) => positions[i].inside),
+      front: here.filter((i) => !positions[i].inside),
+    };
   }
   // A headcount indicates shared space only. Never infer a conversation
   // from proximity, passing on the road or a resident who has not arrived.
@@ -609,18 +661,24 @@
     for (const [loc, ids] of groups) if (ids.length < 2) groups.delete(loc);
     return groups;
   }
+  const ASLEEP = new Map([
+    ["sleeping at home", "asleep"],
+    ["napping at home", "napping"],
+  ]);
   function returningHome(a, p) {
-    return (
-      (a.activity === "napping at home" || a.activity === "sleeping at home") &&
-      a.loc.startsWith("home") &&
-      (p.loc !== a.loc || !p.arrived)
-    );
+    return ASLEEP.has(a.activity) && a.loc.startsWith("home") && (p.loc !== a.loc || !p.arrived);
   }
   const api = {
     returningHome,
     neighborsAt,
+    whoIsAt,
+    ASLEEP,
     encounterCues,
     ROADS,
+    BUILDINGS,
+    DOORS,
+    FOUNTAIN,
+    FENCE,
     PLACES,
     STANDS,
     FELT,
