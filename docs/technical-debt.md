@@ -19,8 +19,8 @@ The tests share one page, one random generator and one style reader in `tests/su
 | F2 | Sandbox saves use the loose `Town.valid`; live imports use the stricter `validImport` | They disagree on weather, events and missing fields. A sandbox save with an unknown event passes, then stops the page each time it opens, before Reset can be reached. A save that `Town.valid` refuses is kept as a copy |
 | F3 | Clock catch-up, speed, pause, step and reset are written twice (`cloud-town.js`, `sandbox.js`); the five-minute tick appears a third time in `app.js`. So do the 1,440-tick limit and, in `app.js` and `dev.js`, the name of the sandbox save | A fix in one place can leave live and sandbox behaving differently |
 | F4 | Limits and thresholds are repeated as bare numbers: 6 residents, 48 ticks, 35 memories, 600 stories, 12 outings, 9 traditions, energy 17. `report.js` repeats four of them, `dev.js` the 6, and `history.js` and `report.js` each list the pairs | Easy to change one copy and miss another |
-| F5 | Display text acts as logic and as save data: "taking a lunch break", "sleeping at home", "taking a walk in the moonlight", and event notices matched by title. `app.js` also searches the activity text for the place name | Rewording a label can change behavior or invalidate saves |
-| F6 | One event is spread over `EVENTS`, `eventActivities`, `special`, an evening list and puppy exceptions. Residents depend on array position in `routines`, dialogue, drawing and checks like `i === 4` or `i < 2` | New content needs many coordinated edits |
+| F5 | Event notices are matched by title, and `app.js` searches the activity text for the place name. Activity text is also the permanent name in saves, so a few rules compare it exactly; `tests/saves.test.js` lists all of it | Rewording a label can change behavior or invalidate saves |
+| F6 | One event is spread over `EVENTS`, `eventActivities`, `special`, an evening list and puppy exceptions. Residents still depend on array position in dialogue, mood responses, drawing, and the friction and first bonds of each pair | New content needs many coordinated edits |
 | F7 | `app.js` holds cloud sync, sandbox controls, layout, profiles, newspaper, feed and map drawing, sharing about 80 top-level variables, more than half of which change | Any UI change needs wide reading and can affect unrelated areas |
 | F9 | One sandbox test covers dozens of behaviors | Its failures need reading to place. Split it when a feature next changes those controls |
 | F10 | `style.css` is ordered by phase, with 26 media blocks and at least nine class names that appear unused | Hard to find which rule wins |
@@ -37,17 +37,13 @@ Each item is its own PR, with no intended change to what visitors see. Depth ref
 
 | Item | Covers | Before | Value / risk | Depth |
 | --- | --- | --- | --- | --- |
-| **F. Activity IDs and one definition per resident.** Keep resident order; it is part of the save format | F5, F6 | The first 3B.3B feature (activities, expressions, occupancy) | High / medium: activity text is stored in saves | Major |
 | **G. Split map drawing out of `app.js`** | F7 | The first 3B.3B feature | High / medium | Major for the first split, then Standard |
-| **H. Split feed, profiles and layout, with their CSS** | F7, F10 | 3B.3C | High / medium: docking is delicate | Standard each |
+| **H. Split feed, profiles and layout, with their CSS** | F5, F7, F10 | 3B.3C | High / medium: docking is delicate | Standard each |
 | **E. Shared constants, clock, actions and one validator** | F2–F4 | 3B.4 (removes tradition limits) | High / medium: a stricter sandbox check could reject existing local saves | Major |
-| **I. One definition per event** | F6 | 3B.5 | High / low | Standard |
+| **I. One definition per event** | F5, F6 | 3B.5 | High / low | Standard |
 | **J. Split cloud sync and sandbox controls** | F7 | Phase 4 (public access) | Medium / medium | Standard |
 
-Settle these two when 3B.3B is planned:
-
-- **G:** use another plain script file, like `motion.js`, rather than native browser modules. The page tests run the files in the order `index.html` lists them, and Node already loads them this way.
-- **F:** the published activity text can stay the permanent ID, with a separate display label, so saves need no migration. "joining …" and "exploring …" are open-ended and need a fallback.
+For **G**, use another plain script file, like `motion.js`, rather than native browser modules. The page tests run the files in the order `index.html` lists them, and Node already loads them this way.
 
 Until E is done, check any new saved field in `Town.valid`, so that both save paths get it.
 
