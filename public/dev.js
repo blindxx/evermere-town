@@ -69,7 +69,7 @@
     request = new AbortController();
     let response, data;
     try {
-      response = await fetch("/api/inspect-town", {
+      response = await fetch("/api/inspect-town?history=summary", {
         headers: { Authorization: "Bearer " + sent },
         cache: "no-store",
         redirect: "error",
@@ -105,6 +105,7 @@
       revision: data.revision,
       clockAsOf: data.clockAsOf,
       observedAt: data.observedAt,
+      history: data.history,
     });
   }
   function readSandbox() {
@@ -281,6 +282,7 @@
       section(
         "about",
         "This report: " + r.title,
+        r.warning ? el("p", "warning", r.warning) : "",
         facts(r.about),
         ...r.notes.map((text) => el("p", "note", text)),
       ),

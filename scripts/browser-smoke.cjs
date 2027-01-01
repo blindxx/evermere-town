@@ -73,7 +73,7 @@ function previewUrl(input) {
   return url.origin + "/";
 }
 async function denied(base) {
-  for (const endpoint of ["api/town", "api/inspect-town"]) {
+  for (const endpoint of ["api/town", "api/inspect-town", "api/inspect-town?history=0"]) {
     for (const method of ["GET", "POST"]) {
       const response = await fetch(new URL(endpoint, base), {
         method,
@@ -263,6 +263,17 @@ async function checkLiveObservatory(browser, base) {
       clockAsOf: Date.UTC(2026, 11, 31, 15),
       town: observedTown(),
     };
+  // Recording that began on this town's second day and missed two half-hours.
+  const end = (tick) => ({ world: 1, tick, at: snapshot.clockAsOf, rules: "fixture" });
+  const history = (last) => ({
+    world: 1,
+    from: 59,
+    kept: last - 60 - 1,
+    limit: 17280,
+    first: end(60),
+    last: end(last),
+  });
+  snapshot.history = history(snapshot.town.tick);
   let hold = null,
     revoked = false;
   try {
@@ -339,6 +350,34 @@ async function checkLiveObservatory(browser, base) {
     assert.equal(await page.locator("#key").inputValue(), "");
     assert.equal(await page.evaluate(() => localStorage.length), 0);
     await page.screenshot({ path: path.join(screenshots, "live-observatory-fixture.png") });
+    const coverage = page.locator("#coverage");
+    assert.match(
+      await coverage.innerText(),
+      /Moods, energy, places, activities and bonds\s+\d+ half-hours, back to Day 2, .* 2 half-hours missing/,
+    );
+    assert.doesNotMatch(about, /not working/);
+    await coverage.screenshot({ path: path.join(screenshots, "live-observatory-history.png") });
+    // A town whose latest half-hours never reached its history says so at the top.
+    snapshot.history = history(snapshot.town.tick - 3);
+    await read();
+    await compared(page);
+    assert.match(
+      await page.locator("#about .warning").innerText(),
+      /Recording is not working.* latest 3 half-hours did not reach its history/,
+    );
+    await page.screenshot({ path: path.join(screenshots, "live-observatory-behind.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator("#about .warning").scrollIntoViewIfNeeded();
+    assert(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      "The private page must not scroll sideways on a phone",
+    );
+    await page.screenshot({ path: path.join(screenshots, "live-observatory-behind-phone.png") });
+    await coverage.screenshot({
+      path: path.join(screenshots, "live-observatory-history-phone.png"),
+    });
+    await page.setViewportSize({ width: 1360, height: 900 });
+    snapshot.history = history(snapshot.town.tick);
 
     // A late reply must not bring back a source that is no longer chosen.
     let release;
@@ -383,7 +422,7 @@ async function checkLiveObservatory(browser, base) {
     for (const call of calls) {
       assert.equal(call.method, "GET");
       assert.equal(new URL(call.url).pathname, "/api/inspect-town");
-      assert.equal(new URL(call.url).search, "");
+      assert.equal(new URL(call.url).search, "?history=summary");
     }
     assert(!(await page.evaluate(() => window.qaKeysRead)).includes("evermere.cloud.key"));
     assert.equal(await page.evaluate(() => localStorage.length), 0);

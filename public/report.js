@@ -87,9 +87,48 @@
     return [...counts].sort((a, b) => b[1] - a[1]);
   }
 
+  // What the live town's half-hourly history holds, from its two ends. Only the
+  // live town has one. warning is set when half-hours are not being recorded.
+  function recording(town, history) {
+    if (!history || history.unavailable)
+      return { reach: "Could not be read this time. Everything else here was." };
+    const { world, from, kept, limit, first, last } = history;
+    // Where this town's history has reached, or where it should have begun. It is
+    // read just after the town, so it can be ahead, even by a whole reset.
+    const reached = last?.world > world ? town.tick : last?.world === world ? last.tick : from,
+      behind = reached === null ? 0 : Math.max(0, town.tick - reached),
+      warning =
+        behind &&
+        "Recording is not working. The town’s latest " +
+          times(behind, "half-hour") +
+          " did not reach its history.";
+    const facts = [];
+    if (kept) {
+      // Until the list is full nothing has been dropped, so half-hours from before its
+      // first line were lost, not old.
+      const due = first.world === world && from !== null && kept < limit ? from + 1 : first.tick,
+        missing = last.tick - Math.min(due, first.tick) + 1 - kept,
+        one = first.world === last.world && missing >= 0;
+      facts.push(
+        times(kept, "half-hour") +
+          ", back to " +
+          when(first.tick) +
+          (one ? " (" + num((last.tick - first.tick + 1) / DAY) + " days)" : ""),
+        one
+          ? (missing ? times(missing, "half-hour") : "None") + " missing"
+          : "That was before a reset or import, so missing ones are not counted here",
+      );
+      if (kept >= limit) facts.push("Older ones are gone");
+      if (last.world < world) facts.push("Nothing yet since the latest reset or import");
+      if (first.rules !== last.rules) facts.push("The town’s rules changed along the way");
+    } else
+      facts.push("Nothing yet", ...(behind ? [] : ["It starts with the next half-hour lived"]));
+    return { reach: facts.join(". "), warning };
+  }
+
   // How far back each kind of record goes. An empty list is never reported as a
   // zero: an older save may come from before the town kept that record.
-  function coverage(town) {
+  function coverage(town, recorded = null) {
     const span = (tick) => (town.tick - tick) / DAY;
     const maybe = (rows, limit) => rows?.length >= limit && "maybe";
     const row = (name, rows, limit, dropped, oldest, dayOnly = false) => ({
@@ -134,7 +173,9 @@
         town.seq > news.length,
         news.length && start(news.at(-1).day) + (news.at(-1).hour || 0) * 2,
       ),
-      { name: "Past moods, energy and activities", never: true },
+      recorded
+        ? { name: "Moods, energy, places, activities and bonds", recorded: recorded.reach }
+        : { name: "Past moods, energy and activities", never: true },
     ];
   }
 
@@ -344,9 +385,10 @@
       .join(", ");
 
   // Everything the page and the copied text show. meta says where the town came
-  // from: source, and for the live town its revision, clockAsOf and observedAt.
+  // from: source, and for the live town its revision, clockAsOf, observedAt and history.
   function build(town, { meta = {}, chosen = [], compared = null } = {}) {
-    const staged = new Set(Array.isArray(town.sandboxTests) ? town.sandboxTests : []),
+    const recorded = meta.source === "live" ? recording(town, meta.history) : null,
+      staged = new Set(Array.isArray(town.sandboxTests) ? town.sandboxTests : []),
       social = town.social || [],
       all = social.filter((e) => e.kind !== "drift");
     const entry = (e) => ({
@@ -480,6 +522,7 @@
       chosen,
       title: chosen.length ? names(chosen) : "Everyone",
       about: about(town, meta),
+      warning: recorded?.warning || "",
       notes: notes(town, meta, staged, chosen),
       comparison: compared && {
         ...compared,
@@ -494,7 +537,7 @@
       // One neighbor goes alone, so a pair's list holds the outings of either.
       outings: list(town.outings, (e) => !chosen.length || chosen.includes(e.ids[0])),
       repeats,
-      coverage: coverage(town),
+      coverage: coverage(town, recorded),
     };
   }
 
@@ -629,6 +672,7 @@
     c.rows.filter((row) => row.off).sort((a, b) => Math.abs(b.off) - Math.abs(a.off));
   function reach(row) {
     if (row.never) return "Not kept at all";
+    if (row.recorded) return row.recorded;
     if (!row.kept) return "No records: none yet, or this save is from before the town kept them";
     return (
       row.kept +
@@ -675,6 +719,7 @@
     const mark = (e) => (e.staged ? " [staged]" : "");
     const line = (e) => "- " + e.when + ", " + e.place + ": " + (e.opening || e.text) + mark(e);
     out.push("# Evermere report: " + report.title);
+    if (report.warning) out.push("- " + report.warning);
     for (const [name, value] of report.about) out.push("- " + name + ": " + value);
     out.push(...report.notes.map((note) => "- " + note));
     const c = report.comparison;

@@ -27,7 +27,7 @@ The tests share one page, one random generator and one style reader in `tests/su
 
 ### To check before adding cloud use
 
-**The cost of running the live town at 12×.** With one page left open all month, the current polling and saves come to an estimated 570,000 Redis commands and 16 GB, against about 112,000 commands at 1×. The free plan's published limits are 500,000 commands and 10 GB a month. This is an estimate from the code, not a measured bill. Check it against the real account in the storage review for Observatory B ([issue #18](https://github.com/blindxx/evermere-town/issues/18)).
+**The cost of running the live town at 12×.** With one page left open all month, polling and saves come to an estimated 570,000 Redis commands and 16 GB, or 674,000 commands with recorded history. The free plan's limits are 500,000 commands and 10 GB a month. At 1× it is about 121,000 commands with history. The account was checked on December 31, 2026 for Observatory B: about 1,900 commands and 45 MB a day at 1×, well inside the plan. Look again before running the live town at 12× for weeks, or before Phase 4 adds visitors.
 
 ## Order
 
