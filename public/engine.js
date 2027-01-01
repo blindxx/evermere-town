@@ -206,7 +206,7 @@
   //           free (picked for free time) or other
   //   places  where it can happen. "home" is the neighbor's own cottage
   //   inside  it happens indoors. Visitors to the inn, bakery and library stay out front
-  //   until   the hour when it ends
+  //   until   the hour when it ends, on the same day. It cannot pass midnight
   const ACTIVITIES = {
     "kneading dough": { kind: "work", places: ["bakery"], inside: true },
     "testing a honey loaf": { kind: "work", places: ["bakery"], inside: true },
@@ -269,8 +269,8 @@
     "out for a visit": { kind: "other", places: townPlaces },
     "gathering in the square": { kind: "other", places: ["square"] },
   };
-  // "joining" a tradition, "exploring" a place and anything an old save may hold have no
-  // definition. They are shown as written, and no rule expects anything of them.
+  // "joining" a tradition, "exploring" a place and any other text have no definition.
+  // They are shown as written, and no rule expects anything of them.
   const undefinedActivity = { kind: "other", places: [] };
   function activityInfo(text) {
     return Object.hasOwn(ACTIVITIES, text) ? ACTIVITIES[text] : undefinedActivity;

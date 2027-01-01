@@ -11,8 +11,8 @@ const isHome = (loc) => loc.startsWith("home");
 const RETIRED = ["resting at home", "looking for the kitten"],
   SANDBOX = ["out for a visit", "gathering in the square"];
 
-test("the town only chooses activities that are defined, in a place that fits", () => {
-  const seen = new Set();
+test("the town only chooses activities that are defined, and uses each of their places", () => {
+  const seen = {};
   function note(s, seed) {
     s.people.forEach((a, i) => {
       // Named after the tradition, so these have no definition.
@@ -20,11 +20,9 @@ test("the town only chooses activities that are defined, in a place that fits", 
       const where = a.activity + " at " + a.loc + ", town " + seed + ", half-hour " + s.tick;
       assert(Object.hasOwn(T.ACTIVITIES, a.activity), "Not defined in ACTIVITIES: " + where);
       if (isHome(a.loc)) assert.equal(a.loc, "home" + i, where);
-      assert(
-        T.activityInfo(a.activity).places.includes(isHome(a.loc) ? "home" : a.loc),
-        "Not one of its places: " + where,
-      );
-      seen.add(a.activity);
+      const place = isHome(a.loc) ? "home" : a.loc;
+      assert(T.activityInfo(a.activity).places.includes(place), "Not one of its places: " + where);
+      (seen[a.activity] ??= new Set()).add(place);
     });
   }
   // Each activity below turns up in more than half of these towns.
@@ -37,16 +35,17 @@ test("the town only chooses activities that are defined, in a place that fits", 
         note(s, seed);
       }
     });
-  assert.deepEqual(
-    Object.keys(T.ACTIVITIES).filter((text) => !seen.has(text)),
-    [...RETIRED, ...SANDBOX],
-    "These are defined, but no town chose them",
-  );
+  for (const [text, { places }] of Object.entries(T.ACTIVITIES))
+    assert.deepEqual(
+      [...(seen[text] || [])].sort(),
+      [...RETIRED, ...SANDBOX].includes(text) ? [] : [...places].sort(),
+      "Where towns were seen " + text,
+    );
   const s = T.fresh();
   T.tick(s, { ids: [0, 1], kind: "chat", loc: "workshop" });
   note(s, "staged");
   note(apply(s, { type: "gather" }, s.lastReal), "gathered");
-  for (const text of SANDBOX) assert(seen.has(text), text);
+  for (const text of SANDBOX) assert(seen[text], text);
 });
 
 test("each neighbor's own activities are defined where that neighbor does them", () => {
@@ -56,9 +55,11 @@ test("each neighbor's own activities are defined where that neighbor does them",
     if (routine.late) assert.equal(T.activityInfo(routine.late).kind, "late", name);
     if (routine.early) assert(Object.hasOwn(T.ACTIVITIES, routine.early), name);
   }
-  for (const [text, { places }] of Object.entries(T.ACTIVITIES))
+  for (const [text, { kind, places }] of Object.entries(T.ACTIVITIES)) {
+    assert.equal(kind === "rest", places.includes("home"), text + " is rest only at home");
     for (const loc of places)
       assert(loc === "home" || (Object.hasOwn(T.LOC, loc) && !isHome(loc)), text + ": " + loc);
+  }
 });
 
 // Scott's choice for 3B.3B: only work, rest and a few indoor moments go inside.
