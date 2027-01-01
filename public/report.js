@@ -16,6 +16,8 @@
     SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
     MAX_DAYS = 240,
     MAX_TEXT = 50000,
+    // Scores hardly outside a range are not worth a look. Counts are whole numbers.
+    CLOSE = 0.95,
     // The engine keeps this many solo outings, stories and memories per resident.
     OUTINGS = 12,
     STORIES = 600,
@@ -306,6 +308,9 @@
     return rows;
   }
 
+  // Ten towns to compare a simulated one with, never itself.
+  const others = (seed) => [...SEEDS, SEEDS.length + 1].filter((n) => n !== seed).slice(0, 10);
+
   // Compare one town with simulated ones at the same age and time of day, over
   // the same half-hours. Call run until it returns true, then read the result.
   function comparison(town, seeds = SEEDS) {
@@ -333,8 +338,9 @@
         // How far outside a range, in widths of that range. Negative is below.
         const outside = ({ value, least }, range) => {
           const lo = Math.min(...range),
-            hi = Math.max(...range);
-          return (value > hi ? value - hi : value < lo ? value - lo : 0) / Math.max(hi - lo, least);
+            hi = Math.max(...range),
+            by = value > hi ? value - hi : value < lo ? value - lo : 0;
+          return Math.abs(by) < CLOSE ? 0 : by / Math.max(hi - lo, least);
         };
         const rows = measures(select(town, own)).map((row, i) => {
           const range = others.map((list) => list[i].value);
@@ -363,7 +369,7 @@
             0,
           ) /
           (others.length + 1);
-        return { seeds, skipped, day: T.day({ tick: end }), since: own, rows, chance };
+        return { seeds, skipped, day: T.day({ tick: end }), since: own, chosen: [], rows, chance };
       },
     };
   }
@@ -387,7 +393,13 @@
   // Everything the page and the copied text show. meta says where the town came
   // from: source, and for the live town its revision, clockAsOf, observedAt and history.
   function build(town, { meta = {}, chosen = [], compared = null } = {}) {
-    const recorded = meta.source === "live" ? recording(town, meta.history) : null,
+    // lines counts the half-hours of a simulated town, which has all of them.
+    const recorded =
+        meta.source === "live"
+          ? recording(town, meta.history)
+          : meta.lines
+            ? { reach: times(meta.lines, "half-hour") + ", all that it lived" }
+            : null,
       staged = new Set(Array.isArray(town.sandboxTests) ? town.sandboxTests : []),
       social = town.social || [],
       all = social.filter((e) => e.kind !== "drift");
@@ -526,6 +538,7 @@
       notes: notes(town, meta, staged, chosen),
       comparison: compared && {
         ...compared,
+        chosen,
         rows: compared.rows.filter((row) => matches(row.ids, chosen)),
         chance: compared.chance(chosen),
       },
@@ -623,14 +636,17 @@
   // The words around a comparison, shared by the page and the copied text.
   function compareNotes(c) {
     const count = c.rows.filter((row) => row.off).length,
+      // A pair has no measure of its own for small talk or outings, nor one neighbor
+      // for outings.
       covers = [
         ["encounters", c.since.social],
         ["small talk", c.since.chats],
         ["solo outings", c.since.outings],
-      ];
+      ].slice(0, 3 - c.chosen.length);
     const known = covers.filter(([, tick]) => tick !== null),
       unknown = covers.filter(([, tick]) => tick === null).map(([name]) => name);
-    if (c.since.social !== null && !c.since.spoken) unknown.push("spoken words in encounters");
+    if (!c.chosen.length && c.since.social !== null && !c.since.spoken)
+      unknown.push("spoken words in encounters");
     return [
       count +
         " of " +
@@ -639,7 +655,7 @@
         c.seeds.length +
         " simulated towns. A simulated town is itself outside on about " +
         num(c.chance) +
-        ", by chance alone. Outside means worth a look, not a fault.",
+        ", by chance alone. Outside means worth a look, not a fault. A score less than 1 point away counts as within.",
       "Seeds " +
         c.seeds.join(", ") +
         ", stopped on Day " +
@@ -696,10 +712,12 @@
     if (bond.drift.nights)
       list.push(
         "Midnight drift, separately: " +
-          bond.drift.total +
-          " over " +
-          times(bond.drift.nights, "night") +
-          " that moved the score.",
+          (bond.drift.total === "0"
+            ? times(bond.drift.nights, "night") + " moved the score, up and down by the same."
+            : bond.drift.total +
+              " over " +
+              times(bond.drift.nights, "night") +
+              " that moved the score."),
       );
     if (bond.missing.count)
       list.push(
@@ -713,7 +731,8 @@
   }
 
   // The same facts as plain text, for pasting. It never holds a key or the save.
-  function text(report) {
+  // trends holds the lines of text for the chosen dates, if there are any.
+  function text(report, trends = []) {
     const out = [],
       section = (title, lines) => out.push("", "## " + title, ...lines);
     const mark = (e) => (e.staged ? " [staged]" : "");
@@ -737,6 +756,7 @@
           .map((row) => "- " + row.name + ": " + num(row.value) + " (" + range(row) + ")"),
       );
     } else section("What stands out", ["The comparison had not finished when this was copied."]);
+    if (trends.length) out.push("", ...trends);
     section(
       "Residents now",
       report.residents.flatMap((r) => [
@@ -810,12 +830,17 @@
   const api = {
     seeded,
     withRandom,
+    others,
     PAIRS,
     KINDS,
     MAX_DAYS,
     MAX_TEXT,
     names,
     num,
+    signed,
+    times,
+    tidy,
+    stamp,
     when,
     coverage,
     comparison,

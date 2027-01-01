@@ -8,11 +8,16 @@
 <body>
 <header><h1>Evermere Observatory</h1><p>What a town has recorded, and how that compares with simulated towns. Reading never changes a town.</p></header>
 <main>
-<form id="reader" class="panel" autocomplete="off">
+<form id="reader" class="panel" autocomplete="off" novalidate>
  <fieldset><legend>Town to read</legend>
   <label id="liveChoice" hidden><input type="radio" name="source" value="live"> Live town</label>
   <label><input type="radio" name="source" value="sandbox" checked> Sandbox in this browser</label>
+  <label><input type="radio" name="source" value="simulated"> Simulated town</label>
  </fieldset>
+ <div id="simulated" class="fields" hidden>
+  <label>Seed <input id="seed" type="number" min="1" max="999999" value="7"></label><label>Town days <input id="length" type="number" min="1" max="240" value="30"></label>
+  <p class="note">A new town run in this browser by the current rules. The same seed always gives the same town.</p>
+ </div>
  <div id="liveKey" hidden>
   <div id="keyEntry"><label for="key">Inspection key</label><input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="keyNote"><p id="keyNote" class="note">Not the town access key. Once it works, it stays in this tab until you close the tab or choose Forget key.</p></div>
   <p id="keyKept" hidden>This tab has a working inspection key. <button type="button" id="forget">Forget key</button></p>
@@ -24,8 +29,17 @@
  <div id="tools" class="panel"><label for="who">Show</label><select id="who"></select><button type="button" id="copy">Copy report</button><p id="copied" role="status"></p>
   <div id="manual" hidden><label for="manualText">Select and copy this text</label><textarea id="manualText" readonly rows="8"></textarea></div>
  </div>
- <div id="sections"></div>
+ <div id="sections"><section id="trends" class="panel" aria-labelledby="trendsTitle"><h2 id="trendsTitle">Trends</h2>
+  <div id="trendTools" class="fields">
+   <label id="townChoice" hidden>Town <select id="which"></select></label>
+   <label>Days <select id="period"><option value="7">Latest 7 days</option><option value="14">Latest 14 days</option><option value="30">Latest 30 days</option><option value="60">Latest 60 days</option><option value="all">Everything recorded</option><option value="pick">Choose days…</option></select></label>
+   <span id="periodDays" class="fields" hidden><label>From day <input id="from" type="number" min="1"></label><label>to day <input id="to" type="number" min="1"></label></span>
+   <label>Compare with <select id="against"><option value="">Nothing</option><option value="before">The days before</option><option value="pick">Choose days…</option></select></label>
+   <span id="againstDays" class="fields" hidden><label>From day <input id="from2" type="number" min="1"></label><label>to day <input id="to2" type="number" min="1"></label></span>
+  </div>
+  <p id="trendStatus" role="status"></p><div id="trendBody"></div>
+ </section></div>
 </div>
 </main>
-<script src="deployment-mode.js"></script><script src="chronicle.js"></script><script src="engine.js"></script><script src="sandbox.js"></script><script src="guide.js"></script><script src="report.js"></script><script src="dev.js"></script>
+<script src="deployment-mode.js"></script><script src="chronicle.js"></script><script src="engine.js"></script><script src="sandbox.js"></script><script src="guide.js"></script><script src="report.js"></script><script src="history.js"></script><script src="trends.js"></script><script src="charts.js"></script><script src="dev.js"></script>
 </body></html>

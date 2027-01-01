@@ -52,8 +52,9 @@
   }
 
   // A line with names for its parts. Each resident and rel read like the town's own.
-  function read(text) {
-    const { people, bonds, ...line } = JSON.parse(text);
+  // The inspection API sends lines already parsed.
+  function read(saved) {
+    const { people, bonds, ...line } = typeof saved === "string" ? JSON.parse(saved) : saved;
     return {
       event: null,
       social: [],

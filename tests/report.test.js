@@ -74,6 +74,48 @@ test("a very old town is compared at the same time of day and point in the year"
   );
 });
 
+test("a score hardly outside the range is not worth a look", () => {
+  const town = lived(20, 3),
+    name = "Mara: energy now";
+  for (const [by, off] of [
+    [0.5, 0],
+    [1.5, 1],
+  ]) {
+    const c = compared(town, [1, 2]),
+      near = structuredClone(town);
+    near.people[0].energy = value(c, name).hi + by;
+    assert.equal(Math.sign(value(compared(near, [1, 2]), name).off), off);
+  }
+  assert.match(R.compareNotes(compared(town, [1, 2])).join(" "), /less than 1 point away/);
+});
+
+test("the periods named for a neighbor or a pair are the ones their measures use", () => {
+  const town = lived(20),
+    c = compared(town, [1, 2]),
+    covers = (chosen) =>
+      R.compareNotes(R.build(town, { chosen, compared: c }).comparison).find((note) =>
+        /^Counts cover/.test(note),
+      );
+  assert.match(covers([]), /encounters from .*small talk from .*solo outings from /);
+  assert.match(covers([2]), /encounters from .*small talk from /);
+  assert.doesNotMatch(covers([2]), /outings/);
+  assert.match(covers([2, 4]), /encounters from /);
+  assert.doesNotMatch(covers([2, 4]), /small talk|outings/);
+});
+
+test("drift that cancels out is not called nothing", () => {
+  const note = (total) =>
+    R.bondNotes({ changes: [1], drift: { nights: 2, total }, missing: { count: 0 } }, true)[0];
+  assert.match(note("0"), /2 nights moved the score, up and down by the same\.$/);
+  assert.match(note("−3"), /−3 over 2 nights that moved the score\.$/);
+});
+
+test("a simulated town is never compared with itself", () => {
+  assert.deepEqual(R.others(4), [1, 2, 3, 5, 6, 7, 8, 9, 10, 11]);
+  for (const seed of [undefined, 11, 500])
+    assert.deepEqual(R.others(seed), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+});
+
 test("missing records are reported as missing, never as a count of zero", () => {
   const town = lived(6);
   delete town.chats;
