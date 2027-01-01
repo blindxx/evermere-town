@@ -166,12 +166,12 @@
     river: {
       bank: [
         [
-          [420, 538, 1],
-          [446, 534, 1],
+          [420, 530, 1],
+          [446, 526, 1],
         ],
         [
-          [566, 540, -1],
-          [592, 545, -1],
+          [566, 532, -1],
+          [592, 536, -1],
         ],
       ],
       dock: [
@@ -181,7 +181,7 @@
           [514, 580, 1],
         ],
       ],
-      lanes: [[[436, 505, 1]], [[572, 504, -1]], [[503, 462, 0]]],
+      lanes: [[[425, 502, 1]], [[572, 504, -1]], [[503, 462, 0]]],
     },
     inn: {
       front: [
@@ -228,11 +228,14 @@
     "looking for a friend": { roam: 4 },
     "taking some space": { at: "lanes", thinks: true },
   };
+  // Roads run on under the fountain and a corner of the fenced garden. People walk around both.
+  const blocked = ([x, y]) =>
+    ((x - 498) / 28) ** 2 + ((y - 308) / 17) ** 2 < 1 || (x > 666 && x < 797 && y > 125 && y < 194);
   const standing = (text) => (Object.hasOwn(STANDS, text) ? STANDS[text] : {});
   const key = ([x, y]) => x + "," + y,
     distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   // The roads and footpaths as one network, so that one search finds any walk. Each edge is
-  // [from, to, effort]. Footpaths take more effort, so that nobody cuts across them on a trip.
+  // [from, to, effort]. Leaving a road takes more effort, so that nobody cuts across on a trip.
   const edges = network(),
     nodes = new Map();
   for (const [a, b, effort] of edges) {
@@ -249,7 +252,7 @@
     for (const groups of Object.values(PLACES))
       for (const [group, lines] of Object.entries(groups))
         for (const line of lines) {
-          footpaths.push(...pieces(line, 3));
+          footpaths.push(...pieces(line, 1));
           if (group === "beds") continue;
           // Each of the others is a few steps from the road, and can be reached from there.
           for (const p of line) {
@@ -259,10 +262,6 @@
             footpaths.push([q, p, 3]);
           }
         }
-    // Roads run on under the fountain and a corner of the fenced garden. People walk around both.
-    const blocked = ([x, y]) =>
-      ((x - 498) / 28) ** 2 + ((y - 308) / 17) ** 2 < 1 ||
-      (x > 666 && x < 797 && y > 125 && y < 194);
     const open = ([a, b]) =>
       ![1, 2, 3, 4, 5, 6, 7, 8, 9].some((n) =>
         blocked([a[0] + ((b[0] - a[0]) * n) / 10, a[1] + ((b[1] - a[1]) * n) / 10]),
@@ -341,10 +340,11 @@
   // spot keeps it, and nobody is sent to a spot that someone else has.
   function takeSpot(positions, i, { loc, activity }, locations) {
     const p = positions[i],
+      moved = p.loc !== loc,
       { at, stay, roam } = standing(activity);
     Object.assign(p, { loc, activity, turn: 0, wait: stay || roam });
     if (atHome(loc)) {
-      p.spot = porch(loc, i, locations);
+      if (moved) p.spot = porch(loc, i, locations);
       return;
     }
     const groups = Object.keys(PLACES[loc]),
@@ -412,7 +412,9 @@
   }
   // Both walk to the middle of the place, but stop short of each other.
   function approach(from, middle, plan) {
-    const way = distance(from, middle) > 30 ? route(from, middle).slice(0, -1) : [];
+    const way = distance(from, middle) > 30 || blocked(from) ? route(from, middle) : [];
+    // From inside the garden, the way leads through the gate first.
+    if (!blocked(way.at(-2) || from)) way.pop();
     if (["repair", "apology"].includes(plan.kind))
       way.push([middle[0] + plan.offset + plan.side * 23, middle[1]]);
     return [...way, meetingSlot(middle, plan)];
@@ -477,18 +479,15 @@
     });
   }
   // How a recorded cause looks beside a neighbor's head, when it moved their mood this much.
-  // Encounters have bubbles of their own. Tiredness is for the way home.
+  // The causes left out never do. Encounters have bubbles of their own, and tiredness is for
+  // the way home.
   const STRONG = 5,
     FELT = {
       achievement: "proud",
-      progress: "glad",
       favorite: "glad",
-      solitude: "glad",
       setback: "upset",
-      loneliness: "upset",
       boredom: "upset",
       bustle: "upset",
-      rain: "upset",
     };
   // Only a newly accepted, single live tick can enqueue cues. Refreshing the
   // UI, selecting a different resident and drawing frames never enqueue them.
@@ -528,7 +527,7 @@
         cue.plans = cue.e.ids.map((_, i) => ({ side: i ? 1 : -1, offset, kind: cue.e.kind }));
       }
       feelings = town.people.flatMap(({ cause }, i) =>
-        cause?.tick === town.tick && Math.abs(cause.delta) >= STRONG && FELT[cause.kind]
+        cause?.tick === town.tick && Math.abs(cause.delta) + 0.001 >= STRONG && FELT[cause.kind]
           ? [{ i, tick: cause.tick, kind: FELT[cause.kind], cause: cause.kind, started: null }]
           : [],
       );
@@ -574,19 +573,19 @@
     function thoughts(town, positions, now) {
       if (town.paused) return [];
       const meeting = participants(town),
-        settled = (i) => {
-          const p = positions[i];
-          return p.arrived && !p.moving && p.loc === town.people[i].loc && !meeting?.has(i);
-        };
+        here = (i) =>
+          positions[i].arrived && positions[i].loc === town.people[i].loc && !meeting?.has(i),
+        settled = (i) => here(i) && !positions[i].moving;
       feelings = feelings.filter((f) => {
         if (f.tick !== town.tick || (f.started !== null && now - f.started >= 10000)) return false;
         if (settled(f.i)) f.started ??= now;
         return true;
       });
       return town.people.flatMap(({ activity }, i) => {
+        // Once it shows, a feeling also comes along to the next spot.
+        const felt = feelings.find((f) => f.i === i && f.started !== null);
+        if (felt && here(i)) return [{ i, kind: felt.kind, cause: felt.cause }];
         if (!settled(i)) return [];
-        const felt = feelings.find((f) => f.i === i);
-        if (felt) return [{ i, kind: felt.kind, cause: felt.cause }];
         // Four seconds in every 24, and not everyone at once.
         const thinking = standing(activity).thinks && (now / 1000 + i * 7) % 24 < 4;
         return thinking ? [{ i, kind: "thinking" }] : [];

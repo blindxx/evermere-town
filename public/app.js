@@ -1860,13 +1860,18 @@ function drawEncounters() {
   markLive();
 }
 // Small bubbles are drawn on the map itself. The map tip also puts a feeling into words, and
-// screen readers hear it. Anywhere else, words that come and go would move the page.
+// screen readers hear it once, as it starts. Anywhere else, words that come and go would move
+// the page.
 function updateThoughts() {
+  const before = thoughts;
   thoughts = cues.thoughts(s, positions, performance.now());
-  const felt = thoughts
-    .filter((n) => n.cause)
-    .map((n) => PEOPLE[n.i].name + ": " + TownGuide.felt(n.cause) + ".");
-  setText("feelingStatus", felt.join(" "));
+  const felt = thoughts.filter((n) => n.cause),
+    started = felt.filter((n) => !before.some((b) => b.i === n.i && b.cause === n.cause));
+  if (started.length || !felt.length)
+    setText(
+      "feelingStatus",
+      started.map((n) => PEOPLE[n.i].name + ": " + TownGuide.felt(n.cause) + ".").join(" "),
+    );
 }
 const smallMap = () => docked || isResidentMobile() || mobileView === "news";
 // Moves the neighbors, then passes map.js everything this frame shows.

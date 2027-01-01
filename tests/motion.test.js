@@ -140,7 +140,8 @@ test("each activity is done where it belongs", () => {
     for (const p of create(people, LOC)) assert(fits(where(p)), text + " at " + where(p));
   };
   const inBeds = ([x, y]) => x > 671 && x < 791 && y > 123 && y < 191,
-    byWater = ([, y]) => y > 530;
+    // On the dock, or on the bank with dry feet. The river begins at about 535.
+    byWater = ([x, y]) => (x > 485 && x < 524 ? y > 540 && y < 587 : y > 520 && y <= 536);
   for (const text of ["casting a line", "skipping stones", "watching fireflies"])
     belongs(text, "river", byWater);
   // Fishing starts on the dock, out over the water.
@@ -259,6 +260,10 @@ test("resting at home settles by the cottage rather than patrolling streets", ()
   watch(p, town.people, 10);
   assert.equal(JSON.stringify(p[0]), before);
   assert.ok(dist(where(p[0]), at("home0")) <= 8.001);
+  // Another way of resting is no reason to get up.
+  town.people[0].activity = "sleeping at home";
+  watch(p, town.people, 2, (before) => assert.deepEqual(p.map(where)[0], before[0]));
+  assert.equal(p[0].moving, false);
 });
 test("pause freezes movement and reduced motion uses stable destination positions", () => {
   const town = fresh(),
@@ -275,6 +280,25 @@ test("pause freezes movement and reduced motion uses stable destination position
   assert.equal(p[0].moving, false);
   assert.deepEqual(where(p[0]), p[0].spot.slice(0, 2));
   assert(spots("river").includes(p[0].spot));
+});
+test("two pairs in the garden at once come from the beds by the gate", () => {
+  const people = everyone("garden", "planting bulbs"),
+    positions = create(people, LOC),
+    plans = new Map(
+      [-33, 33].flatMap((offset, k) => [
+        [2 * k, { side: -1, offset, kind: "apology" }],
+        [2 * k + 1, { side: 1, offset, kind: "apology" }],
+      ]),
+    );
+  // One of them has nearly reached the gate already.
+  Object.assign(positions[3], { x: 731, y: 186 });
+  for (const meeting of [plans, null])
+    for (let n = 0; n < 300; n++) {
+      const before = positions.map(where);
+      advance(positions, people, LOC, 100, 1, false, false, meeting);
+      positions.forEach((p, i) => assert(!overFence(before[i], where(p)), "At " + where(p)));
+    }
+  assert(positions.every((p) => p.arrived && inFence(where(p))));
 });
 test("with reduced motion, pausing moves nobody who is in place, and a pair stays together", () => {
   const people = everyone("garden", "admiring flowers"),
@@ -320,11 +344,12 @@ function feeling(causes, activity = "drinking tea") {
   return { town, cues, positions, show };
 }
 test("a strong feeling shows for ten seconds, once its neighbor is in place", () => {
+  // Moods are not whole numbers, so a change of 5 can be recorded as just under it.
   const { town, cues, positions, show } = feeling([
     [0, "achievement", 9],
-    [1, "favorite", 5],
+    [1, "favorite", 5 - 1e-12],
     [2, "setback", -10],
-    [3, "rain", -3],
+    [3, "boredom", -3],
     [4, "fatigue", -5],
     [5, "setback", -10, 29],
   ]);
@@ -337,6 +362,12 @@ test("a strong feeling shows for ten seconds, once its neighbor is in place", ()
   assert.deepEqual(show(1000), first);
   positions[2].moving = false;
   assert.deepEqual(show(4000), [...first, "2 upset setback"]);
+  // It goes along to the next spot instead of blinking, but not on a trip.
+  positions[1].moving = true;
+  assert.deepEqual(show(5000), [...first, "2 upset setback"]);
+  positions[1].arrived = false;
+  assert.deepEqual(show(6000), [first[0], "2 upset setback"]);
+  Object.assign(positions[1], { moving: false, arrived: true });
   assert.deepEqual(show(11000), ["2 upset setback"]);
   assert.deepEqual(show(14000), []);
   assert.deepEqual(show(15000), []);

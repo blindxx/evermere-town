@@ -219,6 +219,23 @@ test("the map tip and screen readers get a strong feeling in words, and nothing 
   assert.equal(page.run("JSON.stringify(s)"), saved, "Presentation never writes to the town");
   assert.deepEqual(look(2, 11000), [ordinary(2), ""]);
 });
+test("screen readers hear each feeling once, as it starts", () => {
+  const page = openPage();
+  const heard = [];
+  let last = "";
+  for (const now of [[], [2], [2, 4], [0, 2, 4], [0, 4], [0], [], [], [2]]) {
+    page.run("globalThis").showing = now.map((i) => ({ i, kind: "glad", cause: "favorite" }));
+    page.run("cues.thoughts=()=>showing");
+    page.draw();
+    const text = page.elem("feelingStatus").textContent;
+    if (text && text !== last) heard.push(text);
+    last = text;
+  }
+  const said = ["Juniper", "Bea", "Mara", "Juniper"].map(
+    (name) => name + ": " + felt("favorite") + ".",
+  );
+  assert.deepEqual(heard, said);
+});
 test("following from the map never scrolls, changes view, moves focus or opens a closed profile", () => {
   for (const mobile of [false, true]) {
     const page = openPage({ mobile });

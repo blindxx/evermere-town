@@ -48,3 +48,30 @@ test("browser client opens authenticated shared town, submits a step, and reload
   assert.equal(elem("cloudGate").hidden, false);
   assert.equal(session["evermere.cloud.key"], undefined);
 });
+test("a paused live town puts a neighbor with a new activity in place at once", async () => {
+  require("../public/engine");
+  const town = globalThis.Town.fresh();
+  Object.assign(town, { paused: true });
+  Object.assign(town.people[1], { loc: "river", activity: "comparing river stones" });
+  let revision = 1;
+  const page = openPage({
+    live: true,
+    sessionStorage: { getItem: () => "correct-test-key", setItem() {}, removeItem() {} },
+    fetch: async () => ({
+      status: 200,
+      ok: true,
+      json: async () => ({ town: JSON.parse(JSON.stringify(town)), revision: revision++ }),
+    }),
+  });
+  const { run } = page,
+    at = () => run("JSON.stringify([positions[1].x,positions[1].y])"),
+    spot = () => run("JSON.stringify(positions[1].spot.slice(0,2))");
+  await run("request()");
+  const first = at();
+  town.people[1].activity = "casting a line";
+  await run("request()");
+  page.draw();
+  assert(run("TownMotion.PLACES.river.dock.flat().includes(positions[1].spot)"));
+  assert.notEqual(at(), first);
+  assert.equal(at(), spot());
+});
