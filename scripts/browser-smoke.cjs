@@ -250,6 +250,20 @@ async function checkObservatory(browser, base, width, height, scope) {
   }
 }
 // Trends with a simulated town, which needs no live data.
+// A long list keeps the names of its columns in view while it scrolls in its box.
+async function pinned(page, name) {
+  const box = page.locator('.scroller[aria-label="' + name + '"]');
+  const seen = await box.evaluate((node) => {
+    for (let n = node.closest("details"); n; n = n.parentElement.closest("details")) n.open = true;
+    node.scrollTop = 300;
+    const head = node.querySelector("thead th").getBoundingClientRect();
+    const top = node.getBoundingClientRect().top;
+    const moved = node.scrollTop;
+    node.scrollTop = 0;
+    return [moved > 0, Math.abs(head.top - top) < 2];
+  });
+  assert.deepEqual(seen, [true, true], name + " keeps its column names");
+}
 async function checkSimulated(page, width, sandboxCopy) {
   const trends = page.locator("#trends"),
     status = page.locator("#status"),
@@ -284,6 +298,7 @@ async function checkSimulated(page, width, sandboxCopy) {
   assert.equal(await trends.locator(".chart").count(), 6 + 15 + 8);
   assert.equal(await trends.locator(".missing").count(), 0);
   await fits(page);
+  await pinned(page, "Share of recorded time by activity");
   // Pointing at a chart reads out one day, and the table has the same numbers.
   const chart = trends.locator(".chart").first(),
     plot = chart.locator("svg"),
@@ -305,6 +320,7 @@ async function checkSimulated(page, width, sandboxCopy) {
   assert.match(await trends.innerText(), /Compared with Day 4 to Day 10/);
   // What was opened stays open when the days change.
   assert.equal(await groups.evaluateAll((list) => list.every((node) => node.open)), true);
+  await pinned(page, "Share of time by activity");
   await page.locator("#period").selectOption("pick");
   assert.equal(await page.locator("#from").inputValue(), "11");
   await page.locator("#from").fill("15");

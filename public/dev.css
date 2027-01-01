@@ -436,6 +436,13 @@ summary > * {
 .scroller.whole {
   max-height: none;
 }
+/* A list that scrolls in its own box keeps the names of its columns in view. */
+.scroller:not(.whole) thead th {
+  position: sticky;
+  top: 0;
+  background: #fbf7ec;
+  box-shadow: inset 0 -1px #d9dccc;
+}
 ol,
 ul {
   margin: 0;
