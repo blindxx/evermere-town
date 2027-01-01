@@ -627,7 +627,7 @@
       list.push(
         "Encounters or chats staged with the sandbox tools: " +
           rows.filter((e) => staged.has(e.id)).length +
-          ". Changed weather, moved residents and time jumps leave no mark here.",
+          ". Changed weather, time jumps and choices made for a neighbor leave no mark here.",
       );
     }
     return list;

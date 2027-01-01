@@ -10,6 +10,7 @@ const {
   makeRedis,
   decodeState,
 } = require("../lib/cloud-town");
+const Town = globalThis.Town;
 const DB = () => {
   let raw = null;
   return {
@@ -64,6 +65,43 @@ test("retries do not duplicate interventions or steps", async () => {
   await processTown(db, step, now);
   await processTown(db, step, now);
   assert.equal(db.read().town.tick, 17);
+});
+test("no live action can hold a neighbor or set how they feel", async () => {
+  const db = DB(),
+    { tick } = Town,
+    given = [];
+  await processTown(db, null, now);
+  const before = db.read();
+  for (const [i, action] of [
+    { type: "hold", person: 1, activity: "casting a line", loc: "river" },
+    { type: "release", person: null },
+    { type: "feelings", person: 1, mood: 90, energy: 90 },
+    { type: "bond", first: 0, second: 1, value: 100 },
+    { type: "stageEncounter", kind: "moment", first: 0, second: 1, loc: "square" },
+    { type: "move", person: 1, loc: "river" },
+  ].entries()) {
+    const refused = await processTown(db, { ...action, id: "test-sandbox-" + i }, now);
+    assert.deepEqual([refused.status, refused.body.error], [400, "Unknown action."]);
+  }
+  assert.deepEqual(db.read(), before);
+  // The live town is only ever given itself, whatever a request or a save carries.
+  const held = { 1: ["river", "casting a line"] };
+  const town = { ...Town.fresh(), held };
+  Town.tick = (...args) => given.push(args.length) && tick(...args);
+  try {
+    await processTown(db, null, now + 3 * BASE_MS);
+    await processTown(db, { type: "step", id: "test-sandbox-step", held }, now + 3 * BASE_MS);
+    await processTown(
+      db,
+      { type: "import", confirm: true, town, held, id: "test-sandbox-import" },
+      now + 3 * BASE_MS,
+    );
+    await processTown(db, null, now + 5 * BASE_MS);
+  } finally {
+    Town.tick = tick;
+  }
+  assert.equal(db.read().town.tick, 16 + 2);
+  assert.deepEqual(given, Array(3 + 1 + 2).fill(1));
 });
 test("pause, speed, and manual advancement are global; paused time does not catch up", async () => {
   const db = DB();

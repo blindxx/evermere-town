@@ -22,7 +22,6 @@ The tests share one page, one random generator and one style reader in `tests/su
 | F5 | Event notices are matched by title, and `app.js` searches the activity text for the place name. Activity text is also the permanent name in saves, so a few rules compare it exactly; `tests/saves.test.js` lists all of it | Rewording a label can change behavior or invalidate saves |
 | F6 | One event is spread over `EVENTS`, `eventActivities`, `special`, an evening list and puppy exceptions. Residents still depend on array position in dialogue, mood responses, drawing, and the friction and first bonds of each pair | New content needs many coordinated edits |
 | F7 | `app.js` holds cloud sync, sandbox controls, layout, profiles, newspaper, feed and map tips, sharing about 75 top-level variables, more than half of which change | Any UI change needs wide reading and can affect unrelated areas |
-| F9 | One sandbox test covers dozens of behaviors | Its failures need reading to place. Split it when a feature next changes those controls |
 | F10 | `style.css` is ordered by phase, with 26 media blocks and at least nine class names that appear unused | Hard to find which rule wins |
 
 ### To check before adding cloud use

@@ -648,6 +648,12 @@
     puppy: only("looking for the puppy"),
     kitten: only("looking for the kitten"),
   };
+  // What belongs to an event can happen only while that event is on.
+  function canHappen(s, activity) {
+    return (
+      activityInfo(activity).kind !== "event" || activity === eventActivities[s.event?.id]?.[1]
+    );
+  }
   const walk = "taking a walk in the moonlight";
   function restChoice(s, i) {
     const a = s.people[i],
@@ -678,18 +684,19 @@
       return ["home" + i, "napping at home"];
     return null;
   }
-  function chooseActivity(s, i, staged, activeTask) {
+  function chooseActivity(s, i, staged, held) {
     const a = s.people[i],
       now = activityInfo(a.activity),
       h = hour(s);
     if (staged?.ids.includes(i)) return [staged.loc, "out for a visit"];
+    if (held?.[i] && canHappen(s, held[i][1])) return held[i];
     const rest = restChoice(s, i);
     if (rest) return rest;
     if (
       a.loc.startsWith("home") ||
       now.kind === "late" ||
       h >= now.until ||
-      (now.kind === "event" && a.activity !== activeTask) ||
+      !canHappen(s, a.activity) ||
       h === 12 ||
       h === 14 ||
       h === 17.5 ||
@@ -1532,11 +1539,12 @@
       Object.hasOwn(reasons, v.kind)
     );
   }
-  function tick(s, staged = null) {
+  // Only the sandbox passes more than the town. staged is one encounter that must
+  // happen now. held is what some neighbors must do, as { number: [place, activity] }.
+  function tick(s, staged = null, held = null) {
     s.tick++;
     let h = hour(s);
     advanceEvents(s, h);
-    const activeTask = eventActivities[s.event?.id]?.[1];
     const same = [],
       before = s.people.map((a) => ({
         mood: a.mood,
@@ -1549,7 +1557,7 @@
       const a = s.people[i];
       a.mood = clamp(a.mood, 0, 100);
       a.energy = clamp(a.energy, 0, 100);
-      const [loc, activity] = chooseActivity(s, i, staged, activeTask);
+      const [loc, activity] = chooseActivity(s, i, staged, held);
       same.push(loc === a.loc && activity === a.activity);
       a.loc = loc;
       a.activity = activity;
@@ -1894,6 +1902,7 @@
     PEOPLE,
     ACTIVITIES,
     activityInfo,
+    canHappen,
     EVENTS,
     fresh,
     tick,
