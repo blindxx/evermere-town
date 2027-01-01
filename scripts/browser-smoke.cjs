@@ -1213,11 +1213,43 @@ async function checkMap(browser, base, width, height, reducedMotion) {
       await page.locator("#place-inn").focus();
       await page.keyboard.press("ArrowLeft");
       assert.match(await tip.innerText(), /^Crumb & Clover/, label);
-      await page.keyboard.press("Enter");
+      // Tab goes on from the buildings, past names that cannot be chosen yet.
+      await page.keyboard.press("Tab");
+      assert(
+        await page.evaluate(
+          () =>
+            document.activeElement !== document.body &&
+            !document.activeElement.closest("#mapTip, #mapPlaces"),
+        ),
+        label + ": Tab leaves the buildings",
+      );
+      assert(await tip.isHidden());
+      await page.locator("#place-inn").focus();
+      await page.keyboard.press("ArrowLeft");
+      // A key held down opens the list, and chooses nobody.
+      for (let n = 0; n < 4; n++) await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
       assert(await name.evaluate((el) => el === document.activeElement), label);
+      assert.equal(await page.locator("#followedName").textContent(), "Pip", label);
+      // If that neighbor leaves, the keyboard stays with the building.
+      await page.evaluate(() => action("move", { person: 0, loc: "river" }));
+      await settle();
+      assert.equal(await page.evaluate(() => document.activeElement.id), "place-bakery", label);
+      assert.doesNotMatch(await tip.innerText(), /Mara/);
+      await page.evaluate(() =>
+        action("hold", { person: 0, activity: "kneading dough", loc: "bakery" }),
+      );
+      await settle();
       await page.keyboard.press("Escape");
       assert(await tip.isHidden());
       assert.equal(await page.evaluate(() => document.activeElement.id), "place-bakery", label);
+      // With nobody there, the tip itself has the focus, so that it is read out.
+      await page.locator("#place-library").focus();
+      await page.keyboard.press("Enter");
+      assert.match(await tip.innerText(), /Nobody is here right now/);
+      assert.equal(await page.evaluate(() => document.activeElement.id), "mapTip", label);
+      await page.keyboard.press("Escape");
+      assert.equal(await page.evaluate(() => document.activeElement.id), "place-library", label);
       await page.evaluate(() => document.activeElement.blur());
     };
     if (phone) {

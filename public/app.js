@@ -1655,17 +1655,17 @@ function initFeed() {
 // after a tap or an opened bubble. The feed keeps the full story.
 let tip = null,
   returningFocus = false;
-const { BUILDINGS, DOORS } = TownMotion;
+const { BUILDINGS } = TownMotion;
+// What a neighbor is doing, with the cause of a feeling while it shows.
+function doing(i) {
+  const felt = thoughts.find((n) => n.i === i && n.cause);
+  return activityAt(i).activity + (felt ? ", " + TownGuide.felt(felt.cause) : "");
+}
 function tipCopy() {
   if (tip.place) return [LOC[tip.place].name, "", ""];
   if (tip.person !== undefined) {
-    const { activity, place } = activityAt(tip.person),
-      felt = thoughts.find((n) => n.i === tip.person && n.cause);
-    return [
-      PEOPLE[tip.person].name,
-      activity + (felt ? ", " + TownGuide.felt(felt.cause) : ""),
-      activity.includes(place) ? "" : place,
-    ];
+    const { activity, place } = activityAt(tip.person);
+    return [PEOPLE[tip.person].name, doing(tip.person), activity.includes(place) ? "" : place];
   }
   const e = talking.find((e) => String(e.id) === tip.cue);
   return (
@@ -1682,10 +1682,14 @@ function fillTipPeople() {
   const box = $("tipPeople");
   box.hidden = !tip.place;
   if (!tip.place) return;
+  // Only a pinned list can be chosen from, also with the keyboard.
+  box.inert = !tip.pinned;
   const { inside, front } = TownMotion.whoIsAt(tip.place, s, positions);
   const list = (title, ids) =>
     ids.length
-      ? "<h4>" +
+      ? '<div role="group" aria-label="' +
+        title +
+        '"><h4>' +
         title +
         "</h4>" +
         ids
@@ -1696,10 +1700,11 @@ function fillTipPeople() {
               '"><b>' +
               escape(PEOPLE[i].name) +
               "</b> · " +
-              escape(activityAt(i).activity) +
+              escape(doing(i)) +
               "</button>",
           )
-          .join("")
+          .join("") +
+        "</div>"
       : "";
   const markup =
     list("Inside", inside) + list("Out front", front) || "<p>Nobody is here right now.</p>";
@@ -1875,7 +1880,8 @@ function initTips() {
     const place = placeAt(event);
     if (!place) return;
     for (const loc of order) $("place-" + loc).tabIndex = loc === place ? 0 : -1;
-    if (!returningFocus && event.target.matches(":focus-visible")) showTip({ place });
+    if (!returningFocus && event.target.matches(":focus-visible"))
+      showTip({ place, focused: true });
   });
   places.addEventListener("focusout", () => {
     if (tip?.place && !tip.pinned) hideTip();
@@ -1891,8 +1897,14 @@ function initTips() {
     const place = placeAt(event);
     if (!place) return;
     showTip({ place, pinned: true });
-    $("tipPeople").querySelector("button")?.focus({ preventScroll: true });
+    // With nobody to choose, the tip itself is read out.
+    ($("tipPeople").querySelector("button") || $("mapTip")).focus({ preventScroll: true });
   };
+  // A key held down opens a list once. It does not go on to choose from it.
+  for (const box of [places, $("tipPeople")])
+    box.addEventListener("keydown", (event) => {
+      if (event.repeat && event.key === "Enter") event.preventDefault();
+    });
   $("tipPeople").onclick = (event) => {
     const button = event.target.closest("[data-neighbor]");
     if (!button) return;
@@ -2040,7 +2052,8 @@ function draw(t, dt) {
     routes: sandboxMode && !toolsHidden && $("devRoutes").checked,
   });
   drawEncounters();
-  trackPointer();
+  // A mouse left resting on the map does not take a tip away from the keyboard.
+  if (!tip?.focused) trackPointer();
   placeTip();
 }
 // What a tap or the mouse means at this point: a neighbor's drawn figure first, then the

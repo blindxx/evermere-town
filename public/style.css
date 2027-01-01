@@ -2608,11 +2608,13 @@ footer button[hidden] {
    map. Beside the names a tap still reaches the map. */
 .map-tip {
   max-height: calc(100% - 10px);
+  overflow: hidden;
 }
 .map-tip.choosing {
   overflow-y: auto;
 }
-#tipPeople {
+#tipPeople,
+#tipPeople div {
   display: grid;
 }
 #tipPeople[hidden],

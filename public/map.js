@@ -609,7 +609,7 @@
     const [x, y] = DOORS[loc];
     return (
       whoIsAt(loc, town, positions).inside.some((i) => !ASLEEP.has(town.people[i].activity)) ||
-      positions.some((p) => !p.inside && Math.hypot(p.x - x, p.y - y) < 14)
+      positions.some((p) => !p.inside && Math.hypot(p.x - x, p.y - y) < 12)
     );
   }
   function openDoors(c, view) {
@@ -678,7 +678,7 @@
         size = view.small ? 1.7 : 1,
         [x, y] = roof(i);
       taken.set(loc, before + 1);
-      const gap = named && positions[selected].loc === loc ? 22 : 6;
+      const gap = named && positions[selected].loc === loc ? 20 + 4 * size : 6;
       drawThought(c, x + gap + before * 24 * size, Math.max(21 * size, y + 6), 1, kind, size);
     }
   }
@@ -697,13 +697,15 @@
       for (const wx of [-25, 28]) {
         ellipse(c, x + wx * k, y - 15 * k, 11 * k, 10 * k, "#f9d67632");
         round(c, x + (wx - 5) * k, y - 21 * k, 10 * k, 12 * k, 2, "#f9d889");
-        if (!candles || !lit) continue;
-        c.globalAlpha = 1;
+      }
+      if (lit && isOpen(loc, view)) round(c, x - 8 * k, y - 14 * k, 18 * k, 33 * k, 2, "#f9d88970");
+      if (!candles || !lit) continue;
+      c.globalAlpha = 1;
+      for (const wx of [-25, 28]) {
         const flicker = Math.sin(t * 0.011 + wx) * 0.7;
         glow(c, x + wx * k, y - 13 * k, 12 + flicker);
         ellipse(c, x + wx * k, y - 14 * k, 1.6, 3.2 + flicker * 0.5, "#ffb53d");
       }
-      if (lit && isOpen(loc, view)) round(c, x - 8 * k, y - 14 * k, 18 * k, 33 * k, 2, "#f9d88970");
     }
     c.restore();
     for (let i = 0; i < 18; i++) {
