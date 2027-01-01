@@ -223,6 +223,26 @@ test("a small bubble shows beside the neighbor it belongs to, larger on a small 
     [],
   );
 });
+test("no spot is in front of the sign of a place", () => {
+  const { LOC } = globalThis.Town,
+    { PLACES } = globalThis.TownMotion,
+    page = openPage(),
+    signs = [];
+  const names = Object.keys(PLACES).map((loc) => LOC[loc].name);
+  page.run("ctx").fillText = (...sign) => names.includes(sign[0]) && signs.push(sign);
+  page.run("TownMap.create(ctx)");
+  assert.equal(signs.length, names.length);
+  for (const [loc, groups] of Object.entries(PLACES))
+    for (const [x, feet, face] of Object.values(groups).flat(2)) {
+      if (face === undefined) continue;
+      for (const [words, middle, line] of signs) {
+        const beside = Math.abs(x - middle) >= 12 + words.length * 3.8,
+          above = feet <= line - 11,
+          below = feet - 38 >= line + 7;
+        assert(beside || above || below, loc + ": " + [x, feet] + " hides " + words);
+      }
+    }
+});
 test("the scenery is painted once, and the same way each time", () => {
   const page = openPage(),
     painted = watch(page);
