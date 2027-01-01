@@ -1,0 +1,199 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict");
+const { openPage } = require("./support/page");
+
+// Every color, word and ellipse painted while something runs. The fake browser
+// gives the map and its scenery the same context, so both can be watched.
+function watch(page) {
+  const ctx = page.run("ctx");
+  let seen;
+  ctx.stroke = () => seen.push(String(ctx.strokeStyle));
+  ctx.fill = ctx.fillRect = () => seen.push(String(ctx.fillStyle));
+  ctx.fillText = (words) => seen.push(words);
+  ctx.ellipse = (...shape) => seen.push(shape.join());
+  return (run) => {
+    seen = [];
+    run();
+    return seen;
+  };
+}
+// Every call and setting, in order, for an exact comparison of two pictures.
+function recorder() {
+  const calls = [];
+  const ctx = new Proxy(
+    {},
+    {
+      get:
+        (_, name) =>
+        (...args) => {
+          calls.push([name, ...args]);
+          return { width: 50, addColorStop() {} };
+        },
+      set: (_, name, value) => calls.push([name, value]) > 0,
+    },
+  );
+  return { ctx, calls };
+}
+function freeze(value) {
+  if (value && typeof value === "object") Object.values(Object.freeze(value)).forEach(freeze);
+  return value;
+}
+
+test("drawing changes nothing it is given, and the same frame always looks the same", () => {
+  const page = openPage();
+  page.run('action("stageEncounter",{kind:"dispute",first:0,second:3,loc:"garden"})');
+  const kept = [];
+  // Neighbors walking there, then standing together.
+  for (let i = 0; i < 600 && kept.length < 2; i++) {
+    page.draw();
+    const state = JSON.parse(page.run("JSON.stringify({town:s,positions,residents:displayPos})"));
+    const met = state.positions.some((p) => p.meeting && !p.moving);
+    if (!met && kept.length) continue;
+    // Give the neighbors who are not meeting something to hold.
+    for (const [i, loc] of [
+      [1, "river"],
+      [2, "garden"],
+      [4, "library"],
+    ]) {
+      state.town.people[i].loc = loc;
+      Object.assign(state.positions[i], { moving: false, meeting: null });
+    }
+    kept.push(state);
+  }
+  assert.equal(kept.length, 2);
+  page.Math.random = () => assert.fail("The map must not use the town's random numbers");
+  page.run("performance").now = () => assert.fail("The map is told the time");
+  const { create } = page.run("TownMap");
+  const { ctx, calls } = recorder(),
+    draw = create(ctx);
+  const look = (view) => {
+    calls.length = 0;
+    draw(view);
+    return [...calls];
+  };
+  const pictures = new Set();
+  for (const { town, positions, residents } of kept)
+    for (const weather of ["Clear", "Rain", "Mist"])
+      for (const darkness of [0, 0.32])
+        for (const reduced of [false, true]) {
+          const view = freeze({
+            town: { ...town, weather },
+            positions,
+            residents,
+            selected: 2,
+            hover: 4,
+            ring: { person: 2, age: 0.3 },
+            time: 12345,
+            darkness,
+            reduced,
+            compass: true,
+            routes: true,
+          });
+          const first = look(view);
+          look({ ...view, time: 99999, selected: 5, hover: -1, ring: null, compass: false });
+          assert.deepEqual(look(view), first);
+          pictures.add(JSON.stringify(first));
+        }
+  assert.equal(pictures.size, 24, "Each of these frames looks different");
+});
+test("the scenery is painted once, and the same way each time", () => {
+  const page = openPage(),
+    painted = watch(page);
+  const again = () => painted(() => page.run("TownMap.create(ctx)"));
+  const first = again();
+  assert(first.includes("Crumb & Clover") && first.length > 1000);
+  assert.deepEqual(again(), first);
+  assert(!painted(() => page.draw()).includes("Crumb & Clover"));
+});
+test("each frame shows what the page knows: weather, night, names, taps, compass and routes", () => {
+  const page = openPage(),
+    map = page.elem("map").listeners,
+    painted = watch(page);
+  const frame = () => painted(() => page.draw());
+  const shows = (what) => frame().includes(what);
+  const names = () => {
+    const seen = frame();
+    return [...page.run("PEOPLE.map(p=>p.name)")].filter((name) => seen.includes(name));
+  };
+  const at = (id) => page.run("(({x,y})=>({clientX:x,clientY:y-17}))(positions[" + id + "])");
+  // Reduced motion changes the light at once instead of over several frames.
+  page.run('action("pause",{paused:true});reducedMotion.matches=true');
+  const butterfly = "#f3d18b";
+  for (const [hour, night] of [
+    [12, false],
+    [22, true],
+  ]) {
+    page.run('action("time",{hour:' + hour + '});action("weather",{weather:"Clear"})');
+    assert.deepEqual([shows("#f9d889"), shows(butterfly)], [night, !night], "Hour " + hour);
+  }
+  page.run('action("time",{hour:12})');
+  for (const [weather, rain, mist] of [
+    ["Rain", true, false],
+    ["Mist", false, true],
+    ["Clear", false, false],
+  ]) {
+    page.run("action('weather',{weather:'" + weather + "'})");
+    assert.deepEqual(
+      [shows("#f0f6e780"), shows("#e8eee42e"), shows(butterfly)],
+      [rain, mist, !rain],
+      weather,
+    );
+  }
+  ["river", "inn", "garden", "workshop", "library", "bakery"].forEach((loc, person) =>
+    page.run("action('move',{person:" + person + ",loc:'" + loc + "'})"),
+  );
+
+  // Whoever stands further down the map is drawn in front.
+  const coats = [...page.run("PEOPLE.map(p=>p.color)")],
+    heights = [...page.run("positions.map(p=>p.y)")];
+  assert.deepEqual(
+    [...new Set(frame().filter((color) => coats.includes(color)))],
+    coats.toSorted((a, b) => heights[coats.indexOf(a)] - heights[coats.indexOf(b)]),
+  );
+
+  page.run("selectResident(3)");
+  assert.deepEqual(names(), ["Otto"]);
+  map.pointermove({ pointerType: "mouse", ...at(1) });
+  assert.deepEqual(names(), ["Finn", "Otto"]);
+  map.pointerleave();
+  assert.deepEqual(names(), ["Otto"]);
+
+  // The golden ring follows a tap and is over after a second.
+  const ring = "#e0a01d";
+  assert.equal(shows(ring), false);
+  map.pointerdown({ pointerType: "touch" });
+  map.click(at(4));
+  assert.deepEqual(names(), ["Bea"]);
+  // Reduced motion and a pause hold it and the rest of the map still.
+  const before = frame();
+  page.run("ring.start-=900");
+  assert.equal(shows(ring), true);
+  assert.deepEqual(frame(), before);
+  page.run("reducedMotion.matches=false");
+  const late = frame();
+  page.run("ring.start+=500");
+  assert.notDeepEqual(frame(), late);
+  page.run("ring.start-=600");
+  assert.equal(shows(ring), false);
+  assert.equal(page.run("ring"), null);
+  assert.deepEqual(frame(), frame());
+  page.run('action("pause",{paused:false})');
+  assert.notDeepEqual(frame(), frame());
+
+  // The compass belongs to the full map, and routes to the sandbox tools.
+  assert.equal(shows("N"), true);
+  page.run("docked=true");
+  assert.equal(shows("N"), false);
+  const phone = openPage({ mobile: true }),
+    onPhone = watch(phone);
+  for (const view of ["town", "residents", "events", "news"]) {
+    phone.run('setMobileView("' + view + '")');
+    assert.equal(onPhone(() => phone.draw()).includes("N"), view === "town", view);
+  }
+  const route = "#745a9c75";
+  assert.equal(shows(route), false);
+  page.elem("devRoutes").checked = true;
+  assert.equal(shows(route), true);
+  page.run("toolsHidden=true");
+  assert.equal(shows(route), false);
+});
