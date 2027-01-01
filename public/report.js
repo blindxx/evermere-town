@@ -104,7 +104,10 @@
           " did not reach its history.";
     const facts = [];
     if (kept) {
-      const missing = last.tick - first.tick + 1 - kept,
+      // Until the list is full nothing has been dropped, so half-hours from before its
+      // first line were lost, not old.
+      const due = first.world === world && from !== null && kept < limit ? from + 1 : first.tick,
+        missing = last.tick - Math.min(due, first.tick) + 1 - kept,
         one = first.world === last.world && missing >= 0;
       facts.push(
         times(kept, "half-hour") +

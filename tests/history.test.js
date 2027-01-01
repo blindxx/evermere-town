@@ -308,8 +308,14 @@ test("the page says how much is recorded, what is missing and when it has stoppe
   const gap = shown({ ...base, kept: 97, first: end(17), last: end(116) });
   assert.match(gap.text, /3 half-hours missing$/);
   quiet(gap);
+  // The first ones were lost before recording began to work.
+  const late = shown({ ...base, kept: 10, first: end(107), last: end(116) });
+  assert.match(late.text, /: 10 half-hours, back to .* \(0\.2 days\)\. 90 half-hours missing$/);
+  quiet(late);
   const full = shown({ ...base, limit: 90, kept: 100, first: end(17), last: end(116) });
   assert.match(full.text, /None missing\. Older ones are gone$/);
+  const trimmed = shown({ ...base, limit: 90, kept: 90, first: end(27), last: end(116) });
+  assert.match(trimmed.text, /None missing\. Older ones are gone$/);
   warns(shown({ ...base, kept: 98, first: end(17), last: end(114) }), "2 half-hours");
 
   const mixed = shown({ ...base, kept: 150, first: end(900, 0), last: end(116, 9, "bbbb") });

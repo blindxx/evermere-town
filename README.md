@@ -89,7 +89,7 @@ The live town also records every half-hour it lives: each neighbor's place, acti
 - The latest 360 town days are kept, about 11 to 13 MB: 60 real days at 1×, 20 at 3× and 5 at 12×. The oldest are dropped about once a town day.
 - The script that saves the town stores them in the same step, so visitors who collide or retry never record a half-hour twice. If the database refuses the history, the town is saved without it, and the Vercel log says so.
 - Each half-hour names the rules it was lived by (`RULES` in `public/history.js`). `node scripts/fingerprint.cjs` changes that name with the fingerprints. A reset or import starts a new town in the same history.
-- Going back to an older version leaves a gap and nothing else. If the town is reset there, recording begins another town when it resumes. The sandbox records none, and **Export** does not include it.
+- Going back to an older version leaves a gap and nothing else. If the town is reset there, recording begins another town when it resumes, unless the new town has already passed the last recorded half-hour; then it shows only as a gap. The sandbox records none, and **Export** does not include it.
 - `GET /api/inspect-town?history=summary` adds how much is kept to the usual reply. `?history=0` to `?history=6` return up to 60 town days each, newest page first. Both use the inspection key and the read-only token.
 
 At 1× with one page open all month, recording adds about 8,600 database commands to an estimated 112,000. At 12× it adds about 104,000 to 570,000.
