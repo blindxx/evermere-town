@@ -541,7 +541,9 @@ async function checkLiveObservatory(browser, base) {
     pagesFail = 503;
     await read();
     await compared(page);
-    assert.match(await trends.innerText(), /could not be read this time/);
+    await page.waitForFunction(() =>
+      /could not be read this time/.test(document.querySelector("#trendStatus").textContent),
+    );
     assert.match(await page.locator("#about").innerText(), /Live town/);
     // Older pages that fail are told on the page and in the copy, until days are
     // chosen that do not need them.
@@ -591,7 +593,7 @@ async function checkLiveObservatory(browser, base) {
     // Reading again, or coming from a simulated town, starts with this one.
     await read();
     await compared(page);
-    assert.equal(await page.locator("#which").inputValue(), "2");
+    await page.waitForFunction(() => document.querySelector("#which").value === "2");
     await page.getByLabel("Simulated town").check();
     await page.locator("#length").fill("2");
     await read();
@@ -680,8 +682,10 @@ async function checkLiveObservatory(browser, base) {
     assert(await page.locator("#key").isVisible());
 
     // A key that stops working clears the town that it had opened.
+    // Its history has to arrive first, or the key is refused before it is used again.
     await enter(good);
     await compared(page);
+    await settled(/Day 7 to Day 13: /);
     revoked = true;
     await read();
     await page.waitForFunction(() =>
