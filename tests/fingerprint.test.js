@@ -1,9 +1,9 @@
 const test = require("node:test"),
   assert = require("node:assert/strict");
-const { fingerprints } = require("../scripts/fingerprint.cjs"),
+const { fingerprints, rulesCode } = require("../scripts/fingerprint.cjs"),
   published = require("./fingerprint.json");
 
-// Seeded towns live the same 30 days until a rule, number or wording changes.
+// Seeded towns live the same days until a rule, number or wording changes.
 // A difference is not always a mistake, but it must never be a surprise.
 test("the same seed still gives the same town", () => {
   const now = fingerprints();
@@ -19,4 +19,20 @@ test("the same seed still gives the same town", () => {
       changed.join(", ") +
       ". If that is intended and approved, run node scripts/fingerprint.cjs and say so in the pull request.",
   );
+});
+
+// By 11:30 PM nearly everyone is asleep, so the end of a day shows little of how it
+// was spent. Finn's work in another order changes only what he does by day.
+test("a change to what neighbors do during the day is noticed", () => {
+  const { work } = Town.PEOPLE[1],
+    order = [...work];
+  try {
+    work.reverse();
+    const now = fingerprints();
+    for (const [seed, codes] of Object.entries(published))
+      assert.notEqual(now[seed][0], codes[0], "seed " + seed + " on its first day");
+    assert.notEqual(rulesCode(now), rulesCode(published));
+  } finally {
+    work.splice(0, work.length, ...order);
+  }
 });

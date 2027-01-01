@@ -18,27 +18,41 @@ const sorted = (key, value) =>
           .map((k) => [k, value[k]]),
       )
     : value;
+const text = (value) => JSON.stringify(value, sorted);
+// What the next half-hour replaces, so the end of a day cannot show it: where each
+// neighbor was, what they were doing and how they felt. Memories are kept until then.
+const moment = (s) => text([s.weather, s.event, s.people.map(({ mem, ...a }) => a)]);
+// One town goes on to the second Founders' Day, on Day 81.
+const DAYS = { 1: 30, 2: 30, 3: 81 };
 function days(seed, count) {
   return withRandom(seeded(seed), () => {
     const s = T.fresh(),
       codes = [];
     s.lastReal = 0;
+    let lived = crypto.createHash("sha256");
     while (codes.length < count) {
       T.tick(s);
+      lived.update(moment(s));
       // The last half-hour of a day. Midnight already belongs to the next one.
-      if (s.tick % 48 === 47)
-        codes.push(
-          crypto.createHash("sha256").update(JSON.stringify(s, sorted)).digest("hex").slice(0, 8),
-        );
+      if (s.tick % 48 === 47) {
+        codes.push(lived.update(text(s)).digest("hex").slice(0, 8));
+        lived = crypto.createHash("sha256");
+      }
     }
     return codes;
   });
 }
+// The live town was already recording under this name when the codes began to cover
+// every half-hour. Only the check changed, so the rules keep their name.
+const SAME = { "469d42c0": "61694512" };
 // One short name for all of them. Recorded history carries it, so that life under
 // different rules can be told apart.
-const rulesCode = (all) =>
-  crypto.createHash("sha256").update(JSON.stringify(all)).digest("hex").slice(0, 8);
-const fingerprints = () => Object.fromEntries([1, 2, 3].map((seed) => [seed, days(seed, 30)]));
+const rulesCode = (all) => {
+  const code = crypto.createHash("sha256").update(JSON.stringify(all)).digest("hex").slice(0, 8);
+  return SAME[code] || code;
+};
+const fingerprints = () =>
+  Object.fromEntries(Object.entries(DAYS).map(([seed, count]) => [seed, days(seed, count)]));
 if (require.main === module) {
   const all = fingerprints();
   const lines = Object.entries(all).map(
