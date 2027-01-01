@@ -134,8 +134,10 @@
   // Only sandbox snapshots use this store. Each browser origin and phase branch
   // has a distinct key. Read failures degrade to the in-memory sandbox.
   function openLocalStore(storage, scope) {
-    const key = typeof scope === "string" && scope ? "evermere.sandbox.v1:" + scope : null;
+    const key = typeof scope === "string" && scope ? "evermere.sandbox.v1:" + scope : null,
+      keptKey = key + ":unreadable";
     let raw,
+      unreadable = false,
       enabled = !!storage && !!key;
     function sync() {
       if (!enabled) return { status: "unavailable", changed: false };
@@ -143,15 +145,27 @@
         const next = storage.getItem(key);
         if (next === raw) return { status: next === null ? "empty" : "saved", changed: false };
         raw = next;
+        unreadable = false;
         if (next === null) return { status: "empty", changed: true };
         try {
           const town = JSON.parse(next);
           if (root.Town.valid(town)) return { status: "saved", changed: true, town };
         } catch {}
+        unreadable = true;
         return { status: "invalid", changed: true };
       } catch {
         enabled = false;
         return { status: "unavailable", changed: false };
+      }
+    }
+    // Another version may still read what this one cannot, so copy it before a new town
+    // replaces it. Without room for a copy, saving stops and the old save stays.
+    function keep() {
+      try {
+        storage.setItem(keptKey, raw);
+        unreadable = false;
+      } catch {
+        enabled = false;
       }
     }
     function save(town) {
@@ -161,6 +175,8 @@
       if (latest.changed || latest.status === "unavailable") return latest;
       try {
         const next = JSON.stringify(town);
+        if (unreadable) keep();
+        if (!enabled) return { status: "unavailable", changed: false };
         if (next !== raw) storage.setItem(key, next);
         raw = next;
         return { status: "saved", changed: false };
@@ -169,7 +185,15 @@
         return { status: "unavailable", changed: false };
       }
     }
-    return { key, sync, save };
+    // The latest save that had to make way for a new town, exactly as it was.
+    function kept() {
+      try {
+        return (enabled && storage.getItem(keptKey)) || null;
+      } catch {
+        return null;
+      }
+    }
+    return { key, sync, save, keep, kept };
   }
   const api = { pendingTicks, advanceClock, apply, openLocalStore };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

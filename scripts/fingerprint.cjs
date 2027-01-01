@@ -1,4 +1,4 @@
-// A short code for each day of three seeded towns, compared by
+// A short code for each day of four seeded towns, compared by
 // tests/fingerprint.test.js, and a name for those rules in public/history.js.
 // After an intended change to how the town behaves: node scripts/fingerprint.cjs
 const fs = require("node:fs"),
@@ -22,8 +22,9 @@ const text = (value) => JSON.stringify(value, sorted);
 // What the next half-hour replaces, so the end of a day cannot show it: where each
 // neighbor was, what they were doing and how they felt. Memories are kept until then.
 const moment = (s) => text([s.weather, s.event, s.people.map(({ mem, ...a }) => a)]);
-// One town goes on to the second Founders' Day, on Day 81.
-const DAYS = { 1: 30, 2: 30, 3: 81 };
+// Town 3 goes on to the second Founders' Day, on Day 81. Town 4 is the only one with
+// a silent first morning, when a neighbor's own progress opens the feed.
+const DAYS = { 1: 30, 2: 30, 3: 81, 4: 1 };
 function days(seed, count) {
   return withRandom(seeded(seed), () => {
     const s = T.fresh(),
@@ -43,8 +44,9 @@ function days(seed, count) {
   });
 }
 // The live town was already recording under this name when the codes began to cover
-// every half-hour. Only the check changed, so the rules keep their name.
-const SAME = { "469d42c0": "61694512" };
+// more. Add a line only when the check changes and the town does not, and show in the
+// pull request that engine.js and chronicle.js are unchanged.
+const SAME = { d182f595: "61694512" };
 // One short name for all of them. Recorded history carries it, so that life under
 // different rules can be told apart.
 const rulesCode = (all) => {

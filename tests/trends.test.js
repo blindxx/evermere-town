@@ -101,7 +101,24 @@ test("averages, time use, bonds and counts match what the town lived", () => {
         1e-9,
       );
   }
-  assert.equal(v.activities.at(-1).name, "Anything else");
+  // Every activity has its own row, in order, and none is folded into another.
+  const done = new Set(days.flatMap((s) => s.activities));
+  assert.deepEqual(new Set(v.activities.map((row) => row.name)), done);
+  assert(done.size > 30);
+  assert(v.activities.every((row, i) => !i || v.activities[i - 1].all >= row.all));
+  // For a pair, both count toward the order and the total.
+  const pair = Trends.view(lines, { from: 5, to: 11, chosen: [3, 5] });
+  near(
+    named(pair.activities, "sleeping at home").all,
+    (spent(3, (s) => s.activities[3] === "sleeping at home") +
+      spent(5, (s) => s.activities[5] === "sleeping at home")) /
+      2,
+    1e-9,
+  );
+  // The copied text names only those who did it.
+  const copied = Trends.text(v).join("\n");
+  assert.match(copied, /\n- kneading dough: Mara \d+%\n/);
+  assert.match(copied, /\n- sleeping at home: Mara .*, Finn .*, Juniper .*, Otto .*, Bea .*, Pip /);
   for (const bond of v.bonds) {
     const key = T.pair(...bond.ids),
       moved = { met: 0, gathered: 0, drift: 0 };
@@ -284,6 +301,15 @@ test("two periods are compared for every 24 hours recorded", () => {
   assert.equal(bond.before, R.num(on(lines, 8).at(-1).rel[T.pair(3, 5)]));
   const home = named(named(groups, "Share of time by place").rows, "At home");
   assert.match(home.now, /^\d+(\.\d)?%$/);
+  const activity = named(named(groups, "Share of time by activity").rows, "sleeping at home"),
+    asleep = (from, to) => {
+      const people = lines
+        .filter((line) => T.day(line) >= from && T.day(line) <= to)
+        .flatMap((line) => line.people);
+      return people.filter((a) => a.activity === "sleeping at home").length / people.length;
+    };
+  assert.equal(activity.now, R.num(asleep(9, 14) * 100) + "%");
+  assert.equal(activity.before, R.num(asleep(6, 8) * 100) + "%");
   // A place that was used in one period only still has both numbers.
   const away = (list) =>
     list.map((line) => ({ ...line, people: line.people.map((a) => ({ ...a, loc: "river" })) }));
@@ -293,6 +319,21 @@ test("two periods are compared for every 24 hours recorded", () => {
     [named(places, "Whisperbank").now, named(places, "At home").now],
     ["100%", "0%"],
   );
+  // Copied places are never left out, not even one that a neighbor saw just once.
+  const visit = on(lines, 9)[0],
+    once = lines.map((line) => ({
+      ...line,
+      people: line.people.map((a) => ({
+        ...a,
+        loc: line === visit && a === line.people[0] ? "garden" : "river",
+      })),
+    }));
+  assert.match(
+    Trends.text(Trends.view(once, { from: 9, to: 14 }), Trends.view(once, { from: 6, to: 8 })).join(
+      "\n",
+    ),
+    /\n- Sunpatch Garden: 0\.1%, before 0% \(\+0\.1\)\n/,
+  );
   // Too little of either period is said, not stretched into a daily number.
   const short = Trends.view(lines.slice(0, 20), { from: 1, to: 1 });
   assert.equal(Trends.compare(now, short), null);
@@ -300,7 +341,27 @@ test("two periods are compared for every 24 hours recorded", () => {
   const none = Trends.view(lines, { from: 40, to: 41 });
   assert.equal(Trends.compare(now, none), null);
   assert.match(Trends.compareNotes(now, none).join(), /No half-hours are recorded for Day 40 to/);
-  assert.match(Trends.text(now, before).join("\n"), /compared with Day 6 to Day 8[^]*Arguments: /);
+  const copied = Trends.text(now, before).join("\n");
+  assert.match(copied, /compared with Day 6 to Day 8[^]*Arguments: /);
+  // The smallest activities are counted instead of listed.
+  const against = copied.slice(copied.indexOf("## Trends compared with"));
+  const all = named(groups, "Share of time by activity").rows,
+    [, listed, more] =
+      /### Share of time by activity\n(- sleeping at home: [^]*)\n- and (\d+) more, each under 1% in both periods\n/.exec(
+        against,
+      );
+  assert.equal(listed.split("\n").length + +more, all.length);
+  for (const r of all)
+    assert.equal(
+      listed.includes("- " + r.name + ": " + r.now + ", before " + r.before),
+      parseFloat(r.now) >= 1 || parseFloat(r.before) >= 1,
+      r.name,
+    );
+  // Places always name everyone, even those who were never there.
+  const spots = /### Share of time by place\n([^]*?)\n\n/.exec(copied)[1].split("\n");
+  for (const spot of spots)
+    assert.match(spot, /: Mara .*%, Finn .*%, Juniper .*%, Otto .*%, Bea .*%, Pip .*%$/);
+  assert.match(spots.join(), / 0%/);
 });
 
 test("a comparison tells of changed rules between its periods and of earlier gaps", () => {

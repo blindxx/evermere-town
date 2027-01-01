@@ -8,18 +8,18 @@
 <body>
 <header><h1>Evermere Observatory</h1><p>What a town has recorded, and how that compares with simulated towns. Reading never changes a town.</p></header>
 <main>
-<form id="reader" class="panel" autocomplete="off" novalidate>
+<form id="reader" class="panel" novalidate>
  <fieldset><legend>Town to read</legend>
   <label id="liveChoice" hidden><input type="radio" name="source" value="live"> Live town</label>
   <label><input type="radio" name="source" value="sandbox" checked> Sandbox in this browser</label>
   <label><input type="radio" name="source" value="simulated"> Simulated town</label>
  </fieldset>
  <div id="simulated" class="fields" hidden>
-  <label>Seed <input id="seed" type="number" min="1" max="999999" value="7"></label><label>Town days <input id="length" type="number" min="1" max="240" value="30"></label>
+  <label>Seed <input id="seed" type="number" autocomplete="off" min="1" max="999999" value="7"></label><label>Town days <input id="length" type="number" autocomplete="off" min="1" max="240" value="30"></label>
   <p class="note">A new town run in this browser by the current rules. The same seed always gives the same town.</p>
  </div>
  <div id="liveKey" hidden>
-  <div id="keyEntry"><label for="key">Inspection key</label><input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="keyNote"><p id="keyNote" class="note">Not the town access key. Once it works, it stays in this tab until you close the tab or choose Forget key.</p></div>
+  <div id="keyEntry"><input id="keyName" class="saved-name" type="text" name="username" autocomplete="username" value="Evermere Observatory" readonly tabindex="-1" aria-hidden="true"><label for="key">Inspection key</label><input id="key" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" aria-describedby="keyNote"><p id="keyNote" class="note">Not the town access key. Once it works, it stays in this tab until you close the tab or choose Forget key. Your browser or password manager can save it as “Evermere Observatory”.</p></div>
   <p id="keyKept" hidden>This tab has a working inspection key. <button type="button" id="forget">Forget key</button></p>
  </div>
  <button type="submit" id="read" class="main-action">Read town</button>

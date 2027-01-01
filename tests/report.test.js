@@ -376,6 +376,11 @@ test("the private page stays apart from the town and never touches the owner key
   assert.doesNotMatch(script, /innerHTML|insertAdjacentHTML|outerHTML|document\.write/);
   assert.doesNotMatch(script, /evermere\.cloud\.key|api\/town|setInterval/);
   // It opens the sandbox to look, and never to save, advance or reset it.
-  assert.doesNotMatch(script, /localStorage\.|\.save\(|advanceClock|TownSandbox\.apply/);
+  assert.doesNotMatch(script, /localStorage\.|\.(save|keep)\(|advanceClock|TownSandbox\.apply/);
   assert.doesNotMatch(read("report.js"), /fetch\(|Storage|\/api\//);
+  // Both pages share one address, so a password manager needs a name for each key.
+  const names = [html, page].map(
+    (text) => /name="username" autocomplete="username" value="([^"]+)" readonly/.exec(text)[1],
+  );
+  assert.deepEqual(names, ["Evermere town", "Evermere Observatory"]);
 });

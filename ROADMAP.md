@@ -74,15 +74,12 @@ Design a backward-compatible structured event/history model first. Extend the si
 
 Build these as separate PRs in the A/B/C order, with owner approval for each. Keep the approved 3B.2B map and overall dashboard layout stable.
 
-**Next:** plan 3B.3B, tuned on what the Observatory shows. Encounter roles are fixed ([PR 21](https://github.com/blindxx/evermere-town/pull/21)). The technical debt cleanup before it is finished ([issue #13](https://github.com/blindxx/evermere-town/issues/13)).
-
-##### Encounter role fairness (merged in PR 21)
-
-Either neighbor can start an argument or friendly moment; either can apologize, weighted by sociability. Staged encounters preserve the selected order. No changes to outcome rules or past records. See [issue #20](https://github.com/blindxx/evermere-town/issues/20).
+**Now:** 3B.3B, tuned on what the Observatory shows. Scott approved its plan on January 1, 2027 ([issue #26](https://github.com/blindxx/evermere-town/issues/26)).
 
 ##### 3B.3B — expressive residents, activities and movement
 
-- Open with two separate PRs that change nothing visitors see: items F (activity and resident definitions) and G (map drawing) in `docs/technical-debt.md`. Settle their design in this slice's plan.
+- Eight PRs in this order, each merged only with Scott's yes: small fixes; items F (activity and resident definitions) and G (map drawing) in `docs/technical-debt.md`, which change nothing visitors see; sandbox controls; the right spot and gear for each activity; doors, rest and who is inside; new activities; arrivals and quiet nights. Only the new activities change how the town lives.
+- Only neighbors who are working or resting go inside. Conversation bubbles stay over the neighbors' heads: someone inside comes to the door to talk. Nights get a little life that is decoration only.
 - Add broader activity variety, left for this slice by 3B.3A.
 - Distinguish an exhausted resident heading home (🥱) from someone actually asleep (💤). Keep distinct nap (😴) and sleep (💤) cues visible throughout rest after arrival and clear them on waking. Try small cottage labels on the full map while keeping the mini-map uncluttered. Cover late reading, tinkering, exploring and daytime naps. Most neighbors should still sleep through the night.
 

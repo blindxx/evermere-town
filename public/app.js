@@ -147,14 +147,24 @@ function sandboxSaveStatus(status) {
         : "Sandbox - local save pending",
   );
 }
+// There is a copy only if there was room for it.
+const unreadable = () =>
+  "Local save was unreadable. Started a fresh sandbox." +
+  (sandboxStore.kept() ? " The old save can be downloaded below." : "");
 function adoptSandboxSnapshot(result) {
   if (!result.changed) return;
   cues.clear();
   s = result.town || Town.fresh();
   positions = TownMotion.create(s.people, LOC);
   refresh();
-  if (result.status === "invalid")
-    $("devStatus").textContent = "Local save was unreadable. Started a fresh sandbox.";
+  if (result.status !== "invalid") return;
+  // Copy it now, so the download is this one. Leave the save itself to the next
+  // half-hour or button: a newer version in another tab may still be using it.
+  sandboxStore.keep();
+  const kept = !!sandboxStore.kept();
+  sandboxSaveStatus(kept ? "pending" : "unavailable");
+  $("devKept").hidden = !kept;
+  $("devStatus").textContent = unreadable();
 }
 function syncSandbox() {
   const result = sandboxStore.sync();
@@ -166,10 +176,12 @@ function persistSandbox() {
   const result = sandboxStore.save(s);
   if (result.changed) {
     adoptSandboxSnapshot(result);
+    if (result.status === "invalid") return false;
     $("devStatus").textContent =
       "Another tab changed the saved town. Refreshed from the latest snapshot.";
   }
   sandboxSaveStatus(result.status);
+  $("devKept").hidden = !sandboxStore.kept();
   return !result.changed;
 }
 function refreshEncounterControl() {
@@ -184,7 +196,8 @@ function refreshEncounterControl() {
 function sandboxAction(type, fields = {}) {
   if (!sandboxMode) return;
   try {
-    syncSandbox();
+    // The town this was meant for is gone. Leave the notice that says so.
+    if (syncSandbox().status === "invalid") return;
     const previous = s,
       oldTick = s.tick,
       oldId = s.socialSeq ?? 0,
@@ -1272,16 +1285,20 @@ document
   .querySelectorAll(".speed")
   .forEach((b) => (b.onclick = () => action("speed", { speed: +b.dataset.speed })));
 $("step").onclick = () => action("step");
-$("export").onclick = () => {
-  if (!connected) return;
-  let url = URL.createObjectURL(
-      new Blob([JSON.stringify(s, null, 2)], { type: "application/json" }),
-    ),
+function download(text, name) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" })),
     a = document.createElement("a");
   a.href = url;
-  a.download = (sandboxMode ? "Evermere-sandbox-day-" : "Evermere-day-") + day(s) + ".json";
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+$("export").onclick = () => {
+  if (!connected) return;
+  download(
+    JSON.stringify(s, null, 2),
+    (sandboxMode ? "Evermere-sandbox-day-" : "Evermere-day-") + day(s) + ".json",
+  );
 };
 $("import").onclick = () => {
   if (!sandboxMode) $("file").click();
@@ -2797,9 +2814,12 @@ function initSandbox() {
   $("devNextEncounter").onclick = () => action("nextEncounter");
   $("devForceEvent").onclick = () => action("forceEvent", { event: $("devEvent").value });
   $("devReset").onclick = () => $("reset").onclick();
+  $("devKept").onclick = () => {
+    const kept = sandboxStore.kept();
+    if (kept) download(kept, "Evermere-sandbox-unreadable.json");
+  };
   persistSandbox();
-  if (loaded.status === "invalid")
-    $("devStatus").textContent = "Local save was unreadable. Started a fresh sandbox.";
+  if (loaded.status === "invalid") $("devStatus").textContent = unreadable();
   sandboxClock();
 }
 initEventPulse();

@@ -250,6 +250,28 @@ async function checkObservatory(browser, base, width, height, scope) {
   }
 }
 // Trends with a simulated town, which needs no live data.
+// Column names stay while a list scrolls down its box, and row names while it swipes
+// sideways. Returns how far the box moved, so that a check cannot pass by not moving.
+async function pinned(page, name) {
+  const box = page.locator('.scroller[aria-label="' + name + '"]');
+  const [down, across, top, corner, row, edge] = await box.evaluate((node) => {
+    for (let n = node.closest("details"); n; n = n.parentElement.closest("details")) n.open = true;
+    node.scrollTop = node.scrollLeft = 300;
+    const frame = node.getBoundingClientRect(),
+      head = node.querySelector("thead th").getBoundingClientRect(),
+      first = node.querySelector("tbody th").getBoundingClientRect();
+    const seen = [node.scrollTop, node.scrollLeft, head.top - frame.top];
+    seen.push(head.left - frame.left, first.left - frame.left);
+    seen.push(getComputedStyle(node.querySelector("tbody th")).boxShadow);
+    node.scrollTop = node.scrollLeft = 0;
+    return seen;
+  });
+  if (down) assert(Math.abs(top) < 2, name + " keeps its column names");
+  assert(Math.abs(corner) < 2 && Math.abs(row) < 2, name + " keeps its row names");
+  // A wide table can scroll sideways on a computer too, so the names always have an edge.
+  assert.notEqual(edge, "none", name + " marks where the row names end");
+  return { down, across };
+}
 async function checkSimulated(page, width, sandboxCopy) {
   const trends = page.locator("#trends"),
     status = page.locator("#status"),
@@ -284,6 +306,10 @@ async function checkSimulated(page, width, sandboxCopy) {
   assert.equal(await trends.locator(".chart").count(), 6 + 15 + 8);
   assert.equal(await trends.locator(".missing").count(), 0);
   await fits(page);
+  const activities = await pinned(page, "Share of recorded time by activity"),
+    places = await pinned(page, "Share of recorded time by place");
+  assert(activities.down > 0);
+  if (width < 780) assert(activities.across > 0 && places.across > 0);
   // Pointing at a chart reads out one day, and the table has the same numbers.
   const chart = trends.locator(".chart").first(),
     plot = chart.locator("svg"),
@@ -305,6 +331,7 @@ async function checkSimulated(page, width, sandboxCopy) {
   assert.match(await trends.innerText(), /Compared with Day 4 to Day 10/);
   // What was opened stays open when the days change.
   assert.equal(await groups.evaluateAll((list) => list.every((node) => node.open)), true);
+  assert((await pinned(page, "Share of time by activity")).down > 0);
   await page.locator("#period").selectOption("pick");
   assert.equal(await page.locator("#from").inputValue(), "11");
   await page.locator("#from").fill("15");
@@ -425,6 +452,9 @@ async function checkLiveObservatory(browser, base) {
         .catch(() => {});
     });
     await page.addInitScript(() => {
+      window.qaOffered = [];
+      navigator.credentials.store = async ({ id, password }) =>
+        void window.qaOffered.push([id, password]);
       window.qaKeysRead = [];
       const get = Storage.prototype.getItem;
       Storage.prototype.getItem = function (name) {
@@ -459,9 +489,24 @@ async function checkLiveObservatory(browser, base) {
     );
     assert.deepEqual(await stored(), []);
     await empty();
+    // A browser may save the key, but only one that worked and under its own name.
+    const offered = () => page.evaluate(() => window.qaOffered);
+    assert.deepEqual(await offered(), []);
+    const fields = await page
+      .locator("#keyEntry input")
+      .evaluateAll((list) => list.map((node) => [node.autocomplete, node.value]));
+    assert.deepEqual(fields, [
+      ["username", "Evermere Observatory"],
+      ["current-password", ""],
+    ]);
 
     await enter(good);
     await compared(page);
+    assert.deepEqual(await offered(), [["Evermere Observatory", good]]);
+    // Reading again with the key this tab already has does not ask again.
+    await read();
+    await compared(page);
+    assert.equal((await offered()).length, 1);
     const about = await page.locator("#about").innerText();
     for (const words of [
       /Live town, as last saved/,
