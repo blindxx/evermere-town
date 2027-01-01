@@ -436,12 +436,35 @@ summary > * {
 .scroller.whole {
   max-height: none;
 }
+/* Row names stay in view when a table is swiped sideways. */
+.scroller thead th:first-child,
+.scroller tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #fbf7ec;
+}
 /* A list that scrolls in its own box keeps the names of its columns in view. */
 .scroller:not(.whole) thead th {
   position: sticky;
-  top: 0;
+  /* At 0, some phone screens show a sliver of the scrolled text above it. */
+  top: -1px;
+  z-index: 2;
   background: #fbf7ec;
   box-shadow: inset 0 -1px #d9dccc;
+}
+.scroller:not(.whole) thead th:first-child {
+  z-index: 3;
+}
+/* Only a narrow screen swipes, so only there does the pinned column need an edge. */
+@media (max-width: 780px) {
+  .scroller thead th:first-child,
+  .scroller tbody th {
+    box-shadow: inset -1px 0 #d9dccc;
+  }
+  .scroller:not(.whole) thead th:first-child {
+    box-shadow: inset -1px -1px #d9dccc;
+  }
 }
 ol,
 ul {

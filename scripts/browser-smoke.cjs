@@ -250,19 +250,24 @@ async function checkObservatory(browser, base, width, height, scope) {
   }
 }
 // Trends with a simulated town, which needs no live data.
-// A long list keeps the names of its columns in view while it scrolls in its box.
+// Column names stay while a list scrolls down its box, and row names while it swipes
+// sideways. Returns how far the box moved, so that a check cannot pass by not moving.
 async function pinned(page, name) {
   const box = page.locator('.scroller[aria-label="' + name + '"]');
-  const seen = await box.evaluate((node) => {
+  const [down, across, top, corner, row] = await box.evaluate((node) => {
     for (let n = node.closest("details"); n; n = n.parentElement.closest("details")) n.open = true;
-    node.scrollTop = 300;
-    const head = node.querySelector("thead th").getBoundingClientRect();
-    const top = node.getBoundingClientRect().top;
-    const moved = node.scrollTop;
-    node.scrollTop = 0;
-    return [moved > 0, Math.abs(head.top - top) < 2];
+    node.scrollTop = node.scrollLeft = 300;
+    const frame = node.getBoundingClientRect(),
+      head = node.querySelector("thead th").getBoundingClientRect(),
+      first = node.querySelector("tbody th").getBoundingClientRect();
+    const seen = [node.scrollTop, node.scrollLeft, head.top - frame.top];
+    seen.push(head.left - frame.left, first.left - frame.left);
+    node.scrollTop = node.scrollLeft = 0;
+    return seen;
   });
-  assert.deepEqual(seen, [true, true], name + " keeps its column names");
+  if (down) assert(Math.abs(top) < 2, name + " keeps its column names");
+  assert(Math.abs(corner) < 2 && Math.abs(row) < 2, name + " keeps its row names");
+  return { down, across };
 }
 async function checkSimulated(page, width, sandboxCopy) {
   const trends = page.locator("#trends"),
@@ -298,7 +303,10 @@ async function checkSimulated(page, width, sandboxCopy) {
   assert.equal(await trends.locator(".chart").count(), 6 + 15 + 8);
   assert.equal(await trends.locator(".missing").count(), 0);
   await fits(page);
-  await pinned(page, "Share of recorded time by activity");
+  const activities = await pinned(page, "Share of recorded time by activity"),
+    places = await pinned(page, "Share of recorded time by place");
+  assert(activities.down > 0);
+  if (width < 780) assert(activities.across > 0 && places.across > 0);
   // Pointing at a chart reads out one day, and the table has the same numbers.
   const chart = trends.locator(".chart").first(),
     plot = chart.locator("svg"),
@@ -320,7 +328,7 @@ async function checkSimulated(page, width, sandboxCopy) {
   assert.match(await trends.innerText(), /Compared with Day 4 to Day 10/);
   // What was opened stays open when the days change.
   assert.equal(await groups.evaluateAll((list) => list.every((node) => node.open)), true);
-  await pinned(page, "Share of time by activity");
+  assert((await pinned(page, "Share of time by activity")).down > 0);
   await page.locator("#period").selectOption("pick");
   assert.equal(await page.locator("#from").inputValue(), "11");
   await page.locator("#from").fill("15");
