@@ -401,18 +401,21 @@
           ellipse(g, xx, y + 5, 3, 3, ["#e2ac56", "#e6a4a2", "#eae2a4"][c]);
         }
       }
-    line(
-      g,
+    // The fence, with a gate where the path arrives.
+    for (const side of [
       [
         [666, 125],
         [666, 194],
+        [718, 194],
+      ],
+      [
+        [744, 194],
         [797, 194],
         [797, 125],
       ],
-      "#c5b17f",
-      3,
-    );
-    for (let x = 666; x <= 800; x += 13)
+    ])
+      line(g, side, "#c5b17f", 3);
+    for (const x of [666, 679, 692, 705, 718, 744, 757, 770, 783, 796])
       line(
         g,
         [
@@ -422,29 +425,6 @@
         "#876c50",
         3,
       );
-    // river pier and boat
-    round(g, 485, 540, 39, 47, 3, "#a2875e", "#746749", 2);
-    for (let y = 544; y < 585; y += 7)
-      line(
-        g,
-        [
-          [485, y],
-          [523, y],
-        ],
-        "#d6b88b",
-        1.5,
-      );
-    ellipse(g, 558, 585, 24, 9, "#916846", "#5e6250", 2);
-    ellipse(g, 558, 585, 17, 5, "#b7a480");
-    line(
-      g,
-      [
-        [548, 570],
-        [566, 593],
-      ],
-      "#d9bd8e",
-      3,
-    );
     // lush landscape clusters and scattered little flowers
     let woods = [
       [34, 85],
@@ -559,6 +539,31 @@
     [228, 375, 0.95],
     [708, 361, 1],
   ];
+  // The dock and the boat, drawn over the water's moving highlights.
+  function dock(c) {
+    round(c, 485, 540, 39, 47, 3, "#a2875e", "#746749", 2);
+    for (let y = 544; y < 585; y += 7)
+      line(
+        c,
+        [
+          [485, y],
+          [523, y],
+        ],
+        "#d6b88b",
+        1.5,
+      );
+    ellipse(c, 558, 585, 24, 9, "#916846", "#5e6250", 2);
+    ellipse(c, 558, 585, 17, 5, "#b7a480");
+    line(
+      c,
+      [
+        [548, 570],
+        [566, 593],
+      ],
+      "#d9bd8e",
+      3,
+    );
+  }
   function atmosphere(c, t, h, weather) {
     // Flowing short highlights remain on the river centerline and drift with its bends.
     riverCurves.forEach((curve, j) => {
@@ -577,6 +582,7 @@
         );
       }
     });
+    dock(c);
     if (h >= 6 && h < 20 && weather !== "Rain") {
       // Smoke wanders from real chimneys; tiny butterflies orbit the planted beds.
       for (const [x, y, k] of [houses[6], houses[7]])
@@ -634,88 +640,263 @@
       ellipse(c, x, y, 1.2 + Math.sin(t * 0.004 + i) * 0.65, 1.3, "#fff0a2aa");
     }
   }
-  function activityProp(c, view, x, y, i) {
-    const a = view.town.people[i],
-      p = view.positions[i],
-      t = view.time;
-    if (p.moving || a.loc.startsWith("home")) return;
-    const swing = Math.sin(t * 0.006 + i) * 3;
-    if (i === 1 && a.loc === "river") {
-      line(
+  // What a neighbor can hold. Each is drawn as if they stood at 0, 0 and faced right, with
+  // the hand near 11, -8. "sway" is a small movement up and down, and t the time.
+  const glow = (c, x, y, r) => {
+    ellipse(c, x, y, r, r, "#ffe08a30");
+    ellipse(c, x, y, r * 0.6, r * 0.6, "#ffe08a48");
+  };
+  const ITEMS = {
+    dough(c, sway) {
+      ellipse(c, 12, -8, 7 + sway * 0.5, 4.5 - sway * 0.4, "#f6e8cb", "#b59b72");
+    },
+    loaf(c, sway) {
+      ellipse(c, 12, -8 + sway, 7, 4, "#e5ba70", "#96724b");
+      for (const x of [9, 12, 15]) line(c, pts(x, -10 + sway, x + 2, -7 + sway), "#f6e0a8", 1.2);
+    },
+    rolls(c) {
+      for (const x of [9, 14, 19]) ellipse(c, x, -10, 3.2, 2.6, "#e5ba70", "#96724b");
+      path(c, [...pts(5, -9, 23, -9), ...pts(20, -1, 8, -1)], "#a87f4f", "#6f5233");
+    },
+    bun(c, sway) {
+      ellipse(c, 11, -12 + sway, 4.5, 3.4, "#e5ba70", "#96724b");
+      ellipse(c, 10, -13 + sway, 1.8, 0.9, "#f6e0a8");
+    },
+    cup(c, sway, t) {
+      for (const k of [0, 1]) {
+        const rise = (t * 0.0006 + k / 2) % 1;
+        ellipse(c, 11 + k * 3, -15 - rise * 9, 1.3, 1.9, "rgba(255,255,255," + (1 - rise) + ")");
+      }
+      ellipse(c, 17, -9, 2.4, 2.6, "#0000", "#7a8f92", 1.4);
+      round(c, 7, -13, 9, 8, 2, "#f4f1e4", "#7a8f92");
+    },
+    rod(c, sway, t) {
+      const ripple = (t * 0.0005) % 1;
+      line(c, [...pts(10, -10, 27, -23), [32, 8]], "#7a6348", 1.5);
+      ellipse(c, 32, 11, 4 + ripple * 6, 2 + ripple * 2.5, "#0000", "#eefaf5aa");
+      ellipse(c, 32, 10 + sway * 0.3, 3, 2, "#e0684f", "#fff6df");
+    },
+    spyglass(c) {
+      line(c, pts(3, -23, 13, -25), "#8a5f3a", 4);
+      line(c, pts(12, -25, 20, -26.5), "#c99a4b", 5);
+    },
+    pebble(c, sway) {
+      ellipse(c, 12, -9 + sway * 0.5, 4.2, 3, "#9aa4a8", "#5f686c");
+      ellipse(c, 11, -10 + sway * 0.5, 1.5, 0.8, "#d3dadb");
+    },
+    skips(c, sway, t, y) {
+      ITEMS.pebble(c, sway);
+      // No open water is in reach from the end of the dock, so only the stone shows there.
+      if (y > 570) return;
+      // Out across the river, one after another, short of the dock and the boat.
+      const at = (t * 0.0007) % 1;
+      [...pts(21, 19, 24, 26), [27, 31]].forEach(([x, y], k) => {
+        const age = at * 4 - k;
+        if (age > 0 && age < 1.6)
+          ellipse(c, x, y, 2 + age * 4, 1 + age * 1.6, "#0000", "#f3fbf6cc", 1.2);
+      });
+    },
+    trowel(c, sway) {
+      line(c, pts(10, -9 + sway, 14, -3 + sway), "#8a5f3a", 3);
+      path(c, [...pts(12, -4 + sway, 17, -4 + sway), [17, 4 + sway]], "#a9b6b8", "#5f6d70");
+    },
+    can(c, sway, t) {
+      const fall = (t * 0.002) % 1;
+      round(c, 7, -10 + sway, 10, 8, 2, "#719ba3", "#526b68");
+      line(c, pts(16, -7 + sway, 23, -11 + sway), "#719ba3", 2.5);
+      for (const k of [0, 1, 2])
+        ellipse(c, 23 + k * 2, -8 + sway + ((fall + k / 3) % 1) * 11, 1, 1.8, "#d6eef0");
+    },
+    seeds(c) {
+      round(c, 7, -15, 9, 11, 1, "#f3e6bd", "#8d7b4f");
+      ellipse(c, 11.5, -10, 2.4, 2.4, "#e2ac56");
+      line(c, pts(11.5, -8, 11.5, -5), "#698d4b", 1.3);
+    },
+    cog(c, sway, t) {
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4 + t * 0.0008;
+        ellipse(c, 13 + Math.cos(a) * 6, -10 + Math.sin(a) * 6, 1.7, 1.7, "#9b7630");
+      }
+      ellipse(c, 13, -10, 5.5, 5.5, "#d6a84c", "#9b7630");
+      ellipse(c, 13, -10, 1.9, 1.9, "#8b7f6a");
+    },
+    hammer(c, sway) {
+      line(c, pts(10, -9, 15 + sway, -19), "#735c46", 2.5);
+      line(c, pts(11 + sway, -21, 19 + sway, -18), "#819291", 4);
+    },
+    blueprint(c) {
+      round(c, 5, -19, 16, 12, 1, "#5f8fb8", "#3d6285");
+      line(c, pts(8, -16, 18, -16), "#e6f1f8", 1);
+      ellipse(c, 11, -11.5, 2.2, 2.2, "#0000", "#e6f1f8");
+      line(c, pts(15, -13, 18, -10), "#e6f1f8", 1);
+    },
+    books(c) {
+      ["#a05a4b", "#5f8a6d", "#c79b4a"].forEach((color, k) =>
+        round(c, 6 + (k % 2), -8 - k * 4, 13, 4, 1, color, "#4d4438", 0.8),
+      );
+    },
+    book(c) {
+      path(c, [...pts(5, -17, 13, -15), ...pts(21, -17, 21, -8), ...pts(13, -6, 5, -8)], "#8a5a6b");
+      path(c, [...pts(6, -18, 13, -16), ...pts(13, -8, 6, -10)], "#fbf3da", "#8d7b5f", 0.8);
+      path(c, [...pts(13, -16, 20, -18), ...pts(20, -10, 13, -8)], "#f4e8c6", "#8d7b5f", 0.8);
+    },
+    quill(c, sway) {
+      ITEMS.book(c);
+      line(c, pts(16 + sway, -12, 22 + sway, -25), "#f7f4ea", 3.5);
+      line(c, pts(15 + sway, -10, 22 + sway, -25), "#6d7f9c", 1);
+    },
+    pages(c, sway) {
+      round(c, 10, -18, 10, 12, 1, "#efe0b8", "#8d7b5f", 0.8);
+      round(c, 6, -15, 10, 12, 1, "#fbf3da", "#8d7b5f", 0.8);
+      line(c, pts(8, -11, 14, -11 + sway * 0.3), "#b0563f", 1.3);
+    },
+    chart(c) {
+      path(c, [...pts(4, -18, 10, -20), ...pts(16, -18, 22, -20)], null, "#8d6f43", 1);
+      path(
         c,
         [
-          [x + 10, y - 10],
-          [x + 27, y - 23],
-          [x + 32, y + 8],
+          ...pts(4, -18, 10, -20),
+          ...pts(16, -18, 22, -20),
+          ...pts(22, -8, 16, -6),
+          ...pts(10, -8, 4, -6),
         ],
-        "#7a6348",
-        1.5,
+        "#eed7a1",
+        "#8d6f43",
       );
-      ellipse(c, x + 32, y + 10, 3, 1.7, "#e2a36d");
-    }
-    if (i === 2 && a.loc === "garden") {
-      round(c, x + 8, y - 7 + swing, 9, 7, 2, "#719ba3", "#526b68");
-      line(
-        c,
-        [
-          [x + 17, y - 6 + swing],
-          [x + 22, y - 3 + swing],
-        ],
-        "#719ba3",
-        2,
-      );
-      ellipse(c, x + 24, y + 1 + swing, 1, 2, "#d6eef0");
-    }
-    if (i === 0 && a.loc === "bakery") {
-      ellipse(c, x + 11, y - 8 + swing, 6, 3, "#e5ba70", "#96724b");
-      line(
-        c,
-        [
-          [x + 9, y - 10 + swing],
-          [x + 13, y - 7 + swing],
-        ],
-        "#f6e0a8",
-      );
-    }
-    if (i === 4 && a.loc === "library") {
-      round(c, x + 8, y - 12, 8, 7, 1, "#f4deb7", "#7d6956");
-      line(
-        c,
-        [
-          [x + 12, y - 11],
-          [x + 12, y - 6],
-        ],
-        "#7d6956",
-      );
-    }
-    if (i === 3 && a.loc === "workshop") {
-      line(
-        c,
-        [
-          [x + 10, y - 11],
-          [x + 14 + swing, y - 19],
-        ],
-        "#735c46",
-        2.5,
-      );
-      line(
-        c,
-        [
-          [x + 11 + swing, y - 20],
-          [x + 17 + swing, y - 18],
-        ],
-        "#819291",
-        3,
-      );
-    }
+      line(c, [...pts(7, -10, 11, -13), [15, -11]], "#7a8f5a", 1.2);
+      line(c, pts(16, -16, 20, -12), "#b8432f", 1.5);
+      line(c, pts(20, -16, 16, -12), "#b8432f", 1.5);
+    },
+    lens(c, sway) {
+      line(c, pts(10, -7, 13, -11 + sway * 0.4), "#735c46", 3);
+      ellipse(c, 17, -16 + sway * 0.4, 5.5, 5.5, "#dff0f2b0", "#8a6a34", 2);
+    },
+    ball(c, sway, t) {
+      const up = Math.abs(Math.sin(t * 0.0032));
+      ellipse(c, 14, -11 - up * 17, 4.2, 4.2, "#d9644f", "#8b3a2c");
+      ellipse(c, 13, -12.5 - up * 17, 1.4, 1.1, "#ffe7d9");
+    },
+    lantern(c, sway, t) {
+      glow(c, 14, -4, 12 + Math.sin(t * 0.004));
+      ellipse(c, 14, -10, 3, 3, "#0000", "#4f5147", 1.2);
+      round(c, 10, -9, 8, 10, 2, "#ffdf84", "#4f5147", 1.4);
+    },
+    candle(c, sway, t) {
+      const flicker = Math.sin(t * 0.011) * 0.7;
+      glow(c, 12, -18, 13 + flicker);
+      round(c, 10, -14, 4, 9, 1, "#fbf6e6", "#a59a7c", 0.8);
+      ellipse(c, 12, -17.5, 1.9, 3.4 + flicker * 0.5, "#ffb53d");
+      ellipse(c, 12, -17, 0.9, 1.7, "#fff3c0");
+    },
+    umbrella(c) {
+      line(c, pts(11, -8, 8, -44), "#6b5a45", 1.8);
+      c.beginPath();
+      c.arc(6, -37, 19, Math.PI, 0);
+      c.closePath();
+      c.fillStyle = "#c9574b";
+      c.fill();
+      c.strokeStyle = "#7c3129";
+      c.lineWidth = 1.2;
+      c.stroke();
+      line(c, [...pts(0, -37, 6, -56), [12, -37]], "#f0c9b6", 1);
+    },
+    basket(c) {
+      ellipse(c, 11, -8, 2.6, 2.6, "#d9644f");
+      ellipse(c, 16, -9, 2.6, 2.6, "#7fa7c4");
+      ellipse(c, 13.5, -7, 7, 7, "#0000", "#8a643c", 1.5);
+      path(c, [...pts(6, -7, 21, -7), ...pts(19, 1, 8, 1)], "#b98d57", "#6f5233");
+    },
+    letter(c, sway) {
+      round(c, 5, -20 + sway * 0.3, 14, 12, 1, "#fffaf0", "#8a7c66");
+      for (const y of [-17, -14.5, -12])
+        line(c, pts(7.5, y + sway * 0.3, y < -13 ? 16.5 : 12, y + sway * 0.3), "#8b93a5", 1);
+      ellipse(c, 16, -11 + sway * 0.3, 2, 2, "#b8432f");
+    },
+    treat(c, sway) {
+      const y = -8 + sway;
+      line(c, pts(11, y, 19, y - 3), "#f6ecd2", 3.5);
+      for (const [x, dy] of [
+        [10, -1.5],
+        [11, 2],
+        [19, -5],
+        [20, -1.5],
+      ])
+        ellipse(c, x, y + dy, 2.2, 2.2, "#f6ecd2", "#a8987a", 0.7);
+    },
+    pennant(c, sway) {
+      line(c, pts(11, -7, 13, -38), "#7a6348", 1.6);
+      path(c, [...pts(13, -38, 29, -33 + sway), [13, -28]], "#d9644f", "#8b3a2c", 0.8);
+      ellipse(c, 17, -33 + sway * 0.3, 1.8, 1.8, "#fbe3a0");
+    },
+  };
+  function pts(x, y, u, v) {
+    return [
+      [x, y],
+      [u, v],
+    ];
+  }
+  // What each activity puts in someone's hands, found by its text like the rest of its
+  // definition. A second item goes in the other hand. Anything not listed needs none.
+  const GEAR = {
+    "kneading dough": ["dough"],
+    "testing a honey loaf": ["loaf"],
+    "packing warm rolls": ["rolls"],
+    "casting a line": ["rod"],
+    "watching kingfishers": ["spyglass"],
+    "comparing river stones": ["pebble", "pebble"],
+    "planting bulbs": ["trowel"],
+    "watering seedlings": ["can"],
+    "saving seeds": ["seeds"],
+    "sorting brass gears": ["cog"],
+    "testing a contraption": ["hammer"],
+    "sketching blueprints": ["blueprint"],
+    "cataloguing books": ["books"],
+    "writing town history": ["quill"],
+    "mending old pages": ["pages"],
+    "drawing a treasure map": ["chart"],
+    "looking for lost buttons": ["lens"],
+    "inventing a game": ["ball"],
+    "tinkering by lamplight": ["hammer", "lantern"],
+    "reading by lamplight": ["book", "lantern"],
+    "mapping the moonlit square": ["chart", "lantern"],
+    "sharing a dry corner": ["umbrella"],
+    "browsing the market": ["basket"],
+    "investigating the letter": ["letter"],
+    "watching fireflies": ["lantern"],
+    "holding a candle": ["candle"],
+    "looking for the puppy": ["treat"],
+    "looking for the kitten": ["treat"],
+    "drinking tea": ["cup"],
+    "skipping stones": ["skips"],
+    "reading a book": ["book"],
+    "looking through old maps": ["chart"],
+    "stopping for an early tea": ["cup"],
+    "stopping by for a warm roll": ["bun"],
+    "taking a lunch break": ["bun"],
+    "celebrating Founders’ Day": ["pennant"],
+  };
+  // Only for someone who has arrived and stands still.
+  function drawGear(c, view, x, y, i, side) {
+    const { activity } = view.town.people[i],
+      t = view.time,
+      sway = Math.sin(t * 0.006 + i) * 2;
+    if (!Object.hasOwn(GEAR, activity)) return;
+    GEAR[activity].forEach((item, k) => {
+      c.save();
+      c.translate(x, y);
+      c.scale(k ? -side : side, 1);
+      ITEMS[item](c, sway, t, y);
+      c.restore();
+    });
   }
   function drawResident(c, view, x, y, i) {
     const { positions, selected, hover, ring, reduced, time: t } = view;
     let p = PEOPLE[i],
-      moving = positions[i].moving;
+      { moving, arrived, spot } = positions[i];
     let bob = moving ? Math.sin(t * 0.016 + i) * 2 : Math.sin(t * 0.003 + i) * 0.6;
     const meeting = !moving && positions[i].meeting;
-    const facing = meeting ? -meeting.side : 0,
+    // Toward the other one, or toward what this spot is for.
+    const facing = meeting ? -meeting.side : moving ? 0 : spot?.[2] || 0,
       angry = meeting?.kind === "dispute";
     const turn = meeting && !reduced && Math.sin(t * 0.003) * facing > 0;
     if (turn) bob += meeting.kind === "moment" ? -3 : angry ? -1 : 1;
@@ -805,12 +986,64 @@
         "#8f7750",
       );
     }
-    if (!meeting) activityProp(c, view, x, y, i);
+    if (arrived && !moving && !meeting) drawGear(c, view, x, y, i, facing || 1);
     if (i === selected || i === hover) {
       let w = 42;
       round(c, x - w / 2, yy - 59, w, 17, 6, "#2f4839", "#f8f0d3");
       text(c, p.name, x, yy - 50, "bold 11px Arial", "#fff6df");
     }
+    const thought = view.thoughts.find((n) => n.i === i),
+      side = -(facing || 1);
+    if (thought) {
+      // Clear of the name label, when it shows.
+      const gap = i === selected || i === hover ? 22 : 11;
+      drawThought(c, x + side * gap, yy - 29, side, thought.kind, view.small ? 1.7 : 1);
+    }
+  }
+  // A small thought bubble beside the head, away from what they hold. Larger on a small map.
+  function drawThought(c, x, y, side, kind, size) {
+    c.save();
+    c.translate(x, y);
+    c.scale(size, size);
+    const cloud = [
+      [side * 5, -11, 6.5, 6],
+      [side * 15, -11, 6.5, 6],
+      [side * 10, -14, 7.5, 6.5],
+      [side * 10, -8.5, 7.5, 5],
+    ];
+    ellipse(c, 0, 1, 1.5, 1.5, "#fffdf0", "#6b6f5c", 0.8);
+    ellipse(c, side * 3, -3, 2.3, 2, "#fffdf0", "#6b6f5c", 0.8);
+    for (const part of cloud) ellipse(c, ...part, "#fffdf0", "#6b6f5c", 2);
+    for (const part of cloud) ellipse(c, ...part, "#fffdf0");
+    c.translate(side * 10, -11.5);
+    if (kind === "thinking") for (const at of [-5, 0, 5]) ellipse(c, at, 0, 1.6, 1.6, "#5b6150");
+    if (kind === "glad") {
+      line(c, [...pts(-3, 3, -3, -5), ...pts(4, -6, 4, 2)], "#37704e", 1.5);
+      for (const at of [-4.4, 2.6]) ellipse(c, at, at < 0 ? 3.5 : 2.5, 2.2, 1.7, "#37704e");
+    }
+    if (kind === "proud")
+      path(
+        c,
+        Array.from({ length: 10 }, (_, k) => {
+          const reach = k % 2 ? 2.8 : 6.5,
+            a = (k * Math.PI) / 5 - Math.PI / 2;
+          return [Math.cos(a) * reach, Math.sin(a) * reach];
+        }),
+        "#f0b429",
+        "#9a6b12",
+        0.9,
+      );
+    if (kind === "upset")
+      line(
+        c,
+        Array.from({ length: 26 }, (_, k) => [
+          -5 + k * 0.4 + Math.cos(k * 0.9) * 2.4,
+          Math.sin(k * 0.9) * 3.6,
+        ]),
+        "#913b30",
+        1.3,
+      );
+    c.restore();
   }
   // A brief golden confirmation on phones. With reduced motion it appears and
   // goes without moving.
@@ -829,9 +1062,11 @@
   //   town, positions   the saved town, and where TownMotion has put everyone
   //   residents         who to draw, back to front: { x, y, i }
   //   selected, hover   resident numbers, or -1
+  //   thoughts          { i, kind } for each small bubble beside a head
   //   ring              { person, age } in seconds after a tap, or null
   //   time, darkness    the animation clock in ms, and how dark it is (0 to 1)
   //   reduced           hold still for reduced motion
+  //   small             whether the map is small on screen, so that thoughts stay readable
   //   compass, routes   whether to show each
   function draw(ctx, scenery, view) {
     const { town, positions, residents, time, darkness } = view;
@@ -905,5 +1140,5 @@
     scene();
     return (view) => draw(ctx, scenery, view);
   }
-  root.TownMap = { W, H, create };
+  root.TownMap = { W, H, GEAR, create };
 })(globalThis);

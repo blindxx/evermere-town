@@ -2349,7 +2349,7 @@ async function checkView(browser, base, width, height, scope) {
     await page.screenshot({ path: path.join(screenshots, width + "-held.png") });
     await page.locator("#devRelease").press("Enter");
     assert.equal(await held.textContent(), "No one is held.");
-    assert(await page.locator("#devHold").evaluate((el) => el === document.activeElement));
+    assert(await page.locator("#devHeld").evaluate((el) => el === document.activeElement));
     await page.locator("#devResident").selectOption("follow");
     await page.locator("#devRandom").uncheck();
     await page.locator("#devFirst").selectOption("0");

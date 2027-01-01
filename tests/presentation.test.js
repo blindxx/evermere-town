@@ -1,7 +1,8 @@
 const test = require("node:test"),
   assert = require("node:assert/strict");
 require("../public/engine");
-const { feeling, interaction, cueSummary } = require("../public/guide");
+require("../public/motion");
+const { feeling, felt, interaction, cueSummary } = require("../public/guide");
 const { seeded, withRandom } = require("./support/random"),
   { openPage, read, html } = require("./support/page");
 const T = globalThis.Town;
@@ -190,6 +191,50 @@ test("the tip, following bar, card and profile share one activity while a pair i
   page.draw();
   assert.equal(page.elem("residentActivity0").textContent, ordinary(0));
   assert.equal(page.elem("residentActivity3").textContent, ordinary(3));
+});
+test("the map tip and screen readers get a strong feeling in words, and nothing else moves", () => {
+  const { FELT } = globalThis.TownMotion;
+  for (const kind of Object.keys(FELT)) assert.match(felt(kind), /^[a-z]+ [a-z ]+$/, kind);
+  const page = openPage();
+  let now = 0;
+  page.run("performance").now = () => now;
+  const ordinary = (i) => {
+    const a = page.run("s.people[" + i + "].activity");
+    return a[0].toUpperCase() + a.slice(1);
+  };
+  const look = (i, ms = 100) => {
+    now += ms;
+    page.run("showTip({person:" + i + ",pinned:true})");
+    page.draw();
+    assert.equal(page.elem("residentActivity" + i).textContent, ordinary(i));
+    return [page.elem("tipActivity").textContent, page.elem("feelingStatus").textContent];
+  };
+  page.run('s.people[2].cause={tick:s.tick,kind:"setback",delta:-10}');
+  assert.deepEqual(look(2), [ordinary(2), ""], "A town just opened replays nothing");
+  page.run("cues.observe(s,s.tick-1,s.socialSeq??0)");
+  const saved = page.run("JSON.stringify(s)"),
+    spoken = "Juniper: discouraged by a setback at work.";
+  assert.deepEqual(look(2), [ordinary(2) + ", discouraged by a setback at work", spoken]);
+  assert.deepEqual(look(4), [ordinary(4), spoken]);
+  assert.equal(page.run("JSON.stringify(s)"), saved, "Presentation never writes to the town");
+  assert.deepEqual(look(2, 11000), [ordinary(2), ""]);
+});
+test("screen readers hear each feeling once, as it starts", () => {
+  const page = openPage();
+  const heard = [];
+  let last = "";
+  for (const now of [[], [2], [2, 4], [0, 2, 4], [0, 4], [0], [], [], [2]]) {
+    page.run("globalThis").showing = now.map((i) => ({ i, kind: "glad", cause: "favorite" }));
+    page.run("cues.thoughts=()=>showing");
+    page.draw();
+    const text = page.elem("feelingStatus").textContent;
+    if (text && text !== last) heard.push(text);
+    last = text;
+  }
+  const said = ["Juniper", "Bea", "Mara", "Juniper"].map(
+    (name) => name + ": " + felt("favorite") + ".",
+  );
+  assert.deepEqual(heard, said);
 });
 test("following from the map never scrolls, changes view, moves focus or opens a closed profile", () => {
   for (const mobile of [false, true]) {

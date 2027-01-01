@@ -57,6 +57,11 @@ function busy() {
   assert.deepEqual([s.social.length, s.chats.length], [1, 1]);
   return s;
 }
+// Everyone in place at once, as with reduced motion, and each pair face to face.
+const inPlace = (q, s, pos = create(s.people, T.LOC)) => {
+  advance(pos, s.people, T.LOC, 0, 1, false, true, q.participants(s));
+  return pos;
+};
 function readLocal(s) {
   return openLocalStore({ getItem: () => JSON.stringify(s) }, "preview:test").sync();
 }
@@ -250,6 +255,7 @@ test("cues wait for arrival, respect route changes, pause, catch-up and one cue 
     shown = (now) => show(now).some((e) => e.id === dispute.id);
   assert.equal(show(0).length, 0);
   q.observe(s, last, 0);
+  inPlace(q, s, pos);
   pos[i].arrived = false;
   assert(!shown(1));
   pos[i].arrived = true;
@@ -263,6 +269,7 @@ test("cues wait for arrival, respect route changes, pause, catch-up and one cue 
     [[last, 0, true], []],
   ]) {
     q.observe(s, ...args);
+    inPlace(q, s, pos);
     assert.deepEqual(
       show(8100).map((e) => e.id),
       ids,
@@ -283,7 +290,7 @@ test("cues wait for arrival, respect route changes, pause, catch-up and one cue 
   ].map((e) => ({ ...e, tick: s.tick, loc: "square" }));
   q.observe(s, last, 2);
   assert.deepEqual(
-    q.visible(s, create(s.people, T.LOC), T.LOC, 9000).map((e) => e.id),
+    q.visible(s, inPlace(q, s), T.LOC, 9000).map((e) => e.id),
     [4, 5],
   );
   assert.equal(s.social.length, 3);
@@ -336,6 +343,8 @@ test("headcounts exclude passers-by and only observed meetings count as recent",
   assert(!neighborsAt(s, pos).get(meeting.loc)?.includes(i));
   assert.deepEqual(q.recent(s), []);
   q.observe(s, s.tick - 1, 0);
+  inPlace(q, s, pos);
+  pos[i].arrived = false;
   q.visible(s, pos, T.LOC, 0);
   assert(!q.recent(s).includes(meeting));
   pos[i].arrived = true;

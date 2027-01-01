@@ -21,7 +21,7 @@ Search by name instead of reading the large files end to end. Update this sectio
 | --- | --- |
 | `public/engine.js` | The simulation and its rules: residents, places, events, activities, mood, encounters, traditions, small talk, and the save check `Town.valid`. Never touches the page |
 | `public/chronicle.js` | Argument topics, spoken lines and newspaper headlines |
-| `public/motion.js` | Roads, walking, standing spots and which map bubbles show. Never changes the town |
+| `public/motion.js` | Roads, footpaths, walking, where each activity stands (`PLACES`, `STANDS`) and which map bubbles show. Never changes the town |
 | `public/map.js` | Draws the map: scenery, weather, night, neighbors and what they hold. Shows only what it is given on each frame and never changes it |
 | `public/app.js` | The page: cloud sync, sandbox controls, panels and docking, profiles, newspaper, feed, map tips and bubbles, then `draw`, which runs each frame |
 | `public/guide.js` | Town Guide, help tips, status chips and meters, and how encounters and feelings are worded |
@@ -38,11 +38,12 @@ Search by name instead of reading the large files end to end. Update this sectio
 **To add something, edit here.** Saved text and lists only grow; see the save rules below. Anything that changes a seeded town also needs new fingerprints.
 
 - **Event:** `EVENTS`, `eventActivities` and `special` in `engine.js`, and `specials` in `chronicle.js`. What neighbors do during it is an activity of its own. Events that start in the evening are also listed in `advanceEvents`. An event that is retired must still load, as the kitten does.
-- **Activity:** its definition in `ACTIVITIES` in `engine.js`, and its text in the list in `tests/saves.test.js`. Free time picks up a `free` one by itself. Any other also needs a resident's `work` list or a rule that chooses it, such as `destination` or `restChoice`. The sandbox offers it by itself; list it in `NOT_OFFERED` in `sandbox.js` if holding someone to it would tell a false story. `activityProp` in `map.js` draws it. The text is the permanent name, and some rules compare it exactly, so never reword one.
+- **Activity:** its definition in `ACTIVITIES` in `engine.js`, and its text in the list in `tests/saves.test.js`. Free time picks up a `free` one by itself. Any other also needs a resident's `work` list or a rule that chooses it, such as `destination` or `restChoice`. The sandbox offers it by itself; list it in `NOT_OFFERED` in `sandbox.js` if holding someone to it would tell a false story. `GEAR` in `map.js` puts something in their hands, drawn by `ITEMS`, or list it among those that need nothing in `tests/map.test.js`. `STANDS` in `motion.js` places it, if not at the first group of spots there. The text is the permanent name, and some rules compare it exactly, so never reword one.
+- **A place to stand:** `PLACES` in `motion.js`. Every place keeps room for six, a neighbor apart, clear of its sign.
 - **Something drawn on the map:** `map.js`. Anything new it needs to know is passed in by `draw` in `app.js`, and listed above `draw` in `map.js`.
 - **Small talk topic:** `exchanges`, `followUps` and `writeChat` in `engine.js`.
 - **Argument topic:** `disputes` in `chronicle.js`. **Friendly moment:** `moments` in `engine.js`, with its headline at the same position in `titles` and optional spoken lines in `friendly`, both in `chronicle.js`.
-- **Mood effect of an encounter:** a new version in `responses`, named in `currentResponse`. **Other mood cause:** `influences` and `reasons` in `engine.js`, and `FEELINGS` in `guide.js`.
+- **Mood effect of an encounter:** a new version in `responses`, named in `currentResponse`. **Other mood cause:** `influences` and `reasons` in `engine.js`, and `FEELINGS` in `guide.js`. If it can be strong, `FELT` in `motion.js` shows it beside their head.
 - **Saved field:** make it optional and check it in `Town.valid`, so live imports and sandbox saves both get it. Add a town to `tests/saves`.
 - **Sandbox control:** the control in `index.html`, `initSandbox` in `app.js`, and `apply` in `sandbox.js`. Inside `apply`, pass time with `tick` in that file, which keeps holds, never with `Town.tick`. **Owner action:** `applyAction` in `cloud-town.js`, and `apply` if the sandbox needs it too.
 - **Observatory measure:** `measures` in `report.js`. The page, the copied text and the comparison all follow it.

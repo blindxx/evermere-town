@@ -3,7 +3,7 @@ const test = require("node:test"),
 const { validImport, BASE_MS } = require("../lib/cloud-town");
 const { openLocalStore, advanceClock, apply } = require("../public/sandbox");
 const { account } = require("../public/guide");
-const { encounterCues, create } = require("../public/motion");
+const { encounterCues, create, advance } = require("../public/motion");
 const { seeded, withRandom } = require("./support/random");
 const T = globalThis.Town;
 
@@ -88,6 +88,8 @@ test("chat cues require a new tick and both speakers, and skip pause and catch-u
   assert.deepEqual(visible(), []);
   s.paused = false;
   q.observe(s, 16, 0);
+  // Reduced motion puts them face to face at once.
+  advance(positions, s.people, T.LOC, 0, 1, false, true, q.participants(s));
   positions[0].arrived = false;
   assert.deepEqual(visible(), []);
   positions[0].arrived = true;

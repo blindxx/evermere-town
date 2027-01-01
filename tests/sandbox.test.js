@@ -1052,7 +1052,8 @@ onEverySandbox("the neighbor controls hold, release and set one neighbor", (page
   assert.equal(elem("devChoice").textContent, "");
   elem("devRelease").onclick();
   assert.match(elem("devHeld").textContent, /^Held: Finn \(/);
-  assert.equal(page.calls.focus.at(-1), "devHold");
+  // Not on a button, where keeping Enter pressed would hold someone again.
+  assert.equal(page.calls.focus.at(-1), "devHeld");
   elem("devReleaseAll").onclick();
   assert.equal(elem("devHeld").textContent, "No one is held.");
 
@@ -1086,7 +1087,11 @@ test("a choice never leaves the page behind its town", () => {
   assert.equal(elem("time").textContent, "8:30 AM");
   // Sending someone away ends the bubble they were in. Nothing else does.
   const bubbles = () =>
-    run("cues.visible(s, TownMotion.create(s.people, LOC), LOC, performance.now()).length");
+    run(`(() => {
+      const places = TownMotion.create(s.people, LOC);
+      TownMotion.advance(places, s.people, LOC, 0, 1, false, true, cues.participants(s));
+      return cues.visible(s, places, LOC, performance.now()).length;
+    })()`);
   for (const [act, left] of [
     ['action("bond", { first: 0, second: 1, value: 5 })', 1],
     ['action("hold", { person: 0, activity: "watching the fountain", loc: "square" })', 1],
@@ -1097,6 +1102,25 @@ test("a choice never leaves the page behind its town", () => {
     assert.equal(bubbles(), 1);
     run(act);
     assert.equal(bubbles(), left, act);
+  }
+});
+test("while the town is paused, a choice puts its neighbor in place at once", () => {
+  const page = openPage({ live: false }),
+    { elem, run } = page,
+    dock = () => run("TownMotion.PLACES.river.dock.flat().includes(positions[1].spot)"),
+    there = () =>
+      run("positions[1].x===positions[1].spot[0]&&positions[1].y===positions[1].spot[1]");
+  run('action("pause",{paused:true})');
+  for (const [activity, onDock] of [
+    ["comparing river stones", false],
+    ["casting a line", true],
+    ["watching kingfishers", false],
+  ]) {
+    chooseFor(page, 1, activity);
+    elem("devHold").onclick();
+    page.draw();
+    assert.equal(run("s.people[1].loc"), "river");
+    assert.deepEqual([dock(), there()], [onDock, true], activity);
   }
 });
 onEverySandbox("an event's activity is offered and held only during that event", (page) => {
