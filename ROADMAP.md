@@ -32,6 +32,7 @@ The full records are in [docs/history.md](docs/history.md). New work does not ne
 | 3B.2A | Everyday conversations and steadier relationships | [PR 6](https://github.com/blindxx/evermere-town/pull/6) |
 | 3B.2B | Around Evermere, readable map cues, timed events, Founders’ Day | [PR 7](https://github.com/blindxx/evermere-town/pull/7) |
 | 3B.3A | Moods, energy and daily routines with recorded causes | [PR 8](https://github.com/blindxx/evermere-town/pull/8) |
+| Observatory | A private page that compares the live town with simulated ones, half-hourly recording, and trends | [PR 19](https://github.com/blindxx/evermere-town/pull/19), [PR 22](https://github.com/blindxx/evermere-town/pull/22), [PR 23](https://github.com/blindxx/evermere-town/pull/23) |
 
 #### Still in force
 
@@ -73,19 +74,11 @@ Design a backward-compatible structured event/history model first. Extend the si
 
 Build these as separate PRs in the A/B/C order, with owner approval for each. Keep the approved 3B.2B map and overall dashboard layout stable.
 
-**Next:** Developer Observatory B: start recording, then trends. Then plan 3B.3B. Encounter roles are fixed ([PR 21](https://github.com/blindxx/evermere-town/pull/21)). The technical debt cleanup before it is finished ([issue #13](https://github.com/blindxx/evermere-town/issues/13)).
+**Next:** plan 3B.3B, tuned on what the Observatory shows. Encounter roles are fixed ([PR 21](https://github.com/blindxx/evermere-town/pull/21)). The technical debt cleanup before it is finished ([issue #13](https://github.com/blindxx/evermere-town/issues/13)).
 
 ##### Encounter role fairness (merged in PR 21)
 
 Either neighbor can start an argument or friendly moment; either can apologize, weighted by sociability. Staged encounters preserve the selected order. No changes to outcome rules or past records. See [issue #20](https://github.com/blindxx/evermere-town/issues/20).
-
-##### Developer Observatory (before 3B.3B)
-
-A private, read-only page that shows what really happens in the town, how often and why, so that 3B.3B and later slices are tuned on evidence. It changes nothing visitors see and nothing about how the town behaves. The plan is in [issue #18](https://github.com/blindxx/evermere-town/issues/18), as three separate PRs.
-
-- **A. Page and comparison** ([PR 19](https://github.com/blindxx/evermere-town/pull/19)). Read the live town through the existing inspection API, or the sandbox in that browser. Show residents, relationships, encounters, repeats and how far records go back, compare them with simulated towns, and copy the report as text. No API, save, engine or Redis change.
-- **B1. Start recording.** The live town keeps a compact line for each half-hour it lives, for the latest 360 town days, stored in the same step that saves the town. The page shows how much is kept, what is missing and whether recording has stopped. It comes before 3B.3B because a half-hour that was not recorded cannot be recovered.
-- **B2. Trends.** Date ranges, moods and energy over time, how neighbors spend their time, bond changes with midnight drift apart, encounters, a comparison of two periods, and a simulated town to try it on. Display only: no change to what is recorded, the API or the keys.
 
 ##### 3B.3B — expressive residents, activities and movement
 

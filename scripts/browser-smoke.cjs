@@ -184,6 +184,8 @@ async function checkObservatory(browser, base, width, height, scope) {
       await compared(page);
     }
     assert.match(await page.locator("#about").innerText(), /Sandbox saved in this browser/);
+    assert.match(await page.locator("#trends").innerText(), /sandbox keeps no history/);
+    assert(await page.locator("#trendTools").isHidden());
     assert.match(await page.locator("#about").innerText(), /Day 13, 8:30 AM/);
     assert.match(await page.locator("#standouts").innerText(), /10 simulated towns/);
     assert.equal(await page.locator("#residents article").count(), 6);
@@ -228,6 +230,7 @@ async function checkObservatory(browser, base, width, height, scope) {
     assert.equal(await page.locator("#manualText").inputValue(), copy);
     await fits(page);
     await page.screenshot({ path: path.join(screenshots, width + "-observatory-pair.png") });
+    await checkSimulated(page, width, copy);
 
     // Reading never saved, advanced or reset anything.
     assert.equal(await saved(), town);
@@ -245,6 +248,97 @@ async function checkObservatory(browser, base, width, height, scope) {
   } finally {
     await context.close();
   }
+}
+// Trends with a simulated town, which needs no live data.
+async function checkSimulated(page, width, sandboxCopy) {
+  const trends = page.locator("#trends"),
+    status = page.locator("#status"),
+    read = () => page.getByRole("button", { name: "Read town" }).click();
+  assert.doesNotMatch(sandboxCopy, /## Trends/);
+  await page.locator("#who").selectOption("");
+  await page.getByLabel("Simulated town").check();
+  assert(await page.locator("#report").isHidden());
+  await page.locator("#length").fill("500");
+  await read();
+  assert.match(await status.innerText(), /from 1 to 240 town days/);
+  await page.locator("#length").fill("16");
+  await page.locator("#seed").fill("0");
+  await read();
+  assert.match(await status.innerText(), /Choose a seed/);
+  await page.locator("#seed").fill("7");
+  await read();
+  await compared(page);
+  assert.match(await page.locator("#about").innerText(), /Simulated town, seed 7/);
+  assert.match(
+    await page.locator("#coverage").innerText(),
+    /activities and bonds\s+768 half-hours, all that it lived/,
+  );
+  assert.match(await trends.innerText(), /Day 11 to Day 17: .* None missing/);
+  // Everything starts open on a wide screen. A phone opens moods first.
+  const groups = trends.locator("details.group");
+  assert.deepEqual(
+    await groups.evaluateAll((list) => list.map((node) => node.open)),
+    width > 780 ? [true, true, true, true] : [true, false, false, false],
+  );
+  await groups.evaluateAll((list) => list.forEach((node) => (node.open = true)));
+  assert.equal(await trends.locator(".chart").count(), 6 + 15 + 8);
+  assert.equal(await trends.locator(".missing").count(), 0);
+  await fits(page);
+  // Pointing at a chart reads out one day, and the table has the same numbers.
+  const chart = trends.locator(".chart").first(),
+    plot = chart.locator("svg"),
+    box = await (await plot.scrollIntoViewIfNeeded(), plot.boundingBox());
+  assert.match(await plot.getAttribute("aria-label"), /^Mara, average mood \d+, energy \d+$/);
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2);
+  const said = await chart.locator(".reading").innerText();
+  assert.match(said, /^Day 14: mood \d+ \(\d+ to \d+\), energy \d+$/);
+  await page.mouse.move(0, 0);
+  assert.match(await chart.locator(".reading").innerText(), /^average mood/);
+  await trends.getByText("Average mood and energy by day as a table").click();
+  const row = trends.locator("tr", { has: page.getByRole("rowheader", { name: "Day 14" }) });
+  const cells = await row.first().locator("td").allTextContents();
+  assert.deepEqual(cells.slice(0, 2), [/mood (\d+)/.exec(said)[1], /energy (\d+)/.exec(said)[1]]);
+  await trends.screenshot({ path: path.join(screenshots, width + "-observatory-trends.png") });
+
+  // Comparing, choosing days and choosing a neighbor all follow through to the copy.
+  await page.locator("#against").selectOption("before");
+  assert.match(await trends.innerText(), /Compared with Day 4 to Day 10/);
+  // What was opened stays open when the days change.
+  assert.equal(await groups.evaluateAll((list) => list.every((node) => node.open)), true);
+  await page.locator("#period").selectOption("pick");
+  assert.equal(await page.locator("#from").inputValue(), "11");
+  await page.locator("#from").fill("15");
+  await page.locator("#to").fill("12");
+  await page.locator("#to").blur();
+  assert.match(await page.locator("#trendStatus").innerText(), /first one not after the last/);
+  assert.equal(await page.locator("#trendBody").innerText(), "");
+  await page.locator("#from").fill("9");
+  await page.locator("#from").blur();
+  await page.locator("#who").selectOption("3");
+  await compared(page);
+  const shown = await trends.innerText();
+  assert.match(shown, /Day 9 to Day 12: 192 half-hours recorded/);
+  assert.match(shown, /Compared with Day 5 to Day 8/);
+  assert.equal(await trends.locator(".chart").count(), 1 + 5 + 8);
+  await fits(page);
+  await trends.screenshot({ path: path.join(screenshots, width + "-observatory-compare.png") });
+  await page.evaluate(() => {
+    window.qaCopies = [];
+    navigator.clipboard.writeText = async (text) => void window.qaCopies.push(text);
+  });
+  await page.locator("#copy").click();
+  await page.waitForFunction(() => window.qaCopies.length);
+  assert.match(
+    await page.evaluate(() => window.qaCopies[0]),
+    /^# Evermere report: Otto[^]*## Trends: Day 9 to Day 12[^]*compared with Day 5 to Day 8[^]*## Residents now/,
+  );
+  await page.locator("#period").selectOption("all");
+  await page.locator("#against").selectOption("");
+  assert.match(await trends.innerText(), /Day 1 to Day 17: 768 half-hours/);
+  await page.locator("#who").selectOption("");
+  await page.getByLabel("Sandbox in this browser").check();
+  assert(await page.locator("#report").isHidden());
+  assert.equal(await page.locator("#sections").innerText(), "");
 }
 // The live half of the private page, with made-up replies on localhost only.
 async function checkLiveObservatory(browser, base) {
@@ -274,7 +368,33 @@ async function checkLiveObservatory(browser, base) {
     last: end(last),
   });
   snapshot.history = history(snapshot.town.tick);
+  // The lines themselves, in small pages: a town before a reset, then this one with
+  // one day and three half-hours missing and new rules on its last day.
+  const R = require("../public/report"),
+    History = require("../public/history"),
+    PAGE = 150;
+  const made = (world, days) =>
+    R.withRandom(R.seeded(4), () => {
+      const town = globalThis.Town.fresh();
+      return Array.from({ length: days * 48 }, (_, i) => {
+        globalThis.Town.tick(town);
+        return JSON.parse(History.write(town, world, snapshot.clockAsOf + i * 300000));
+      });
+    });
+  const lines = [
+    ...made(0, 3),
+    ...made(1, 12).filter(
+      ({ tick }) => !(tick >= 384 && tick < 432) && !(tick >= 450 && tick < 453),
+    ),
+  ];
+  for (const line of lines.slice(-20)) line.rules = "newer";
+  const pageOf = (n) => {
+    const found = lines.slice(-(n + 1) * PAGE, n ? -n * PAGE : undefined);
+    return { access: "read-only", page: n, more: found.length === PAGE, lines: found };
+  };
   let hold = null,
+    holdPages = null,
+    pagesFail = 0,
     revoked = false;
   try {
     await page.route("**/deployment-mode.js", (r) =>
@@ -287,13 +407,19 @@ async function checkLiveObservatory(browser, base) {
       const request = r.request(),
         accepted = !revoked && request.headers().authorization === "Bearer " + good;
       calls.push({ method: request.method(), url: request.url() });
+      const part = new URL(request.url()).searchParams.get("history");
       if (hold) await hold;
+      if (holdPages && part !== "summary") await holdPages;
       // The page may have given up on a held reply.
       await r
         .fulfill(
-          accepted
-            ? { json: snapshot }
-            : { status: 401, json: { error: "A town inspection key is required." } },
+          !accepted || (pagesFail === 401 && part !== "summary")
+            ? { status: 401, json: { error: "A town inspection key is required." } }
+            : part === "summary"
+              ? { json: snapshot }
+              : pagesFail
+                ? { status: pagesFail, json: { error: "Not now." } }
+                : { json: pageOf(Number(part)) },
         )
         .catch(() => {});
     });
@@ -357,6 +483,47 @@ async function checkLiveObservatory(browser, base) {
     );
     assert.doesNotMatch(about, /not working/);
     await coverage.screenshot({ path: path.join(screenshots, "live-observatory-history.png") });
+
+    // Trends reads only as far back as the chosen days need, and each page once.
+    const trends = page.locator("#trends"),
+      parts = () => calls.map((call) => new URL(call.url).searchParams.get("history")),
+      settled = (words) =>
+        page.waitForFunction(
+          (source) =>
+            !document.querySelector("#trendStatus").textContent &&
+            RegExp(source).test(document.querySelector("#trendBody").textContent),
+          words.source,
+        );
+    await settled(/Day 7 to Day 13: /);
+    const first = parts().lastIndexOf("summary");
+    assert.deepEqual(parts().slice(first), ["summary", "0", "1"]);
+    const seen = await trends.innerText();
+    assert.match(seen, /51 half-hours missing between them/);
+    assert.match(seen, /Missing: 48 half-hours from Day 9, 12:00 AM; 3 half-hours from Day 10/);
+    assert.match(seen, /rules changed at Day 1[23]/);
+    assert.match(seen, /In real time, /);
+    assert(await page.locator("#townChoice").isHidden());
+    assert((await trends.locator(".chart .missing").count()) >= 29);
+    assert((await trends.locator(".chart .rules").count()) >= 29);
+    await trends.screenshot({ path: path.join(screenshots, "live-observatory-trends.png") });
+    await page.locator("#period").selectOption("all");
+    await settled(/Day 1 to Day 13: /);
+    assert.deepEqual(parts().slice(first), ["summary", "0", "1", "2", "3", "4"]);
+    await page.locator("#which").selectOption("0");
+    await settled(/Day 1 to Day 4: 144 half-hours recorded/);
+    assert.match(await trends.innerText(), /Before a reset or import/);
+    await page.locator("#which").selectOption("1");
+    await page.locator("#period").selectOption("7");
+    await settled(/Day 7 to Day 13: /);
+    assert.equal(parts().length, first + 6);
+
+    // Trouble with the history leaves the rest of the report in place.
+    pagesFail = 503;
+    await read();
+    await compared(page);
+    assert.match(await trends.innerText(), /could not be read this time/);
+    assert.match(await page.locator("#about").innerText(), /Live town/);
+    pagesFail = 0;
     // A town whose latest half-hours never reached its history says so at the top.
     snapshot.history = history(snapshot.town.tick - 3);
     await read();
@@ -395,6 +562,32 @@ async function checkLiveObservatory(browser, base) {
     await empty();
     assert(await page.locator("#liveKey").isHidden());
 
+    // The same while its history is still arriving.
+    await page.getByLabel("Live town").check();
+    let releasePages;
+    holdPages = new Promise((resolve) => (releasePages = resolve));
+    await read();
+    await compared(page);
+    assert.match(await trends.innerText(), /Reading the recorded history/);
+    await page.getByLabel("Sandbox in this browser").check();
+    releasePages();
+    holdPages = null;
+    await page.waitForTimeout(150);
+    await empty();
+
+    // A key that stops working between the town and its history clears both.
+    await page.getByLabel("Live town").check();
+    pagesFail = 401;
+    await read();
+    await page.waitForFunction(() =>
+      /not accepted/.test(document.querySelector("#status").innerText),
+    );
+    pagesFail = 0;
+    await empty();
+    assert.deepEqual(await stored(), []);
+    await enter(good);
+    await compared(page);
+
     // Forgetting the key clears the town, and a late reply must not restore either.
     await page.getByLabel("Live town").check();
     await read();
@@ -422,7 +615,7 @@ async function checkLiveObservatory(browser, base) {
     for (const call of calls) {
       assert.equal(call.method, "GET");
       assert.equal(new URL(call.url).pathname, "/api/inspect-town");
-      assert.equal(new URL(call.url).search, "?history=summary");
+      assert.match(new URL(call.url).search, /^\?history=(?:summary|[0-6])$/);
     }
     assert(!(await page.evaluate(() => window.qaKeysRead)).includes("evermere.cloud.key"));
     assert.equal(await page.evaluate(() => localStorage.length), 0);

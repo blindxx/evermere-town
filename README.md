@@ -66,11 +66,14 @@ Vercel preview deployments open sandbox mode at the root automatically. The buil
 
 - **Sandbox** reads the one saved in that browser, as last saved.
 - **Live town** appears only on the production site. It uses `GET /api/inspect-town` with the inspection key (`TOWN_TEST_KEY`), not the town access key. An accepted key stays in that tab until you close it or choose **Forget key**. Anyone can open the empty page. Anyone with the inspection key can read the whole saved town but not change it.
+- **Simulated town** runs a new one in your browser from a seed, for up to 240 town days, by the rules of that build. It needs no key, so previews can show everything too. It is not compared with itself.
 - **Town time**, **Clock counted up to**, **Read at** and **Revision** are separate. None of them is the time of saving, and the live town can be behind until its owner next opens it.
 
 **What stands out** compares the town with ten seeded towns run in your browser to the same age and time of day. Counts cover the same half-hours in each, because a town keeps only its latest records. A town older than 240 days is compared with younger ones, a whole number of 80-day years behind. Some measures always fall outside the range by chance, so the page also says how many do for a simulated town. Simulated towns have no events introduced by hand, so the page counts those too. Missing records are listed as missing, not as zero.
 
-Choose a neighbor or a pair under **Show** to see only theirs. **Copy report** copies the same facts as text, roughly 35,000 characters for everyone and 10,000 to 15,000 for one neighbor. It is cut short at 50,000, and never holds a key or the save itself.
+A score less than one point outside the range counts as within it.
+
+Choose a neighbor or a pair under **Show** to see only theirs. **Copy report** copies the same facts as text, with Trends for the chosen days: roughly 45,000 characters for everyone and 12,000 to 20,000 for one neighbor. It is cut short at 50,000, and never holds a key or the save itself.
 
 The same report runs in a terminal, for a simulated town or an exported file. It takes no key:
 
@@ -81,9 +84,20 @@ node scripts/town-report.cjs path/to/export.json --for Otto,Pip
 
 This repository is public. Never commit an export or report of the live town, or paste one into a pull request.
 
+### Trends
+
+**Trends** shows what the recorded half-hours say over time, for the live town or a simulated one. A sandbox keeps no history.
+
+- **Days** covers the latest 7, 14, 30 or 60 town days, everything recorded, or days you choose. More than 62 days are shown a week at a time, and copied text turns to weeks after 21.
+- It shows average moods and energy, with the lowest and highest mood, time by place and activity, each bond, and encounters by kind. Each chart has a table of the same numbers. Point at a chart, or tap it, to read one day.
+- A bond's change is split into encounters, gatherings and midnight drift. Anything left over happened while nothing was recorded, and is listed as **not recorded**.
+- **Compare with** sets two periods side by side. Encounters are counted for each full day recorded, because periods can differ in length, and both need at least one full day.
+- Missing half-hours are listed, break the lines and leave a gray band. Days recorded only in part have paler columns. A dashed line marks a change of the town's rules. After a reset or import, **Town** chooses which one to show.
+- **Read town** reads the latest 60 town days, about 2 MB. Older ones are read, once, only when the chosen days need them.
+
 ### Recorded history
 
-The live town also records every half-hour it lives: each neighbor's place, activity, mood, energy, chapter and any cause for a mood that half-hour, all 15 bonds, the weather and event, and whole copies of its encounters, small talk and solo outings. **How far back this goes** says how much is kept and whether any is missing. If half-hours are not being recorded, whether recording stopped or never began, the report says so at the top. Showing trends from it is a later step.
+The live town also records every half-hour it lives: each neighbor's place, activity, mood, energy, chapter and any cause for a mood that half-hour, all 15 bonds, the weather and event, and whole copies of its encounters, small talk and solo outings. **How far back this goes** says how much is kept and whether any is missing. If half-hours are not being recorded, whether recording stopped or never began, the report says so at the top.
 
 - It starts with the first half-hour after this version is deployed. Earlier ones cannot be recovered, and a gap is never filled in.
 - The latest 360 town days are kept, about 11 to 13 MB: 60 real days at 1×, 20 at 3× and 5 at 12×. The oldest are dropped about once a town day.

@@ -167,6 +167,211 @@ dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+.fields label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fields input {
+  width: 92px;
+  min-height: 42px;
+  padding: 8px 10px;
+  background: #fffdf5;
+  border: 1px solid #93a48f;
+  border-radius: 7px;
+}
+.fields .note {
+  flex-basis: 100%;
+  margin: 0;
+}
+#trendStatus:empty {
+  display: none;
+}
+#trendBody > h3 {
+  margin: 22px 0 8px;
+}
+.group {
+  margin-top: 14px;
+}
+summary h3 {
+  display: inline;
+}
+.group > .scroller {
+  margin-bottom: 18px;
+}
+/* Mood and energy share a chart. Their colors were checked for color blindness. */
+#trends {
+  --mood: #2f74b5;
+  --energy: #cf6a1c;
+  --count: #2c8159;
+  --missing: #e2e1d2;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  color: #56655d;
+  font-size: 14px;
+}
+.legend i {
+  display: inline-block;
+  width: 16px;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-top: 3px solid var(--mood);
+}
+.legend .energy {
+  border-color: var(--energy);
+}
+.legend .bond {
+  border-color: var(--count);
+}
+.legend .band,
+.legend .count,
+.legend .missing {
+  height: 12px;
+  background: var(--count);
+  border: 0;
+  border-radius: 2px;
+}
+.legend .band {
+  background: var(--mood);
+  opacity: 0.16;
+}
+.legend .missing {
+  background: var(--missing);
+}
+.legend .rules {
+  width: 0;
+  height: 14px;
+  margin-right: 8px;
+  border: 0;
+  border-left: 2px dashed #56655d;
+}
+.legend .pale,
+.column.pale {
+  opacity: 0.4;
+}
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+  gap: 14px;
+}
+.chart {
+  margin: 0;
+  padding: 12px 14px 10px;
+  background: #fffdf5;
+  border: 1px solid #d9dccc;
+  border-radius: 8px;
+}
+.chart figcaption {
+  min-height: 64px;
+  margin-bottom: 14px;
+}
+.reading {
+  display: block;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.plot {
+  display: flex;
+  gap: 6px;
+}
+.scale,
+.ends {
+  display: flex;
+  justify-content: space-between;
+  color: #56655d;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.scale {
+  flex-direction: column;
+  width: 30px;
+  /* Each number sits level with its line. */
+  margin: -6px 0;
+  line-height: 1;
+  text-align: right;
+}
+.ends {
+  padding: 4px 0 0 36px;
+}
+.chart svg {
+  flex: 1;
+  min-width: 0;
+  height: 92px;
+  overflow: visible;
+  touch-action: pan-y;
+}
+.chart path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.chart .grid {
+  stroke: #e6e6d8;
+  stroke-width: 1;
+}
+.chart .base {
+  stroke: #b9c0b1;
+  stroke-width: 1;
+}
+.chart .mood {
+  stroke: var(--mood);
+}
+.chart .energy {
+  stroke: var(--energy);
+}
+.chart .bond {
+  stroke: var(--count);
+}
+.chart .ring {
+  stroke: #fffdf5;
+  stroke-width: 12;
+}
+.chart .dot {
+  stroke-width: 8;
+}
+.chart .band {
+  fill: var(--mood);
+  opacity: 0.16;
+}
+.chart .rules {
+  stroke: #56655d;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+  stroke-linecap: butt;
+}
+.chart .cursor {
+  stroke: #56655d;
+  stroke-width: 1;
+}
+.column {
+  fill: var(--count);
+}
+.missing {
+  fill: var(--missing);
+}
+/* One width for every column, so that bars can be compared across a row. */
+.share {
+  display: block;
+  width: 64px;
+}
+.share > span {
+  display: block;
+  height: 4px;
+  margin-top: 3px;
+  background: var(--mood);
+  border-radius: 0 2px 2px 0;
+}
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
@@ -216,7 +421,10 @@ summary > * {
 }
 .scroller {
   max-height: 420px;
-  overflow-y: auto;
+  overflow: auto;
+}
+.scroller.whole {
+  max-height: none;
 }
 ol,
 ul {

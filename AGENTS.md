@@ -27,6 +27,7 @@ Search by name instead of reading the large files end to end. Update this sectio
 | `public/sandbox.js` | Sandbox actions and local saves |
 | `public/report.js` | What a town's records say and how they compare with simulated towns, plus the seeded generator. Read-only; `index.html` must not load it |
 | `public/history.js` | The format of one recorded half-hour, how much is kept and the current rules' name. The server writes with it; `index.html` must not load it |
+| `public/trends.js`, `public/charts.js` | What the recorded half-hours say over time, with a simulated town to try it on, and the small charts that show it. Read-only; `index.html` must not load them |
 | `public/dev.html`, `public/dev.js`, `public/dev.css` | The private Observatory page, which shows that report. Not linked from the town |
 | `public/index.html`, `public/style.css` | The page's structure, and its styles in the order they were added, so later rules win |
 | `lib/cloud-town.js` | Live API: owner key, catch-up, owner actions, import checks, Redis, and the script that saves the town and its history together. `api/` only connects it to Vercel |
@@ -43,6 +44,7 @@ Search by name instead of reading the large files end to end. Update this sectio
 - **Saved field:** make it optional and check it in `Town.valid`, so live imports and sandbox saves both get it. Add a town to `tests/saves`.
 - **Sandbox control:** the control in `index.html`, `initSandbox` in `app.js`, and `apply` in `sandbox.js`. **Owner action:** `applyAction` in `cloud-town.js`, and `apply` if the sandbox needs it too.
 - **Observatory measure:** `measures` in `report.js`. The page, the copied text and the comparison all follow it.
+- **Observatory trend:** `view`, `compare` and `text` in `trends.js`, and `trendCharts` in `dev.js` to draw it, always with a table of the same numbers.
 - **Something to record each half-hour:** `write` and `read` in `history.js`, with the same change to "lines alone hold everything a town lived" in `tests/history.test.js`.
 - **Guide text:** `content` in `guide.js`; short tips are in `HELP` and `TIPS`.
 - **Resident:** not a small change. Saves and many lists depend on six residents in a fixed order; see F4 and F6 in `docs/technical-debt.md`.
@@ -61,7 +63,7 @@ Search by name instead of reading the large files end to end. Update this sectio
 - Preserve atomic compare-and-set updates, retry idempotency and revision ordering. Flag a reproducible race, duplicated action, stale write, incorrect pause/speed accounting, or lost progress.
 - Preserve existing save/import compatibility unless an explicit, tested migration is provided. Validate imported and request data before changing persistent state.
 - Published mood responses, activity and topic wording, and conversation lines are save data. Add new ones and keep accepting the old. Never edit or rebuild a town in `tests/saves`, or an expected value in `tests/saves.test.js`, to make a test pass.
-- Recorded history (`evermere:history:v1`) is written only by the script that saves the live town, in the same step, so each saved half-hour appears once and in order. It must never delay, change or stop a save, use the town's random numbers, or be filled in or rebuilt afterwards; a missing half-hour stays a visible gap. Lines already recorded are save data: only add fields, raise `FORMAT` if a meaning changes, and keep the list bounded.
+- Recorded history (`evermere:history:v1`) is written only by the script that saves the live town, in the same step, so each saved half-hour appears once and in order. It must never delay, change or stop a save, use the town's random numbers, or be filled in or rebuilt afterwards; a missing half-hour stays a visible gap, in the history and on every chart. Lines already recorded are save data: only add fields, raise `FORMAT` if a meaning changes, and keep the list bounded.
 - Keep the simulation's rules separate from decorative rendering. A visual animation must not advance the authoritative clock, fabricate a persistent interaction, or trigger extra writes. Phase 3B should connect visible social expressions to real recorded events, including participants, causes and consequences; future agent visit summaries must be grounded in those records, not invented.
 
 ### Security, participation and deployment
