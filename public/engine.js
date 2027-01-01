@@ -428,8 +428,9 @@
   }
   // Whether someone carries an umbrella where they are now, or on the way there. Their habit
   // gives the chance on a Content day. Each step of mood below that adds to it, and the step
-  // above takes some away, but nobody always or never has one. It is settled once for each
-  // place on each day, by the same sum on every device, and never by the town's random numbers.
+  // above takes some away, but nobody always or never has one. The roll is the same all day at
+  // one place, so an umbrella only opens or closes there when their mood or the kind of rain
+  // changes. Every device gets the same sum, and it never uses the town's random numbers.
   function hasUmbrella(s, i) {
     if (s.weather !== "Rain") return false;
     const { rain, storm } = PEOPLE[i].umbrella,

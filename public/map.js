@@ -983,6 +983,7 @@
     round(c, x - w / 2, y - 9, w, 17, 6, "#2f4839", "#f8f0d3");
     text(c, name, x, y, "bold 11px Arial", "#fff6df");
   }
+  // Draws one neighbor, and returns what belongs above everyone: their name and thought.
   function drawResident(c, view, resident) {
     const { x, y, i, umbrella } = resident;
     const { positions, selected, hover, ring, reduced, time: t } = view;
@@ -1087,16 +1088,16 @@
     if (arrived && !moving && !meeting) drawGear(c, view, resident, -side);
     if (umbrella) drawUmbrella(c, x, yy, side, p.color, umbrella === "shared");
     c.restore();
-    const named = i === selected || i === hover;
-    // Above the umbrella, and during an encounter a little aside from its bubble.
-    if (named && umbrella) nameLabel(c, p.name, x + (meeting ? side * 12 : 0), yy - 67);
-    else if (named) nameLabel(c, p.name, x, yy - 50);
-    const thought = view.thoughts.find((n) => n.i === i);
-    if (thought) {
+    return () => {
+      const named = i === selected || i === hover;
+      // Above an umbrella, except in an encounter, whose bubble would cover it there.
+      if (named) nameLabel(c, p.name, x, yy - (umbrella && !meeting ? 67 : 50));
+      const thought = view.thoughts.find((n) => n.i === i);
+      if (!thought) return;
       // Clear of the name label or the umbrella, when one shows.
       const gap = umbrella ? 26 : named ? 22 : 11;
       drawThought(c, x + side * gap, yy - 29, side, thought.kind, view.small ? 1.7 : 1);
-    }
+    };
   }
   // A small thought bubble beside the head, away from what they hold. Larger on a small map.
   function drawThought(c, x, y, side, kind, size) {
@@ -1241,7 +1242,8 @@
       const { x, y } = BUILDINGS[positions[ring.person].loc];
       drawRing(ctx, x, y, ring.age, view.reduced);
     }
-    residents.forEach((resident) => drawResident(ctx, view, resident));
+    const above = residents.map((resident) => drawResident(ctx, view, resident));
+    above.forEach((show) => show());
     overRoofs(ctx, view);
   }
   // Paints the scenery, then returns the function that draws one frame.

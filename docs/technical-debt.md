@@ -47,7 +47,7 @@ Until E is done, check any new saved field in `Town.valid`, so that both save pa
 
 ### Leave until there is a reason
 
-- Split the long Town Guide text in `guide.js` when it is next edited. Prettier does not break up text, so a few lines still run to about 1,900 characters.
+- Split the long Town Guide text in `guide.js` when it is next edited. Prettier does not break up text, so a few lines still run to about 3,300 characters.
 - Split the newspaper, and reorganize the remaining CSS, when a feature next changes them.
 - Pass the random generator into the engine if the seeded tests, or the Observatory's comparison, become awkward without it.
 

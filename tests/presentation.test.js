@@ -235,6 +235,18 @@ test("the map tip says who is under an umbrella, and a shared one is held by one
   assert.equal(tip(0), "Strolling around under an umbrella");
   assert.equal(tip(1), "Strolling around");
   assert.equal(tip(5), "Resting at home", "Nobody needs one indoors");
+  // On the way to work the umbrella shows, but the work is not done under it.
+  page.run(
+    "Object.assign(s.people[0],{loc:'bakery',activity:'kneading dough'});" +
+      "Object.assign(positions[0],{loc:'bakery',inside:false,arrived:false})",
+  );
+  assert.equal(tip(0), "Kneading dough");
+  assert.equal(held().find(({ i }) => i === 0).umbrella, "own");
+  page.run(
+    "Object.assign(s.people[0],{loc:'river',activity:'strolling around'});" +
+      "positions=TownMotion.create(s.people,LOC)",
+  );
+  page.draw();
   assert.deepEqual(
     held().map(({ umbrella }) => umbrella),
     ["own", false, false, false, false],

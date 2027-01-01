@@ -1041,7 +1041,11 @@ function activityAt(i) {
           e.ids.includes(i) && e.tick === s.tick && e.ids.every((id) => s.people[id].loc === e.loc),
       );
   const activity = encounter ? TownGuide.interaction(encounter, i, Town) : a.activity;
-  return { activity: activity.charAt(0).toUpperCase() + activity.slice(1), place };
+  return {
+    activity: activity.charAt(0).toUpperCase() + activity.slice(1),
+    place,
+    indoors: !encounter && !!Town.activityInfo(a.activity).inside,
+  };
 }
 function setText(id, value) {
   if ($(id).textContent !== value) $(id).textContent = value;
@@ -1658,17 +1662,19 @@ let tip = null,
 const { BUILDINGS } = TownMotion;
 // The one umbrella two neighbors laugh under in a rainstorm, or a neighbor's own.
 const sharing = (i) => talking.find((e) => e.trigger === "rain" && e.ids.includes(i));
-const underUmbrella = (i) => !positions[i].inside && (!!sharing(i) || Town.hasUmbrella(s, i));
+const underUmbrella = (i) => !!sharing(i) || Town.hasUmbrella(s, i);
 function umbrella(i) {
   const shared = sharing(i);
   return shared ? shared.ids[0] === i && "shared" : underUmbrella(i) && "own";
 }
-// What a neighbor is doing, with the cause of a feeling while it shows.
+// What a neighbor is doing, with the cause of a feeling while it shows. Nobody kneads dough
+// under an umbrella, so it goes unsaid on the way to something indoors.
 function doing(i) {
-  const felt = thoughts.find((n) => n.i === i && n.cause);
+  const felt = thoughts.find((n) => n.i === i && n.cause),
+    { activity, indoors } = activityAt(i);
   return (
-    activityAt(i).activity +
-    (underUmbrella(i) ? " under an umbrella" : "") +
+    activity +
+    (underUmbrella(i) && !indoors ? " under an umbrella" : "") +
     (felt ? ", " + TownGuide.felt(felt.cause) : "")
   );
 }
@@ -2075,9 +2081,13 @@ function hit(e, touch = false) {
     x = ((e.clientX - r.left) * W) / r.width,
     y = ((e.clientY - r.top) * H) / r.height,
     reach = Math.max(28, touch ? (22 * W) / r.width : 0);
-  const figure = displayPos.findLast(
-    (p) => Math.abs(p.x - x) <= 12 && y >= p.y - (p.umbrella ? 57 : 41) && y <= p.y + 8,
-  );
+  const figure = displayPos.findLast((p) => {
+    const aside = Math.abs(p.x - x),
+      up = p.y - y;
+    return (
+      (aside <= 12 && up <= 41 && up >= -8) || (p.umbrella && aside <= 23 && up > 38 && up <= 57)
+    );
+  });
   if (figure) return { person: figure.i };
   let found = null,
     gap = reach;

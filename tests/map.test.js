@@ -224,6 +224,15 @@ test("an umbrella shows walking, standing and talking, and leaves one hand for g
     return Math.sign(calls.slice(0, canopy).findLast(([name]) => name === "scale")[1]);
   };
   assert.deepEqual([side("own"), side("shared")], [1, -1]);
+  // A name shows above an umbrella, except in an encounter, whose bubble is up there.
+  const name = (view) => {
+    const calls = look(0, "", { selected: 0, ...view });
+    return 300 - calls.find(([name, words]) => name === "fillText" && words === "Mara")[3];
+  };
+  assert(name({}) < 56 && name({ position: { meeting } }) < 56);
+  assert(name({ umbrella: "own" }) > 62);
+  for (const umbrella of ["own", "shared"])
+    assert(name({ umbrella, position: { meeting } }) < 56, "In an encounter: " + umbrella);
   // A thought shows beside an umbrella, not behind it.
   const aside = (umbrella) => {
     const calls = look(0, "", { umbrella, thoughts: [{ i: 0, kind: "glad" }] });
@@ -231,7 +240,20 @@ test("an umbrella shows walking, standing and talking, and leaves one hand for g
   };
   assert(aside(false) < 23 && aside("own") > 23);
 });
-test("the tip and a tap allow for the height of an umbrella", () => {
+test("names and thoughts show in front of everyone, umbrellas included", () => {
+  const { PEOPLE } = globalThis.Town,
+    calls = indoors([], {
+      selected: 0,
+      thoughts: [{ i: 0, kind: "proud" }],
+      residents: PEOPLE.map((_, i) => ({ x: 480 + i * 20, y: 300 + i, i, umbrella: "own" })),
+    });
+  const order = (found) => calls.findLastIndex(found),
+    figures = order(([name, color]) => name === "fillStyle" && color === PEOPLE[5].color);
+  assert(figures > 0);
+  assert(order(([name, words]) => name === "fillText" && words === "Mara") > figures);
+  assert(order(([name, x]) => name === "scale" && x === 1) > figures);
+});
+test("the tip and a tap allow for the size of an umbrella", () => {
   const page = openPage(),
     map = page.elem("map").listeners,
     box = page.elem("mapTip");
@@ -244,15 +266,17 @@ test("the tip and a tap allow for the height of an umbrella", () => {
       "positions=TownMotion.create(s.people,LOC)",
   );
   const { x, y } = JSON.parse(page.run("JSON.stringify(positions[0])"));
-  const tap = (carried) => {
+  const tap = (carried, aside) => {
     page.run("Town.hasUmbrella=()=>" + carried + ";hideTip()");
     page.draw();
     map.pointerdown({ pointerType: "touch" });
-    map.click({ clientX: x, clientY: y - 50 });
+    map.click({ clientX: x + aside, clientY: y - 50 });
     return page.run("tip?.person");
   };
-  assert.equal(tap(false), undefined, "Open ground above their head");
-  assert.equal(tap(true), 0);
+  for (const aside of [-20, 0, 20]) {
+    assert.equal(tap(false, aside), undefined, "Open ground above their head");
+    assert.equal(tap(true, aside), 0);
+  }
   const bottom = (carried) => {
     page.run("Town.hasUmbrella=()=>" + carried + ";showTip({person:0,pinned:true})");
     page.draw();

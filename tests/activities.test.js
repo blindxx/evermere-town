@@ -234,6 +234,14 @@ test("an umbrella is a likelihood, by habit, kind of rain and mood, and never a 
       for (const share of [grumpy, content, delighted]) assert(share > 0.02 && share < 0.98, label);
     }
   }
+  // Each has a roll of their own. Mara and Bea have almost the same habit, and still differ.
+  let differ = 0;
+  for (let day = 0; day < 400; day++) {
+    const people = PEOPLE.map(() => ({ loc: "square", mood: 70 })),
+      s = { tick: day * 48, weather: "Rain", event: null, people };
+    differ += hasUmbrella(s, 0) !== hasUmbrella(s, 4);
+  }
+  assert(differ > 400 * 0.25 && differ < 400 * 0.45, "Days apart: " + differ);
 });
 test("whether someone has an umbrella holds while they stay, and changes nothing", () =>
   withRandom(seeded(5), () => {
