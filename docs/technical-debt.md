@@ -6,7 +6,7 @@ From a full read-only review of `main` at `894097f` (after 3B.2B), rechecked aga
 
 ## What is already sound
 
-Keep these; no rewrite is needed. The simulation never touches the page, and `motion.js` never changes the town. Live saves are atomic and retries are safe. Missing environment settings block live access. Thirty town days simulate in well under 0.1 seconds, so readability matters more than speed.
+Keep these; no rewrite is needed. The simulation never touches the page, and `motion.js` and `map.js` never change the town. Live saves are atomic and retries are safe. Missing environment settings block live access. Thirty town days simulate in well under 0.1 seconds, so readability matters more than speed.
 
 Saved history is protected. Mood responses have versions, and `tests/saves.test.js` fails if a published number, activity, topic or conversation line changes. To retune or reword, add a new version or entry and keep accepting the old one.
 
@@ -21,7 +21,7 @@ The tests share one page, one random generator and one style reader in `tests/su
 | F4 | Limits and thresholds are repeated as bare numbers: 6 residents, 48 ticks, 35 memories, 600 stories, 12 outings, 9 traditions, energy 17. `report.js` repeats four of them, `dev.js` the 6, and `history.js` and `report.js` each list the pairs | Easy to change one copy and miss another |
 | F5 | Event notices are matched by title, and `app.js` searches the activity text for the place name. Activity text is also the permanent name in saves, so a few rules compare it exactly; `tests/saves.test.js` lists all of it | Rewording a label can change behavior or invalidate saves |
 | F6 | One event is spread over `EVENTS`, `eventActivities`, `special`, an evening list and puppy exceptions. Residents still depend on array position in dialogue, mood responses, drawing, and the friction and first bonds of each pair | New content needs many coordinated edits |
-| F7 | `app.js` holds cloud sync, sandbox controls, layout, profiles, newspaper, feed and map drawing, sharing about 80 top-level variables, more than half of which change | Any UI change needs wide reading and can affect unrelated areas |
+| F7 | `app.js` holds cloud sync, sandbox controls, layout, profiles, newspaper, feed and map tips, sharing about 75 top-level variables, more than half of which change | Any UI change needs wide reading and can affect unrelated areas |
 | F9 | One sandbox test covers dozens of behaviors | Its failures need reading to place. Split it when a feature next changes those controls |
 | F10 | `style.css` is ordered by phase, with 26 media blocks and at least nine class names that appear unused | Hard to find which rule wins |
 
@@ -37,13 +37,12 @@ Each item is its own PR, with no intended change to what visitors see. Depth ref
 
 | Item | Covers | Before | Value / risk | Depth |
 | --- | --- | --- | --- | --- |
-| **G. Split map drawing out of `app.js`** | F7 | The first 3B.3B feature | High / medium | Major for the first split, then Standard |
 | **H. Split feed, profiles and layout, with their CSS** | F5, F7, F10 | 3B.3C | High / medium: docking is delicate | Standard each |
 | **E. Shared constants, clock, actions and one validator** | F2–F4 | 3B.4 (removes tradition limits) | High / medium: a stricter sandbox check could reject existing local saves | Major |
 | **I. One definition per event** | F5, F6 | 3B.5 | High / low | Standard |
 | **J. Split cloud sync and sandbox controls** | F7 | Phase 4 (public access) | Medium / medium | Standard |
 
-For **G**, use another plain script file, like `motion.js`, rather than native browser modules. The page tests run the files in the order `index.html` lists them, and Node already loads them this way.
+For **H** and **J**, use plain script files, like `map.js`, rather than native browser modules. The page tests run the files in the order `index.html` lists them, and Node already loads them this way.
 
 Until E is done, check any new saved field in `Town.valid`, so that both save paths get it.
 

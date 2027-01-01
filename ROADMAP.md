@@ -78,7 +78,7 @@ Build these as separate PRs in the A/B/C order, with owner approval for each. Ke
 
 ##### 3B.3B — expressive residents, activities and movement
 
-- Eight PRs in this order, each merged only with Scott's yes: small fixes; one definition per activity and neighbor, then map drawing in its own file (item G in `docs/technical-debt.md`), which change nothing visitors see; sandbox controls; the right spot and gear for each activity; doors, rest and who is inside; new activities; arrivals and quiet nights. Only the new activities change how the town lives.
+- Eight PRs in this order, each merged only with Scott's yes: small fixes; one definition per activity and neighbor, then map drawing in its own file, which change nothing visitors see; sandbox controls; the right spot and gear for each activity; doors, rest and who is inside; new activities; arrivals and quiet nights. Only the new activities change how the town lives.
 - Only neighbors who are working or resting go inside. Conversation bubbles stay over the neighbors' heads: someone inside comes to the door to talk. Nights get a little life that is decoration only.
 - Add broader activity variety, left for this slice by 3B.3A.
 - Distinguish an exhausted resident heading home (🥱) from someone actually asleep (💤). Keep distinct nap (😴) and sleep (💤) cues visible throughout rest after arrival and clear them on waking. Try small cottage labels on the full map while keeping the mini-map uncluttered. Cover late reading, tinkering, exploring and daytime naps. Most neighbors should still sleep through the night.
