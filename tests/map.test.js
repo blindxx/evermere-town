@@ -550,6 +550,9 @@ test("a tap picks a drawn neighbor, then the building, then whoever is near", ()
   assert.equal(selected(), 5, "Looking inside follows nobody");
   assert.match(list(), /\|Inside\|.*Mara.*Kneading dough.*Out front.*Finn.*Taking a lunch break/);
   assert.equal(page.elem("tipName").textContent, "Crumb & Clover");
+  // The wall beside Finn is still the bakery, although Finn is within reach.
+  tap(330, 470);
+  assert.deepEqual(tap(x + 14, y - 30), { place: "bakery", pinned: true });
   // The same tap again puts it away.
   assert.equal(tap(...page.run("TownMotion.DOORS.bakery")), null);
   // Near someone on open ground is still good enough, and nothing is nothing.
