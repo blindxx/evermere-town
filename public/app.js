@@ -147,7 +147,7 @@ function sandboxSaveStatus(status) {
         : "Sandbox - local save pending",
   );
 }
-// The copy is made with the next save, and only if there was room for it.
+// A copy exists only once the new town has been saved, and only if there was room.
 const unreadable = () =>
   "Local save was unreadable. Started a fresh sandbox." +
   (sandboxStore.kept() ? " The old save can be downloaded below." : "");
@@ -157,7 +157,11 @@ function adoptSandboxSnapshot(result) {
   s = result.town || Town.fresh();
   positions = TownMotion.create(s.people, LOC);
   refresh();
-  if (result.status === "invalid") $("devStatus").textContent = unreadable();
+  if (result.status !== "invalid") return;
+  // Save now instead of with the next half-hour, so the copy offered is this one.
+  sandboxSaveStatus(sandboxStore.save(s).status);
+  $("devKept").hidden = !sandboxStore.kept();
+  $("devStatus").textContent = unreadable();
 }
 function syncSandbox() {
   const result = sandboxStore.sync();
@@ -169,6 +173,7 @@ function persistSandbox() {
   const result = sandboxStore.save(s);
   if (result.changed) {
     adoptSandboxSnapshot(result);
+    if (result.status === "invalid") return false;
     $("devStatus").textContent =
       "Another tab changed the saved town. Refreshed from the latest snapshot.";
   }
@@ -188,7 +193,8 @@ function refreshEncounterControl() {
 function sandboxAction(type, fields = {}) {
   if (!sandboxMode) return;
   try {
-    syncSandbox();
+    // The town this was meant for is gone. Leave the notice that says so.
+    if (syncSandbox().status === "invalid") return;
     const previous = s,
       oldTick = s.tick,
       oldId = s.socialSeq ?? 0,

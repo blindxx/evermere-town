@@ -408,14 +408,22 @@
     if (before) {
       out.push("", "## Trends compared with " + before.name);
       out.push(...compareNotes(v, before).map((note) => "- " + note));
-      for (const group of compare(v, before) || [])
+      for (const { name, rows } of compare(v, before) || []) {
+        // The page lists every activity. Here the many small ones would crowd out the end.
+        const listed = name.endsWith("by activity")
+          ? rows.filter((r) => Math.max(parseFloat(r.now), parseFloat(r.before)) >= 1)
+          : rows;
         out.push(
           "",
-          "### " + group.name,
-          ...group.rows.map(
+          "### " + name,
+          ...listed.map(
             (r) => "- " + r.name + ": " + r.now + ", before " + r.before + " (" + r.change + ")",
           ),
+          ...(listed.length < rows.length
+            ? ["- and " + (rows.length - listed.length) + " more, each under 1% in both periods"]
+            : []),
         );
+      }
     }
     return out;
   }

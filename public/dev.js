@@ -98,7 +98,7 @@
   function offerToSave(typed) {
     try {
       navigator.credentials
-        .store(new PasswordCredential({ id: $("keyName").value, password: typed }))
+        .store(new PasswordCredential({ id: $("keyName").defaultValue, password: typed }))
         .catch(() => {});
     } catch {}
   }

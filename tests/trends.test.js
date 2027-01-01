@@ -106,6 +106,15 @@ test("averages, time use, bonds and counts match what the town lived", () => {
   assert.deepEqual(new Set(v.activities.map((row) => row.name)), done);
   assert(done.size > 30);
   assert(v.activities.every((row, i) => !i || v.activities[i - 1].all >= row.all));
+  // For a pair, both count toward the order and the total.
+  const pair = Trends.view(lines, { from: 5, to: 11, chosen: [3, 5] });
+  near(
+    named(pair.activities, "sleeping at home").all,
+    (spent(3, (s) => s.activities[3] === "sleeping at home") +
+      spent(5, (s) => s.activities[5] === "sleeping at home")) /
+      2,
+    1e-9,
+  );
   // The copied text names only those who did it.
   const copied = Trends.text(v).join("\n");
   assert.match(copied, /\n- kneading dough: Mara \d+%\n/);
@@ -317,7 +326,26 @@ test("two periods are compared for every 24 hours recorded", () => {
   const none = Trends.view(lines, { from: 40, to: 41 });
   assert.equal(Trends.compare(now, none), null);
   assert.match(Trends.compareNotes(now, none).join(), /No half-hours are recorded for Day 40 to/);
-  assert.match(Trends.text(now, before).join("\n"), /compared with Day 6 to Day 8[^]*Arguments: /);
+  const copied = Trends.text(now, before).join("\n");
+  assert.match(copied, /compared with Day 6 to Day 8[^]*Arguments: /);
+  // The copied text counts the smallest activities instead of listing them.
+  const all = named(groups, "Share of time by activity").rows,
+    [, listed, more] =
+      /### Share of time by activity\n(- sleeping at home: [^]*)\n- and (\d+) more, each under 1% in both periods\n/.exec(
+        copied.slice(copied.indexOf("## Trends compared with")),
+      );
+  assert.equal(listed.split("\n").length + +more, all.length);
+  for (const r of all)
+    assert.equal(
+      listed.includes("- " + r.name + ": " + r.now + ", before " + r.before),
+      parseFloat(r.now) >= 1 || parseFloat(r.before) >= 1,
+      r.name,
+    );
+  // Places always name everyone, even those who were never there.
+  const spots = /### Share of time by place\n([^]*?)\n\n/.exec(copied)[1].split("\n");
+  for (const spot of spots)
+    assert.match(spot, /: Mara .*%, Finn .*%, Juniper .*%, Otto .*%, Bea .*%, Pip .*%$/);
+  assert.match(spots.join(), / 0%/);
 });
 
 test("a comparison tells of changed rules between its periods and of earlier gaps", () => {

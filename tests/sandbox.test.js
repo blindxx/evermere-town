@@ -367,8 +367,9 @@ test("a save this version cannot read is kept apart before a new town replaces i
     full = { now: false },
     storage = {
       getItem: (k) => data.get(k) ?? null,
+      // A fresh town is small, so it can fit where a copy of an old one does not.
       setItem: (k, v) => {
-        if (full.now) throw Error("full");
+        if (full.now && k.endsWith(":unreadable")) throw Error("full");
         data.set(k, v);
       },
     },
@@ -399,6 +400,13 @@ test("a save this version cannot read is kept apart before a new town replaces i
   assert.equal(store.save(town).status, "invalid");
   assert.equal(store.save(town).status, "saved");
   assert.equal(store.kept(), "newer still");
+  // If a readable town turns up in its place, there is nothing to copy.
+  data.set(key, "soon repaired");
+  assert.equal(store.sync().status, "invalid");
+  data.set(key, JSON.stringify(Town.fresh()));
+  assert.equal(store.save(town).status, "saved");
+  assert.equal(store.save(town).status, "saved");
+  assert.equal(store.kept(), "newer still");
   // With no room for a copy, the unreadable save is not replaced.
   data.set(key, "no room");
   const cramped = open();
@@ -423,6 +431,26 @@ test("the sandbox page offers a save it could not read as a download", () => {
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), [
     ["not a town", "Evermere-sandbox-unreadable.json"],
   ]);
+  // The same when another tab writes one while this page is open: the page says so and
+  // offers that save, whatever it was doing when it noticed.
+  const noticed = [
+    "advanceSandbox(true)",
+    'sandboxAction("step")',
+    "persistSandbox()",
+    // Nothing else may be said over it on the next look either.
+    "advanceSandbox(true);advanceSandbox(true)",
+  ];
+  noticed.forEach((code, i) => {
+    data.set("evermere.sandbox.v1:branch", "from another tab " + i);
+    page.elem("devStatus").textContent = "";
+    page.run(code);
+    assert.match(page.elem("devStatus").textContent, /unreadable.*downloaded below/, code);
+    assert.match(page.elem("saveStatus").textContent, /saved locally/, code);
+    assert.equal(data.get("evermere.sandbox.v1:branch:unreadable"), "from another tab " + i);
+    assert.equal(page.elem("devKept").hidden, false);
+    assert.equal(page.town().tick, 16);
+    assert.equal(Town.valid(JSON.parse(data.get("evermere.sandbox.v1:branch"))), true);
+  });
   // With no room for a copy, nothing promises one.
   const full = openPage({
     scope: "branch",
