@@ -2508,7 +2508,8 @@ async function checkView(browser, base, width, height, scope) {
       await page.locator("#mapHint").textContent(),
       /Sunpatch Garden.*Sunpatch Garden/,
     );
-    await bubble.waitFor({ state: "visible", timeout: 5000 });
+    // The two walk over first, for 5 seconds or more on a busy machine.
+    await bubble.waitFor({ state: "visible", timeout: 25000 });
     await page.screenshot({ path: path.join(screenshots, width + "-staged.png") });
     await bubble.focus();
     await bubble.press("Enter");
