@@ -486,3 +486,11 @@ ul {
     font-size: 15px;
   }
 }
+/* The name under which a password manager saves the key. Nobody needs to see it. */
+.saved-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

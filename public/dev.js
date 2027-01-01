@@ -92,6 +92,16 @@
       return { status: 0 };
     }
   }
+  // Chrome and Edge offer to save a key when told that it worked. Other browsers and
+  // password managers notice the form themselves. It is saved apart from the town
+  // access key, under the name on this page, and only if the person agrees.
+  function offerToSave(typed) {
+    try {
+      navigator.credentials
+        .store(new PasswordCredential({ id: $("keyName").value, password: typed }))
+        .catch(() => {});
+    } catch {}
+  }
   const refusal = (status, data) =>
     status === 0
       ? "The live town could not be reached. Try again."
@@ -117,6 +127,7 @@
       say(refusal(status, data));
       return;
     }
+    if (!key) offerToSave(sent);
     setKey(sent);
     let readable = false;
     try {
@@ -611,9 +622,9 @@
             ),
           ),
         ),
-      share = (caption, rows) => {
+      share = (caption, rows, box = wide) => {
         const top = Math.max(...rows.flatMap((row) => row.shares));
-        return wide(
+        return box(
           caption,
           grid(
             caption,
@@ -675,7 +686,8 @@
         "time",
         "How time was spent",
         share("Share of recorded time by place", v.places),
-        share("Share of recorded time by activity", v.activities),
+        // About 50 activities in a month, so they scroll on their own.
+        share("Share of recorded time by activity", v.activities, scroller),
       ),
       topic(
         "bonds",
@@ -762,7 +774,7 @@
           name,
           name,
           i < 2,
-          wide(
+          (rows.length > 20 ? scroller : wide)(
             name,
             grid(
               name,

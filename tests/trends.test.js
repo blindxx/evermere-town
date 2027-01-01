@@ -101,7 +101,15 @@ test("averages, time use, bonds and counts match what the town lived", () => {
         1e-9,
       );
   }
-  assert.equal(v.activities.at(-1).name, "Anything else");
+  // Every activity has its own row, in order, and none is folded into another.
+  const done = new Set(days.flatMap((s) => s.activities));
+  assert.deepEqual(new Set(v.activities.map((row) => row.name)), done);
+  assert(done.size > 30);
+  assert(v.activities.every((row, i) => !i || v.activities[i - 1].all >= row.all));
+  // The copied text names only those who did it.
+  const copied = Trends.text(v).join("\n");
+  assert.match(copied, /\n- kneading dough: Mara \d+%\n/);
+  assert.match(copied, /\n- sleeping at home: Mara .*, Finn .*, Juniper .*, Otto .*, Bea .*, Pip /);
   for (const bond of v.bonds) {
     const key = T.pair(...bond.ids),
       moved = { met: 0, gathered: 0, drift: 0 };
@@ -284,6 +292,15 @@ test("two periods are compared for every 24 hours recorded", () => {
   assert.equal(bond.before, R.num(on(lines, 8).at(-1).rel[T.pair(3, 5)]));
   const home = named(named(groups, "Share of time by place").rows, "At home");
   assert.match(home.now, /^\d+(\.\d)?%$/);
+  const activity = named(named(groups, "Share of time by activity").rows, "sleeping at home"),
+    asleep = (from, to) => {
+      const people = lines
+        .filter((line) => T.day(line) >= from && T.day(line) <= to)
+        .flatMap((line) => line.people);
+      return people.filter((a) => a.activity === "sleeping at home").length / people.length;
+    };
+  assert.equal(activity.now, R.num(asleep(9, 14) * 100) + "%");
+  assert.equal(activity.before, R.num(asleep(6, 8) * 100) + "%");
   // A place that was used in one period only still has both numbers.
   const away = (list) =>
     list.map((line) => ({ ...line, people: line.people.map((a) => ({ ...a, loc: "river" })) }));

@@ -362,6 +362,87 @@ test("sandbox local store preserves snapshots, isolates scopes, detects stale sa
   assert.equal(corrupted.sync().status, "invalid");
   assert.equal(corrupted.save(t).status, "saved");
 });
+test("a save this version cannot read is kept apart before a new town replaces it", () => {
+  const data = new Map(),
+    full = { now: false },
+    storage = {
+      getItem: (k) => data.get(k) ?? null,
+      setItem: (k, v) => {
+        if (full.now) throw Error("full");
+        data.set(k, v);
+      },
+    },
+    town = Town.fresh(),
+    open = (scope = "branch") => openLocalStore(storage, scope),
+    { key } = open();
+  // Written by a newer version, with an outing that this one does not know.
+  const newer = JSON.stringify({
+    ...Town.fresh(),
+    outings: [{ kind: "outing", id: "outing-9", tick: 9, ids: [2], loc: "garden", topic: "new" }],
+  });
+  data.set(key, newer);
+  // Looking changes nothing, which the private page relies on.
+  const store = open();
+  assert.equal(store.sync().status, "invalid");
+  assert.deepEqual([...data], [[key, newer]]);
+  assert.equal(store.kept(), null);
+  assert.equal(store.save(town).status, "saved");
+  assert.equal(store.kept(), newer);
+  assert.deepEqual(JSON.parse(data.get(key)), town);
+  // Later saves and readers leave the copy alone, and other branches never see it.
+  town.speed = 3;
+  store.save(town);
+  assert.equal(open().sync().status, "saved");
+  assert.deepEqual([open().kept(), open("other").kept()], [newer, null]);
+  // The same when another tab writes it while this one is open. Only the latest stays.
+  data.set(key, "newer still");
+  assert.equal(store.save(town).status, "invalid");
+  assert.equal(store.save(town).status, "saved");
+  assert.equal(store.kept(), "newer still");
+  // With no room for a copy, the unreadable save is not replaced.
+  data.set(key, "no room");
+  const cramped = open();
+  cramped.sync();
+  full.now = true;
+  assert.equal(cramped.save(town).status, "unavailable");
+  assert.equal(data.get(key), "no room");
+});
+test("the sandbox page offers a save it could not read as a download", () => {
+  const data = new Map([["evermere.sandbox.v1:branch", "not a town"]]),
+    page = openPage({
+      scope: "branch",
+      now: () => 1700000000000,
+      localStorage: { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) },
+    });
+  assert.match(page.elem("devStatus").textContent, /unreadable.*downloaded below/);
+  assert.equal(page.elem("devKept").hidden, false);
+  const sent = page.run(
+    "(() => { const sent = []; download = (...file) => sent.push(file); " +
+      '$("devKept").onclick(); return sent; })()',
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [
+    ["not a town", "Evermere-sandbox-unreadable.json"],
+  ]);
+  // With no room for a copy, nothing promises one.
+  const full = openPage({
+    scope: "branch",
+    now: () => 1700000000000,
+    localStorage: {
+      getItem: (k) => (k === "evermere.sandbox.v1:branch" ? "not a town" : null),
+      setItem() {
+        throw Error("full");
+      },
+    },
+  });
+  assert.match(full.elem("devStatus").textContent, /Started a fresh sandbox\.$/);
+  assert.equal(full.elem("devKept").hidden, true);
+  const usual = openPage({
+    scope: "other",
+    now: () => 1700000000000,
+    localStorage: { getItem: () => null, setItem() {} },
+  });
+  assert.equal(usual.elem("devKept").hidden, true);
+});
 test("elapsed catch-up keeps backlog and does not discard the time beyond the batch limit", () => {
   const t = Town.fresh(),
     now = 1700000000000;

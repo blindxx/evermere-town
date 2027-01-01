@@ -425,6 +425,9 @@ async function checkLiveObservatory(browser, base) {
         .catch(() => {});
     });
     await page.addInitScript(() => {
+      window.qaOffered = [];
+      navigator.credentials.store = async ({ id, password }) =>
+        void window.qaOffered.push([id, password]);
       window.qaKeysRead = [];
       const get = Storage.prototype.getItem;
       Storage.prototype.getItem = function (name) {
@@ -459,9 +462,24 @@ async function checkLiveObservatory(browser, base) {
     );
     assert.deepEqual(await stored(), []);
     await empty();
+    // A browser may save the key, but only one that worked and under its own name.
+    const offered = () => page.evaluate(() => window.qaOffered);
+    assert.deepEqual(await offered(), []);
+    const fields = await page
+      .locator("#keyEntry input")
+      .evaluateAll((list) => list.map((node) => [node.autocomplete, node.value]));
+    assert.deepEqual(fields, [
+      ["username", "Evermere Observatory"],
+      ["current-password", ""],
+    ]);
 
     await enter(good);
     await compared(page);
+    assert.deepEqual(await offered(), [["Evermere Observatory", good]]);
+    // Reading again with the key this tab already has does not ask again.
+    await read();
+    await compared(page);
+    assert.equal((await offered()).length, 1);
     const about = await page.locator("#about").innerText();
     for (const words of [
       /Live town, as last saved/,

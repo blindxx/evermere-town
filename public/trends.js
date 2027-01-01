@@ -17,7 +17,6 @@
     WEEK = 7,
     DAILY = 62,
     DAILY_TEXT = 21,
-    ACTIVITIES = 12,
     HOME = "At home",
     // What can move a bond, and how each encounter of the town is counted.
     PARTS = { met: "encounters", gathered: "gatherings", drift: "midnight drift" },
@@ -123,9 +122,6 @@
         }))
         .sort((a, b) => b.all - a.all);
     };
-    const activities = shares((a) => tidy(a.activity)),
-      rest = activities.slice(ACTIVITIES);
-
     const bonds = R.PAIRS.filter((pair) => chosen.every((i) => pair.includes(i))).map((pair) => {
       const key = T.pair(...pair),
         parts = { met: 0, gathered: 0, drift: 0 },
@@ -204,16 +200,7 @@
       })),
       people,
       places: shares((a) => place(a.loc)),
-      activities: rest.length
-        ? [
-            ...activities.slice(0, ACTIVITIES),
-            {
-              name: "Anything else",
-              shares: ids.map((_, n) => rest.reduce((sum, row) => sum + row.shares[n], 0)),
-              all: rest.reduce((sum, row) => sum + row.all, 0),
-            },
-          ]
-        : activities,
+      activities: shares((a) => tidy(a.activity)),
       bonds,
       kinds,
       gaps,
@@ -258,6 +245,7 @@
         ]),
       },
       { name: "Share of time by place", rows: match(now.places, before.places) },
+      { name: "Share of time by activity", rows: match(now.activities, before.activities) },
       ...(now.bonds.length
         ? [
             {
@@ -373,13 +361,17 @@
               ": " +
               (b.recorded ? cells(i).join(", ") || "none" : "not recorded"),
           ),
-        use = (rows) =>
+        use = (rows, all = true) =>
           rows.map(
             (row) =>
               "- " +
               row.name +
               ": " +
-              v.people.map((a, n) => a.name + " " + part(row.shares[n])).join(", "),
+              v.people
+                .map((a, n) => [a.name, row.shares[n]])
+                .filter(([, share]) => all || share)
+                .map(([name, share]) => name + " " + part(share))
+                .join(", "),
           );
       add(
         "Average mood by " + by + " (lowest to highest)",
@@ -390,7 +382,8 @@
         table((i) => v.people.map((a) => a.name + " " + whole(a.buckets[i].energy))),
       );
       add("Share of time by place", use(v.places));
-      add("Share of time by activity", use(v.activities));
+      // Many activities belong to one neighbor, so name only those who did them.
+      add("Share of time by activity", use(v.activities, false));
       add(
         "Bonds",
         v.bonds.map(

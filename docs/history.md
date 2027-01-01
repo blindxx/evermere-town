@@ -111,3 +111,7 @@ A private, read-only page that shows what really happens in the town, how often 
 - **A. Page and comparison** ([PR 19](https://github.com/blindxx/evermere-town/pull/19)). Read the live town through the existing inspection API, or the sandbox in that browser. Show residents, relationships, encounters, repeats and how far records go back, compare them with simulated towns, and copy the report as text. No API, save, engine or Redis change.
 - **B1. Start recording** ([PR 22](https://github.com/blindxx/evermere-town/pull/22)). The live town keeps a compact line for each half-hour it lives, for the latest 360 town days, stored in the same step that saves the town. The page shows how much is kept, what is missing and whether recording has stopped. It comes before 3B.3B because a half-hour that was not recorded cannot be recovered.
 - **B2. Trends** ([PR 23](https://github.com/blindxx/evermere-town/pull/23)). Date ranges, moods and energy over time, how neighbors spend their time, bond changes with midnight drift apart, encounters, a comparison of two periods, and a simulated town to try it on. Display only: no change to what is recorded, the API or the keys.
+
+## Encounter role fairness (complete, PR #21 merged)
+
+Either neighbor can start an argument or friendly moment; either can apologize, weighted by sociability. Staged encounters preserve the selected order. No changes to outcome rules or past records. See [issue #20](https://github.com/blindxx/evermere-town/issues/20).

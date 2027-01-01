@@ -4,7 +4,7 @@
 <meta name="description" content="Evermere — The Little Town That Keeps Going. Follow six neighbors as they make friends, pursue ambitions and start traditions in a living town.">
 <meta property="og:description" content="Evermere — The Little Town That Keeps Going. Follow six neighbors as they make friends, pursue ambitions and start traditions in a living town.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="stylesheet" href="style.css"></head>
-<body class="locked" data-mobile-view="town"><section class="cloud-gate" id="cloudGate"><form id="accessForm" class="cloud-card"><span class="seal" aria-hidden="true">✿</span><h2>Welcome to Evermere</h2><p>One little town, shared across your devices.</p><label for="accessKey">Town access key</label><input id="accessKey" type="password" autocomplete="current-password" required minlength="12" placeholder="Enter your town key"><button type="submit" id="connect">Enter Evermere</button><p id="gateStatus" role="status"></p><a class="sandbox-link" href="?sandbox=1">Open testing sandbox</a></form></section>
+<body class="locked" data-mobile-view="town"><section class="cloud-gate" id="cloudGate"><form id="accessForm" class="cloud-card"><span class="seal" aria-hidden="true">✿</span><h2>Welcome to Evermere</h2><p>One little town, shared across your devices.</p><input class="sr-only" type="text" name="username" autocomplete="username" value="Evermere town" readonly tabindex="-1" aria-hidden="true"><label for="accessKey">Town access key</label><input id="accessKey" type="password" autocomplete="current-password" required minlength="12" placeholder="Enter your town key"><button type="submit" id="connect">Enter Evermere</button><p id="gateStatus" role="status"></p><a class="sandbox-link" href="?sandbox=1">Open testing sandbox</a></form></section>
 <header>
  <div class="brand"><span class="seal" aria-hidden="true">✿</span><div><h1 id="townTitle" tabindex="-1">Evermere</h1><div class="tagline">The Little Town That Keeps Going</div></div></div>
  <div id="bulletins">
@@ -63,7 +63,7 @@
 <label for="devPlace">Meet at</label><select id="devPlace"></select>
 <p class="note">Advances half an hour and brings the pair together. A reconciliation without a recent dispute starts with an apology. Resume time first.</p>
 <div class="dev-actions"><button id="devStage">Stage encounter</button></div></div>
-<div><h4>Inspector</h4><p class="note" id="devScores"></p><p id="devInspector" class="note">Tick 16 · 0 moving</p><p id="devChat" class="note" hidden></p><p id="devStatus" class="note" role="status">Ready for testing.</p><button id="devReset" class="dev-danger">Reset sandbox</button></div>
+<div><h4>Inspector</h4><p class="note" id="devScores"></p><p id="devInspector" class="note">Tick 16 · 0 moving</p><p id="devChat" class="note" hidden></p><p id="devStatus" class="note" role="status">Ready for testing.</p><div class="dev-actions"><button id="devKept" type="button" hidden>Download the unreadable save</button><button id="devReset" class="dev-danger">Reset sandbox</button></div></div>
 </div></details></section>
 <footer><span id="clockCaption">Cloud clock: 1× = 5 real minutes per town half-hour.</span><div><button id="export">Export town</button><button id="import">Import town</button><button id="reset">Start anew</button><button id="signOut">Sign out</button><input type="file" id="file" accept=".json" hidden></div></footer>
 </main>

@@ -688,6 +688,9 @@ footer div {
   gap: 6px;
   margin: 6px 0;
 }
+.dev-actions:has(> .dev-danger) {
+  margin-top: 10px;
+}
 .dev-grid button,
 .dev-grid select {
   background: #fff;
@@ -713,7 +716,6 @@ footer div {
   gap: 6px;
 }
 .dev-grid .dev-danger {
-  margin-top: 10px;
   border-color: #d2a9a0;
   color: #914c40;
 }
