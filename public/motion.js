@@ -111,11 +111,14 @@
           [650, 188, 1],
           [646, 222, 1],
         ],
+        // Along the front of the fence and around its corner.
         [
-          [816, 146, -1],
+          [731, 202],
+          [805, 206],
           [814, 176, -1],
-          [810, 222, -1],
+          [816, 146, -1],
         ],
+        [[810, 222, -1]],
       ],
       // Two rows between the plants. The only way in is the gate.
       beds: [
@@ -256,13 +259,15 @@
             footpaths.push([q, p, 3]);
           }
         }
-    // Three of the roads run on under the fountain. People walk around it instead.
-    const wet = ([x, y]) => ((x - 498) / 28) ** 2 + ((y - 308) / 17) ** 2 < 1;
-    const dry = ([a, b]) =>
+    // Roads run on under the fountain and a corner of the fenced garden. People walk around both.
+    const blocked = ([x, y]) =>
+      ((x - 498) / 28) ** 2 + ((y - 308) / 17) ** 2 < 1 ||
+      (x > 666 && x < 797 && y > 125 && y < 194);
+    const open = ([a, b]) =>
       ![1, 2, 3, 4, 5, 6, 7, 8, 9].some((n) =>
-        wet([a[0] + ((b[0] - a[0]) * n) / 10, a[1] + ((b[1] - a[1]) * n) / 10]),
+        blocked([a[0] + ((b[0] - a[0]) * n) / 10, a[1] + ((b[1] - a[1]) * n) / 10]),
       );
-    return [...roads.filter(dry), ...footpaths.filter(real)];
+    return [...roads.filter(open), ...footpaths.filter(real)];
   }
   function shortest(start, end) {
     const costs = new Map([[start, 0]]),
@@ -428,10 +433,13 @@
       const p = positions[i],
         plan = meetingResidents?.get(i) || null,
         middle = anchor(a.loc, locations),
-        left = p.loc !== a.loc;
-      if (left || p.activity !== a.activity) takeSpot(positions, i, a, locations);
+        left = p.loc !== a.loc,
+        changed = left || p.activity !== a.activity;
+      if (changed) takeSpot(positions, i, a, locations);
       if (left) p.arrived = false;
       if (reduced) {
+        // Pausing leaves everyone where they stand, even partway through a talk.
+        if (paused && !changed && p.arrived && !p.moving) return;
         p.meeting = plan;
         p.heading = plan || p.spot;
         [p.x, p.y] = plan ? meetingSlot(middle, plan) : p.spot;
@@ -465,7 +473,7 @@
       if (there) p.arrived = true;
       // Someone who has just come to meet a neighbor still has the last steps to walk.
       p.moving = !there || (plan !== null && !meeting);
-      if (!p.moving && !plan) moveOn(positions, i, seconds);
+      if (!p.moving) moveOn(positions, i, seconds);
     });
   }
   // How a recorded cause looks beside a neighbor's head, when it moved their mood this much.

@@ -19,6 +19,10 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const between = (a, b) => (p) => Math.abs(dist(a, p) + dist(p, b) - dist(a, b)) < 0.001;
 const onRoad = (p) =>
   ROADS.some(({ points }) => points.slice(1).some((b, i) => between(points[i], b)(p)));
+const inFence = ([x, y]) => x > 666 && x < 797 && y > 125 && y < 194;
+// Into or out of the garden beds, anywhere but at the gate.
+const overFence = (a, b) =>
+  inFence(a) !== inFence(b) && !(b[0] > 718 && b[0] < 744 && Math.abs(b[1] - 194) < 5);
 const inFountain = ([x, y]) => ((x - 498) / 28) ** 2 + ((y - 308) / 17) ** 2 < 1;
 const spots = (loc) =>
   Object.values(PLACES[loc])
@@ -37,7 +41,7 @@ function watch(positions, people, seconds, each = () => {}, speed = 1) {
   }
 }
 
-test("every trip between places follows the roads, and goes around the fountain", () => {
+test("every trip between places follows the roads, around the fountain and the garden fence", () => {
   for (const a of Object.keys(LOC))
     for (const b of Object.keys(LOC)) {
       if (a === b) continue;
@@ -52,8 +56,10 @@ test("every trip between places follows the roads, and goes around the fountain"
             from[1] + ((to[1] - from[1]) * n) / 10,
           ];
           assert(!inFountain(p), trip + " through the fountain");
-          // Only the circle around the fountain is not a painted road.
-          assert(onRoad(p) || dist(p, [498, 310]) < 60, trip + " left the road at " + p);
+          assert(!inFence(p), trip + " through the garden");
+          // Only the ways around those two are not painted roads.
+          const around = dist(p, [498, 310]) < 60 || dist(p, [790, 190]) < 65;
+          assert(onRoad(p) || around, trip + " left the road at " + p);
         }
       });
     }
@@ -113,6 +119,7 @@ test("six neighbors at any activity each find a spot of their own, walk there an
           positions.forEach((p, i) => {
             assert(dist(before[i], where(p)) <= 4.601, label + ": jumped");
             assert(!inFountain(where(p)), label + ": in the fountain");
+            assert(!overFence(before[i], where(p)), label + ": over the fence");
           });
         },
         12,
@@ -268,6 +275,36 @@ test("pause freezes movement and reduced motion uses stable destination position
   assert.equal(p[0].moving, false);
   assert.deepEqual(where(p[0]), p[0].spot.slice(0, 2));
   assert(spots("river").includes(p[0].spot));
+});
+test("with reduced motion, pausing moves nobody who is in place, and a pair stays together", () => {
+  const people = everyone("garden", "admiring flowers"),
+    p = create(people, LOC),
+    plans = new Map([
+      [0, { side: -1, offset: 0, kind: "repair" }],
+      [2, { side: 1, offset: 0, kind: "repair" }],
+    ]);
+  advance(p, people, LOC, 100, 1, false, true, plans);
+  const together = p.map(where);
+  assert(dist(together[0], together[2]) < 60);
+  // The bubble ends with the pause.
+  advance(p, people, LOC, 100, 1, true, true, null);
+  assert.deepEqual(p.map(where), together);
+  // A choice made while paused still counts, and ordinary life brings them back to their spots.
+  Object.assign(people[2], { loc: "river", activity: "casting a line" });
+  people[5].activity = "watering seedlings";
+  advance(p, people, LOC, 100, 1, true, true, null);
+  assert(inFence(where(p[5])));
+  assert.deepEqual(where(p[0]), together[0]);
+  assert(spots("river").includes(p[2].spot));
+  assert.deepEqual(where(p[2]), p[2].spot.slice(0, 2));
+  advance(p, people, LOC, 100, 1, false, true, null);
+  assert.deepEqual(where(p[0]), p[0].spot.slice(0, 2));
+  // Asking for reduced motion while someone is on their way puts them in place.
+  Object.assign(people[3], { loc: "inn", activity: "drinking tea" });
+  advance(p, people, LOC, 100, 1, false);
+  assert(p[3].moving);
+  advance(p, people, LOC, 100, 1, true, true, null);
+  assert.deepEqual(where(p[3]), p[3].spot.slice(0, 2));
 });
 
 // Six neighbors in place, and what has just been recorded about some of them.

@@ -199,13 +199,25 @@ test("a small bubble shows beside the neighbor it belongs to, larger on a small 
   const look = alone(),
     plain = look(2, "");
   const bubble = (kind, more) => look(2, "", { thoughts: [{ i: 2, kind }], ...more });
-  const pictures = ["thinking", "glad", "proud", "upset"].map((kind) =>
+  // Each has its own picture, and none is empty.
+  const pictures = ["thinking", "glad", "proud", "upset", "empty"].map((kind) =>
     JSON.stringify(bubble(kind)),
   );
-  assert.equal(new Set([...pictures, JSON.stringify(plain)]).size, 5);
+  assert.equal(new Set([...pictures, JSON.stringify(plain)]).size, 6);
   assert.deepEqual(look(2, "", { thoughts: [{ i: 3, kind: "glad" }] }), plain);
   const size = (more) => bubble("glad", more).find(([name]) => name === "scale")[1];
   assert(size({ small: true }) > size({ small: false }));
+  const told = (options) => {
+    const page = openPage(options),
+      scales = [];
+    page.run("ctx").scale = (size) => scales.push(size);
+    page.run('cues.thoughts=()=>[{i:0,kind:"glad",cause:"favorite"}]');
+    page.draw();
+    return scales;
+  };
+  const [large, phone] = [told({}), told({ mobile: true })];
+  assert(large.includes(size({ small: false })) && !large.includes(size({ small: true })));
+  assert(phone.includes(size({ small: true })));
   assert.deepEqual(
     Object.values(globalThis.TownMotion.FELT).filter((k) => !/^(glad|proud|upset)$/.test(k)),
     [],
