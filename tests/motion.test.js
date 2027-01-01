@@ -135,15 +135,15 @@ test("six neighbors at any activity each find a spot of their own, walk there an
     }
 });
 test("each activity is done where it belongs", () => {
-  const belongs = (text, loc, fits) => {
-    const people = everyone(loc, text).slice(0, 2);
+  const belongs = (text, loc, fits, neighbors = 2) => {
+    const people = everyone(loc, text).slice(0, neighbors);
     for (const p of create(people, LOC)) assert(fits(where(p)), text + " at " + where(p));
   };
   const inBeds = ([x, y]) => x > 671 && x < 791 && y > 123 && y < 191,
     // On the dock, or on the bank with dry feet. The river begins at about 535.
     byWater = ([x, y]) => (x > 485 && x < 524 ? y > 540 && y < 587 : y > 520 && y <= 536);
   for (const text of ["casting a line", "skipping stones", "watching fireflies"])
-    belongs(text, "river", byWater);
+    belongs(text, "river", byWater, 6);
   // Fishing starts on the dock, out over the water.
   belongs("casting a line", "river", ([x, y]) => x > 485 && x < 524 && y > 540 && y < 587);
   for (const text of ["planting bulbs", "watering seedlings", "saving seeds"])
@@ -390,6 +390,29 @@ test("a strong feeling shows for ten seconds, once its neighbor is in place", ()
   cues.observe(town, 29, 0);
   cues.clear();
   assert.deepEqual(show(22000), []);
+});
+test("the walk to a talk leaves most of the half-hour for its bubble, even at 12×", () => {
+  const half = 25000;
+  let encounters = 0,
+    seconds = 0;
+  for (const seed of [1, 2, 3])
+    withRandom(seeded(seed), () => {
+      const town = fresh(),
+        cues = encounterCues(),
+        positions = create(town.people, LOC);
+      while (town.tick < 160) {
+        const { tick, socialSeq = 0 } = town;
+        T.tick(town);
+        cues.observe(town, tick, socialSeq);
+        encounters += (cues.participants(town)?.size ?? 0) / 2;
+        for (let now = 0; now < half; now += 100) {
+          advance(positions, town.people, LOC, 100, 12, false, false, cues.participants(town));
+          seconds += cues.visible(town, positions, LOC, now).length / 10;
+        }
+      }
+    });
+  assert(encounters > 200);
+  assert(seconds / encounters > 19, (seconds / encounters).toFixed(2) + " seconds each");
 });
 test("an encounter always comes before a feeling or a thought", () => {
   const { town, cues, positions, show } = feeling(
