@@ -844,11 +844,14 @@ async function checkMap(browser, base, width, height, reducedMotion) {
           .locator("#residentButton" + id + " b")
           .evaluate((el) => el.firstChild.data);
         assert.equal(await page.locator("#followedName").textContent(), name, label);
-        assert.deepEqual(
-          (await tip.innerText()).split("\n"),
-          [name, "Exploring " + (await page.evaluate((id) => Town.LOC[s.people[id].loc].name, id))],
-          label,
+        const exploring = await page.evaluate(
+          (id) =>
+            "Exploring " +
+            Town.LOC[s.people[id].loc].name +
+            (Town.hasUmbrella(s, id) ? " under an umbrella" : ""),
+          id,
         );
+        assert.deepEqual((await tip.innerText()).split("\n"), [name, exploring], label);
         await contained(label + " " + name);
         assert.deepEqual(await place(), before, label + ": selecting " + name + " moved the page");
       }
@@ -863,6 +866,14 @@ async function checkMap(browser, base, width, height, reducedMotion) {
       assert.deepEqual(await place(), before);
     };
     await sweep("full map");
+    // Umbrellas reach higher than heads, also at the top of the map.
+    await page.evaluate(() => (s.weather = "Rain"));
+    await settle();
+    const umbrellas = await page.evaluate(() => displayPos.filter((p) => p.umbrella).length);
+    assert(umbrellas > 0 && umbrellas < 6, "Some carry an umbrella: " + umbrellas);
+    await sweep("rain");
+    await page.evaluate(() => (s.weather = "Clear"));
+    await settle();
     assert(await page.locator("#profile").isHidden(), "Following does not open a profile");
     if (phone) {
       // Partly scrolled away: stay inside what is still on screen.

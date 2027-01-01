@@ -113,7 +113,7 @@ function alone() {
     { LOC, PEOPLE } = page.run("Town"),
     { ctx, calls } = recorder(),
     draw = page.run("TownMap").create(ctx);
-  return (i, activity, { position = {}, loc = "square", ...view } = {}) => {
+  return (i, activity, { position = {}, loc = "square", umbrella = false, ...view } = {}) => {
     const people = PEOPLE.map(() => ({ loc, activity })),
       // The same spot whatever they do, so that only what they hold differs.
       positions = page.run("TownMotion").create(
@@ -125,7 +125,7 @@ function alone() {
     draw({
       town: { ...page.town(), people },
       positions,
-      residents: [{ x: 500, y: 300, i }],
+      residents: [{ x: 500, y: 300, i, umbrella }],
       selected: -1,
       hover: -1,
       outlined: [],
@@ -166,6 +166,7 @@ test("gear follows the activity, whoever does it, and never shows on the way", (
     "taking some space",
     "out for a visit",
     "gathering in the square",
+    "sharing a dry corner",
   ];
   assert.deepEqual([...Object.keys(gear), ...nothing].sort(), Object.keys(ACTIVITIES).sort());
   const pictures = new Map();
@@ -196,6 +197,69 @@ test("gear follows the activity, whoever does it, and never shows on the way", (
   const line = "#e0684f";
   assert(pictures.get("casting a line").includes(line));
   assert(!pictures.get("watching kingfishers").includes(line));
+});
+test("an umbrella shows walking, standing and talking, and leaves one hand for gear", () => {
+  const { PEOPLE } = globalThis.Town,
+    look = alone();
+  const added = (i, activity, position, umbrella) => {
+    const plain = look(i, activity, { position }),
+      calls = look(i, activity, { position, umbrella });
+    const own = (calls) => colors(calls).filter((color) => color === PEOPLE[i].color).length;
+    return own(calls) - own(plain);
+  };
+  const meeting = { side: 1, offset: 0, kind: "moment" };
+  for (const i of PEOPLE.keys())
+    for (const position of [{}, { moving: true, arrived: false }, { meeting }])
+      for (const umbrella of ["own", "shared"])
+        assert.equal(added(i, "", position, umbrella), 1, PEOPLE[i].name + " " + umbrella);
+  // Otto reads with a lantern in the other hand, until that hand holds an umbrella.
+  const lantern = "#ffdf84",
+    reads = (umbrella) => colors(look(3, "reading by lamplight", { umbrella })).includes(lantern);
+  assert(reads(false));
+  assert(!reads("own"));
+  // Away from the other neighbor, so the two stay apart, or over both when it is shared.
+  const side = (umbrella) => {
+    const calls = look(0, "", { position: { meeting }, umbrella }),
+      canopy = calls.findIndex(([name, x, y]) => name === "moveTo" && x === -10 && y === -39);
+    return Math.sign(calls.slice(0, canopy).findLast(([name]) => name === "scale")[1]);
+  };
+  assert.deepEqual([side("own"), side("shared")], [1, -1]);
+  // A thought shows beside an umbrella, not behind it.
+  const aside = (umbrella) => {
+    const calls = look(0, "", { umbrella, thoughts: [{ i: 0, kind: "glad" }] });
+    return Math.abs(calls.findLast(([name, , y]) => name === "translate" && y > 200)[1] - 500);
+  };
+  assert(aside(false) < 23 && aside("own") > 23);
+});
+test("the tip and a tap allow for the height of an umbrella", () => {
+  const page = openPage(),
+    map = page.elem("map").listeners,
+    box = page.elem("mapTip");
+  Object.assign(box, { offsetWidth: 120, offsetHeight: 40 });
+  // No phone navigation, so the whole map is free.
+  page.elem(".mobile-nav").getBoundingClientRect = () => ({ top: 0, height: 0 });
+  page.run(
+    "action('pause',{paused:true});" +
+      "s.people.forEach((a,i)=>Object.assign(a,{loc:i?'inn':'river',activity:'strolling around'}));" +
+      "positions=TownMotion.create(s.people,LOC)",
+  );
+  const { x, y } = JSON.parse(page.run("JSON.stringify(positions[0])"));
+  const tap = (carried) => {
+    page.run("Town.hasUmbrella=()=>" + carried + ";hideTip()");
+    page.draw();
+    map.pointerdown({ pointerType: "touch" });
+    map.click({ clientX: x, clientY: y - 50 });
+    return page.run("tip?.person");
+  };
+  assert.equal(tap(false), undefined, "Open ground above their head");
+  assert.equal(tap(true), 0);
+  const bottom = (carried) => {
+    page.run("Town.hasUmbrella=()=>" + carried + ";showTip({person:0,pinned:true})");
+    page.draw();
+    return Number(box.style.transform.match(/,(-?\d+)px/)[1]) + 40;
+  };
+  assert(bottom(false) < y - 59, "Above the name");
+  assert(bottom(true) < y - 76, "Above the name over an umbrella");
 });
 // The shapes drawn in a color, wherever the drawing had moved to by then.
 function shapes(calls, wanted) {

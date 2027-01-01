@@ -862,18 +862,6 @@
       ellipse(c, 12, -17.5, 1.9, 3.4 + flicker * 0.5, "#ffb53d");
       ellipse(c, 12, -17, 0.9, 1.7, "#fff3c0");
     },
-    umbrella(c) {
-      line(c, pts(11, -8, 8, -44), "#6b5a45", 1.8);
-      c.beginPath();
-      c.arc(6, -37, 19, Math.PI, 0);
-      c.closePath();
-      c.fillStyle = "#c9574b";
-      c.fill();
-      c.strokeStyle = "#7c3129";
-      c.lineWidth = 1.2;
-      c.stroke();
-      line(c, [...pts(0, -37, 6, -56), [12, -37]], "#f0c9b6", 1);
-    },
     basket(c) {
       ellipse(c, 11, -8, 2.6, 2.6, "#d9644f");
       ellipse(c, 16, -9, 2.6, 2.6, "#7fa7c4");
@@ -934,7 +922,6 @@
     "tinkering by lamplight": ["hammer", "lantern"],
     "reading by lamplight": ["book", "lantern"],
     "mapping the moonlit square": ["chart", "lantern"],
-    "sharing a dry corner": ["umbrella"],
     "browsing the market": ["basket"],
     "investigating the letter": ["letter"],
     "watching fireflies": ["lantern"],
@@ -950,13 +937,13 @@
     "taking a lunch break": ["bun"],
     "celebrating Founders’ Day": ["pennant"],
   };
-  // Only for someone who has arrived and stands still.
-  function drawGear(c, view, x, y, i, side) {
+  // Only for someone who has arrived and stands still. An umbrella takes the other hand.
+  function drawGear(c, view, { x, y, i, umbrella }, side) {
     const { activity } = view.town.people[i],
       t = view.time,
       sway = Math.sin(t * 0.006 + i) * 2;
     if (!Object.hasOwn(GEAR, activity)) return;
-    GEAR[activity].forEach((item, k) => {
+    GEAR[activity].slice(0, umbrella ? 1 : 2).forEach((item, k) => {
       c.save();
       c.translate(x, y);
       c.scale(k ? -side : side, 1);
@@ -969,12 +956,35 @@
     const steps = Object.values(DOORS).map((door) => Math.hypot(x - door[0], y - door[1]));
     return Math.min(1, 0.2 + Math.min(...steps) / 10);
   }
+  // Each neighbor has an umbrella in their own color, held in the hand on this side. A shared
+  // one is wider, and held between the two.
+  function drawUmbrella(c, x, y, side, color, shared) {
+    c.save();
+    c.translate(x, y);
+    c.scale(shared ? -side * 1.4 : side, 1);
+    line(c, pts(11, -8, 7, -56), "#6b5a45", 1.8);
+    c.beginPath();
+    c.moveTo(-10, -39);
+    c.bezierCurveTo(-8, -58, 20, -58, 23, -39);
+    c.quadraticCurveTo(17, -43, 12, -39);
+    c.quadraticCurveTo(6.5, -43, 1, -39);
+    c.quadraticCurveTo(-4, -43, -10, -39);
+    c.closePath();
+    c.fillStyle = color;
+    c.fill();
+    c.strokeStyle = "#424a3d";
+    c.lineWidth = 1.2;
+    c.stroke();
+    line(c, [...pts(1, -39, 7, -53), [12, -39]], "#fff6df99", 1);
+    c.restore();
+  }
   function nameLabel(c, name, x, y) {
     const w = 42;
     round(c, x - w / 2, y - 9, w, 17, 6, "#2f4839", "#f8f0d3");
     text(c, name, x, y, "bold 11px Arial", "#fff6df");
   }
-  function drawResident(c, view, x, y, i) {
+  function drawResident(c, view, resident) {
+    const { x, y, i, umbrella } = resident;
     const { positions, selected, hover, ring, reduced, time: t } = view;
     let p = PEOPLE[i],
       { moving, arrived, spot } = positions[i];
@@ -1073,14 +1083,18 @@
         "#8f7750",
       );
     }
-    if (arrived && !moving && !meeting) drawGear(c, view, x, y, i, facing || 1);
+    const side = -(facing || 1);
+    if (arrived && !moving && !meeting) drawGear(c, view, resident, -side);
+    if (umbrella) drawUmbrella(c, x, yy, side, p.color, umbrella === "shared");
     c.restore();
-    if (i === selected || i === hover) nameLabel(c, p.name, x, yy - 50);
-    const thought = view.thoughts.find((n) => n.i === i),
-      side = -(facing || 1);
+    const named = i === selected || i === hover;
+    // Above the umbrella, and during an encounter a little aside from its bubble.
+    if (named && umbrella) nameLabel(c, p.name, x + (meeting ? side * 12 : 0), yy - 67);
+    else if (named) nameLabel(c, p.name, x, yy - 50);
+    const thought = view.thoughts.find((n) => n.i === i);
     if (thought) {
-      // Clear of the name label, when it shows.
-      const gap = i === selected || i === hover ? 22 : 11;
+      // Clear of the name label or the umbrella, when one shows.
+      const gap = umbrella ? 26 : named ? 22 : 11;
       drawThought(c, x + side * gap, yy - 29, side, thought.kind, view.small ? 1.7 : 1);
     }
   }
@@ -1146,7 +1160,8 @@
   }
   // What the page passes in on each frame:
   //   town, positions   the saved town, and where TownMotion has put everyone
-  //   residents         who is outside, back to front: { x, y, i }
+  //   residents         who is outside, back to front: { x, y, i, umbrella }, where umbrella
+  //                     is "own", "shared" or false
   //   selected, hover   resident numbers, or -1
   //   outlined          the places whose buildings to point out
   //   thoughts          { i, kind } for each small bubble beside a head or over a roof
@@ -1226,7 +1241,7 @@
       const { x, y } = BUILDINGS[positions[ring.person].loc];
       drawRing(ctx, x, y, ring.age, view.reduced);
     }
-    residents.forEach((p) => drawResident(ctx, view, p.x, p.y, p.i));
+    residents.forEach((resident) => drawResident(ctx, view, resident));
     overRoofs(ctx, view);
   }
   // Paints the scenery, then returns the function that draws one frame.

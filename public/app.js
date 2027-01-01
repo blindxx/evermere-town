@@ -1656,10 +1656,21 @@ function initFeed() {
 let tip = null,
   returningFocus = false;
 const { BUILDINGS } = TownMotion;
+// The one umbrella two neighbors laugh under in a rainstorm, or a neighbor's own.
+const sharing = (i) => talking.find((e) => e.trigger === "rain" && e.ids.includes(i));
+const underUmbrella = (i) => !positions[i].inside && (!!sharing(i) || Town.hasUmbrella(s, i));
+function umbrella(i) {
+  const shared = sharing(i);
+  return shared ? shared.ids[0] === i && "shared" : underUmbrella(i) && "own";
+}
 // What a neighbor is doing, with the cause of a feeling while it shows.
 function doing(i) {
   const felt = thoughts.find((n) => n.i === i && n.cause);
-  return activityAt(i).activity + (felt ? ", " + TownGuide.felt(felt.cause) : "");
+  return (
+    activityAt(i).activity +
+    (underUmbrella(i) ? " under an umbrella" : "") +
+    (felt ? ", " + TownGuide.felt(felt.cause) : "")
+  );
 }
 function tipCopy() {
   if (tip.place) return [LOC[tip.place].name, "", ""];
@@ -1789,7 +1800,7 @@ function placeTip() {
   } else {
     const p = positions[tip.person];
     x = (p.x * w) / W;
-    over = ((p.y - 60) * h) / H - 6;
+    over = ((p.y - (underUmbrella(tip.person) ? 77 : 60)) * h) / H - 6;
     under = ((p.y + 13) * h) / H + 6;
     // A speech bubble already sits above a pair that is talking.
     below = talking.some((e) => e.ids.includes(tip.person));
@@ -2024,7 +2035,7 @@ function draw(t, dt) {
   }
   // Back to front. Taps follow the same order.
   displayPos = positions
-    .flatMap((p, i) => (p.inside ? [] : [{ x: p.x, y: p.y, i }]))
+    .flatMap((p, i) => (p.inside ? [] : [{ x: p.x, y: p.y, i, umbrella: umbrella(i) }]))
     .sort((a, b) => a.y - b.y);
   if (sandboxMode) {
     const moving = positions.filter((p) => p.moving).length;
@@ -2065,7 +2076,7 @@ function hit(e, touch = false) {
     y = ((e.clientY - r.top) * H) / r.height,
     reach = Math.max(28, touch ? (22 * W) / r.width : 0);
   const figure = displayPos.findLast(
-    (p) => Math.abs(p.x - x) <= 12 && y >= p.y - 41 && y <= p.y + 8,
+    (p) => Math.abs(p.x - x) <= 12 && y >= p.y - (p.umbrella ? 57 : 41) && y <= p.y + 8,
   );
   if (figure) return { person: figure.i };
   let found = null,

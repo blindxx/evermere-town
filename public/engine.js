@@ -23,6 +23,8 @@
   //   restless   repeating an activity wears on them more
   //   crowdShy   arriving at a busy market is too much
   //   rainproof  rain outdoors bothers them less
+  // umbrella is how likely they are to carry one on a Content day, in ordinary rain and in a
+  // rainstorm. It only shows on the map. See hasUmbrella.
   const PEOPLE = [
     {
       name: "Mara",
@@ -36,6 +38,7 @@
       favorite: "square",
       social: 0.83,
       temper: 0.43,
+      umbrella: { rain: 0.75, storm: 0.9 },
       goal: "Perfect a signature honey loaf",
       work: ["kneading dough", "testing a honey loaf", "packing warm rolls"],
       project: "the honey loaf",
@@ -65,6 +68,7 @@
       favorite: "inn",
       social: 0.42,
       temper: 0.14,
+      umbrella: { rain: 0.05, storm: 0.2 },
       goal: "Find the river's legendary blue fish",
       work: ["casting a line", "watching kingfishers", "comparing river stones"],
       project: "the search for the blue fish",
@@ -94,6 +98,7 @@
       favorite: "river",
       social: 0.74,
       temper: 0.28,
+      umbrella: { rain: 0.05, storm: 0.15 },
       goal: "Grow a garden everyone can share",
       work: ["planting bulbs", "watering seedlings", "saving seeds"],
       project: "the community garden",
@@ -122,6 +127,7 @@
       favorite: "garden",
       social: 0.36,
       temper: 0.76,
+      umbrella: { rain: 0.25, storm: 0.7 },
       goal: "Build a self-ringing weather bell",
       work: ["sorting brass gears", "testing a contraption", "sketching blueprints"],
       project: "the weather bell",
@@ -150,6 +156,7 @@
       favorite: "inn",
       social: 0.63,
       temper: 0.37,
+      umbrella: { rain: 0.8, storm: 0.9 },
       goal: "Write the first history of Evermere",
       work: ["cataloguing books", "writing town history", "mending old pages"],
       project: "the town history",
@@ -180,6 +187,7 @@
       favorite: "river",
       social: 0.93,
       temper: 0.49,
+      umbrella: { rain: 0.2, storm: 0.6 },
       goal: "Map every secret corner of town",
       work: ["drawing a treasure map", "looking for lost buttons", "inventing a game"],
       project: "the map of Evermere",
@@ -417,6 +425,21 @@
     return p.moodBand !== undefined && withinBuffer(p.mood, p.moodBand)
       ? p.moodBand
       : rawMood(p.mood);
+  }
+  // Whether someone carries an umbrella where they are now, or on the way there. Their habit
+  // gives the chance on a Content day. Each step of mood below that adds to it, and the step
+  // above takes some away, but nobody always or never has one. It is settled once for each
+  // place on each day, by the same sum on every device, and never by the town's random numbers.
+  function hasUmbrella(s, i) {
+    if (s.weather !== "Rain") return false;
+    const { rain, storm } = PEOPLE[i].umbrella,
+      a = s.people[i],
+      steps = moodLabels.indexOf("Content") - moodLabels.indexOf(mood(a)),
+      chance = (s.event?.id === "rain" ? storm : rain) + steps * 0.1;
+    let n = (day(s) * 64 + Object.keys(LOC).indexOf(a.loc)) * 8 + i;
+    n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d);
+    n = Math.imul(n ^ (n >>> 12), 0x297a2d39);
+    return ((n ^ (n >>> 15)) >>> 0) / 2 ** 32 < Math.min(0.95, Math.max(0.05, chance));
   }
   const significant = new Set(["dispute", "repair", "apology", "achievement"]);
   function settleLabel(a, before, changes) {
@@ -1909,6 +1932,7 @@
     day,
     hour,
     mood,
+    hasUmbrella,
     relation,
     introduce,
     valid,
