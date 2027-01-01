@@ -195,6 +195,64 @@ test("gear follows the activity, whoever does it, and never shows on the way", (
   assert(pictures.get("casting a line").includes(line));
   assert(!pictures.get("watching kingfishers").includes(line));
 });
+// The shapes drawn in a color, wherever the drawing had moved to by then.
+function shapes(calls, wanted) {
+  const found = [],
+    kept = [];
+  let at = { x: 0, y: 0, k: 1 },
+    shape;
+  for (const [name, ...args] of calls) {
+    if (name === "save") kept.push({ ...at });
+    else if (name === "restore") at = kept.pop();
+    else if (name === "translate") {
+      at.x += args[0] * at.k;
+      at.y += args[1];
+    } else if (name === "scale") at.k *= args[0];
+    else if (name === "ellipse") {
+      const [x, y, w, h] = args;
+      shape = { x: at.x + x * at.k, y: at.y + y, w, h };
+    } else if (name === "roundRect") {
+      const [x, y, w, h] = args;
+      shape = { x: at.x + x + w / 2, y: at.y + y + h / 2, w: w / 2, h: h / 2 };
+    } else if (/^(fill|stroke)Style$/.test(name) && args[0] === wanted) found.push(shape);
+  }
+  return found;
+}
+test("a skipped stone lands on the water, never on the dock or the boat", () => {
+  const look = alone(),
+    { bank } = globalThis.TownMotion.PLACES.river;
+  for (const spot of bank.flat()) {
+    const [x, y] = spot,
+      landed = new Set();
+    for (let time = 0; time < 1430; time += 10) {
+      const calls = look(0, "skipping stones", {
+        loc: "river",
+        position: { x, y, spot },
+        residents: [{ x, y, i: 0 }],
+        time,
+      });
+      const [[dock], [boat]] = ["#a2875e", "#916846"].map((color) => shapes(calls, color));
+      for (const ring of shapes(calls, "#f3fbf6cc")) {
+        landed.add(ring.x);
+        for (const other of [dock, boat])
+          assert(
+            Math.abs(ring.x - other.x) > ring.w + other.w ||
+              Math.abs(ring.y - other.y) > ring.h + other.h,
+            [x, y] + ": " + JSON.stringify(ring),
+          );
+        assert(ring.y - ring.h > 536, "on the sand");
+      }
+    }
+    assert.equal(landed.size, 3);
+  }
+});
+test("the river's moving highlights pass under the dock and the boat", () => {
+  const order = colors(alone()(0, ""));
+  const water = order.lastIndexOf("#e3f5e57c");
+  assert(water > 0);
+  for (const color of ["#a2875e", "#916846", "#d9bd8e"])
+    assert(order.indexOf(color, water) > water, color);
+});
 test("a small bubble shows beside the neighbor it belongs to, larger on a small map", () => {
   const look = alone(),
     plain = look(2, "");

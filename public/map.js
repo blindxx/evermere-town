@@ -425,29 +425,6 @@
         "#876c50",
         3,
       );
-    // river pier and boat
-    round(g, 485, 540, 39, 47, 3, "#a2875e", "#746749", 2);
-    for (let y = 544; y < 585; y += 7)
-      line(
-        g,
-        [
-          [485, y],
-          [523, y],
-        ],
-        "#d6b88b",
-        1.5,
-      );
-    ellipse(g, 558, 585, 24, 9, "#916846", "#5e6250", 2);
-    ellipse(g, 558, 585, 17, 5, "#b7a480");
-    line(
-      g,
-      [
-        [548, 570],
-        [566, 593],
-      ],
-      "#d9bd8e",
-      3,
-    );
     // lush landscape clusters and scattered little flowers
     let woods = [
       [34, 85],
@@ -562,6 +539,31 @@
     [228, 375, 0.95],
     [708, 361, 1],
   ];
+  // The dock and the boat, drawn over the water's moving highlights.
+  function dock(c) {
+    round(c, 485, 540, 39, 47, 3, "#a2875e", "#746749", 2);
+    for (let y = 544; y < 585; y += 7)
+      line(
+        c,
+        [
+          [485, y],
+          [523, y],
+        ],
+        "#d6b88b",
+        1.5,
+      );
+    ellipse(c, 558, 585, 24, 9, "#916846", "#5e6250", 2);
+    ellipse(c, 558, 585, 17, 5, "#b7a480");
+    line(
+      c,
+      [
+        [548, 570],
+        [566, 593],
+      ],
+      "#d9bd8e",
+      3,
+    );
+  }
   function atmosphere(c, t, h, weather) {
     // Flowing short highlights remain on the river centerline and drift with its bends.
     riverCurves.forEach((curve, j) => {
@@ -580,6 +582,7 @@
         );
       }
     });
+    dock(c);
     if (h >= 6 && h < 20 && weather !== "Rain") {
       // Smoke wanders from real chimneys; tiny butterflies orbit the planted beds.
       for (const [x, y, k] of [houses[6], houses[7]])
@@ -683,12 +686,12 @@
     },
     skips(c, sway, t) {
       ITEMS.pebble(c, sway);
-      // Out over the water, one after another.
+      // Out across the river, one after another, short of the dock and the boat.
       const at = (t * 0.0007) % 1;
-      [20, 31, 42].forEach((x, k) => {
+      [...pts(17, 19, 21, 26), [26, 31]].forEach(([x, y], k) => {
         const age = at * 4 - k;
         if (age > 0 && age < 1.6)
-          ellipse(c, x, 14, 2 + age * 4, 1 + age * 1.6, "#0000", "#f3fbf6cc", 1.2);
+          ellipse(c, x, y, 2 + age * 4, 1 + age * 1.6, "#0000", "#f3fbf6cc", 1.2);
       });
     },
     trowel(c, sway) {
