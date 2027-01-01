@@ -215,13 +215,14 @@ function recorded(state, lines) {
 const line = (tick, world = 5) => JSON.stringify({ v: 1, rules: "r", world, tick, at: tick });
 
 test("a summary reads only the two ends of the history", async () => {
-  const state = { ...newTown(now), world: 5, revision: 3 },
+  const state = { ...newTown(now), revision: 3, history: { world: 5, from: 16, tick: 20 } },
     { asked, read } = recorded(state, [line(17), line(18), line(20)]);
   const { statusCode, body } = await read("?history=summary");
   assert.equal(statusCode, 200);
   assert.deepEqual(body.town, state.town);
   assert.deepEqual(body.history, {
     world: 5,
+    from: 16,
     kept: 3,
     limit: History.LIMIT,
     first: { world: 5, tick: 17, at: 17, rules: "r" },
@@ -231,9 +232,9 @@ test("a summary reads only the two ends of the history", async () => {
   assert.deepEqual(asked, [[DB_KEY], [HISTORY_KEY], [HISTORY_KEY, 0, 0], [HISTORY_KEY, 2, 2]]);
 
   const old = newTown(now);
-  delete old.world;
+  delete old.history;
   const none = (await recorded(old, []).read("?history=summary")).body.history;
-  assert.deepEqual([none.world, none.kept, none.first, none.last], [0, 0, null, null]);
+  assert.deepEqual([none.world, none.from, none.kept, none.last], [0, null, 0, null]);
 });
 
 test("history that cannot be read never hides the town", async () => {

@@ -15,6 +15,7 @@ const {
 } = require("../lib/cloud-town");
 const { createInspectHandler } = require("../lib/town-inspection");
 const History = require("../public/history");
+const R = require("../public/report");
 const { openRedis } = require("./support/redis");
 const now = 1700000000000;
 const env = {
@@ -44,6 +45,31 @@ test("saving and recording in a real Redis", async (t) => {
   };
   const step = (n) => ({ id: "redis-step-" + n, type: "step" });
 
+  // What the private page receives, through the read-only adapter.
+  const real = global.fetch;
+  t.after(() => (global.fetch = real));
+  global.fetch = redis.fetcher;
+  const read = async (query) => {
+    const reply = {};
+    await createInspectHandler({ env })(
+      {
+        method: "GET",
+        url: "/api/inspect-town" + query,
+        headers: { authorization: "Bearer " + env.TOWN_TEST_KEY },
+      },
+      {
+        setHeader() {},
+        status(n) {
+          reply.status = n;
+          return this;
+        },
+        json: (body) => (reply.body = body),
+      },
+    );
+    assert.equal(reply.status, 200);
+    return reply.body;
+  };
+
   await t.test("a first town, a full catch-up and a step are each recorded once", async () => {
     await processTown(db, null, now);
     assert.deepEqual(await ticks(), []);
@@ -63,12 +89,18 @@ test("saving and recording in a real Redis", async (t) => {
     assert.equal((await saved()).town.tick, 23);
   });
 
-  await t.test("a history that cannot be written never stops the town", async () => {
+  await t.test("a history that cannot be written never stops the town", async (t) => {
+    const logged = t.mock.method(console, "error", () => {});
     await fresh();
     await redis.command(["SET", HISTORY_KEY, "not a list"]);
+    let calls = 0;
+    fetcher = (...args) => (calls++, redis.fetcher(...args));
     const reply = await processTown(db, step(1), now + BASE_MS * 3);
     assert.deepEqual([reply.status, (await saved()).town.tick], [200, 20]);
     assert.equal(await redis.command(["GET", HISTORY_KEY]), "not a list");
+    // The script saved the town by itself: one read and one save, no second attempt.
+    assert.equal(calls, 2);
+    assert.match(logged.mock.calls[0].arguments.join(), /saved, but not its history/);
   });
 
   await t.test("only the latest lines are kept", async () => {
@@ -121,37 +153,37 @@ test("saving and recording in a real Redis", async (t) => {
     }
   });
 
+  await t.test("if the database never accepts history, the page says so", async (t) => {
+    t.mock.method(console, "error", () => {});
+    await fresh();
+    fetcher = async (url, init) =>
+      JSON.parse(init.body)[2] === "2"
+        ? { ok: false, status: 400, json: async () => ({ error: "ERR" }) }
+        : redis.fetcher(url, init);
+    const warning = async () => {
+      const { town, history } = await read("?history=summary");
+      return R.build(town, { meta: { source: "live", history } }).warning;
+    };
+    assert(!(await warning()));
+    await processTown(db, null, now + BASE_MS * 480);
+    assert.equal((await saved()).town.tick, 496);
+    assert.match(await warning(), /not working.* latest 480 half-hours did not reach/);
+    // A reset starts again: nothing is due yet, and then it is.
+    const reset = { id: "redis-never-reset", type: "reset", confirm: true };
+    await processTown(db, reset, now + BASE_MS * 480);
+    assert(!(await warning()));
+    await processTown(db, null, now + BASE_MS * 481);
+    assert.match(await warning(), /latest 1 half-hour did not reach/);
+  });
+
   await t.test("the inspection key reads it back, and reading changes nothing", async () => {
     await fresh();
     await processTown(db, null, now + BASE_MS * 60);
     const before = [await redis.command(["GET", DB_KEY]), await lines()];
-    const real = global.fetch;
-    t.after(() => (global.fetch = real));
-    global.fetch = redis.fetcher;
-    const read = async (query) => {
-      const reply = {};
-      await createInspectHandler({ env })(
-        {
-          method: "GET",
-          url: "/api/inspect-town" + query,
-          headers: { authorization: "Bearer " + env.TOWN_TEST_KEY },
-        },
-        {
-          setHeader() {},
-          status(n) {
-            reply.status = n;
-            return this;
-          },
-          json: (body) => (reply.body = body),
-        },
-      );
-      assert.equal(reply.status, 200);
-      return reply.body;
-    };
     const { history, town } = await read("?history=summary");
     assert.deepEqual(
-      [history.kept, history.first.tick, history.last.tick, town.tick],
-      [60, 17, 76, 76],
+      [history.from, history.kept, history.first.tick, history.last.tick, town.tick],
+      [16, 60, 17, 76, 76],
     );
     const page = await read("?history=0");
     assert.deepEqual([page.lines, page.more], [before[1], false]);

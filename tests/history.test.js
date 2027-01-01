@@ -152,12 +152,13 @@ test("each half-hour is recorded once, whether watched, caught up or stepped", a
   await processTown(db, null, now + BASE_MS * (MAX_TICKS + 51));
   await processTown(db, act("step", 1), now + BASE_MS * (MAX_TICKS + 51));
   const lines = db.lines(),
-    { town, world } = db.state();
+    { town, history } = db.state();
   assert.deepEqual(ticks(lines), run(17, town.tick));
-  assert(lines.every((line) => line.world === now && world === now));
+  assert(lines.every((line) => line.world === now));
   // Caught-up half-hours carry the time that they stand for, not the visit's.
   assert(lines.slice(0, -1).every((line, i) => line.at === now + (i + 1) * BASE_MS));
   assert.equal(lines.at(-2).at, town.lastReal);
+  assert.deepEqual(history, { world: now, from: 16, tick: town.tick });
 });
 
 test("several visitors and repeated requests never record a half-hour twice", async () => {
@@ -172,8 +173,8 @@ test("several visitors and repeated requests never record a half-hour twice", as
 
 test("a reset or import starts another town, after what the old one still lived", async () => {
   const state = newTown(now);
-  // A town from before history was kept has no world.
-  delete state.world;
+  // As saved before history was kept.
+  delete state.history;
   const db = store(state);
   await processTown(db, null, now + BASE_MS);
   await processTown(db, act("reset", 1, { confirm: true }), now + BASE_MS * 3);
@@ -181,18 +182,37 @@ test("a reset or import starts another town, after what the old one still lived"
     db.lines().map((line) => [line.world, line.tick]),
     [17, 18, 19].map((tick) => [0, tick]),
   );
-  const second = db.state().world;
-  assert.equal(second, now + BASE_MS * 3);
+  const second = db.state().history.world;
+  assert.deepEqual(db.state().history, { world: now + BASE_MS * 3, from: 16, tick: 16 });
   // Even at the same moment, the next town is a different one.
   const town = newTown(now).town;
   await processTown(db, act("import", 1, { confirm: true, town }), now + BASE_MS * 3);
-  const third = db.state().world;
+  const third = db.state().history.world;
   assert(third > second);
   await processTown(db, act("step", 1), now + BASE_MS * 3);
   assert.deepEqual([db.lines().at(-1).world, db.lines().at(-1).tick], [third, 17]);
   // Refused actions change nothing.
   await processTown(db, act("reset", 2), now + BASE_MS * 3);
-  assert.equal(db.state().world, third);
+  assert.equal(db.state().history.world, third);
+});
+
+// An older version keeps the town but knows nothing of its history.
+test("after going back to an older version, a reset there still begins another town", async () => {
+  const state = newTown(now);
+  for (let i = 0; i < 100; i++) T.tick(state.town);
+  state.history.tick = 116;
+  // It only carried on: the same town, with a gap.
+  T.tick(state.town);
+  const db = store(state);
+  await processTown(db, null, now + BASE_MS);
+  assert.deepEqual([db.lines()[0].world, db.lines()[0].tick], [now, 118]);
+  // It was reset there. The same half-hours must not look lived twice by one town.
+  const reset = store({ ...state, town: newTown(now).town });
+  await processTown(reset, null, now + BASE_MS);
+  const { world, from } = reset.state().history;
+  assert(world > now);
+  assert.equal(from, 16);
+  assert.deepEqual([reset.lines()[0].world, reset.lines()[0].tick], [world, 17]);
 });
 
 test("trouble writing a line leaves a gap and never stops the town", async (t) => {
@@ -228,14 +248,15 @@ test("if the database refuses history, the town is saved exactly as it was befor
   const logged = t.mock.method(console, "error", () => {});
   const plain = answering({ result: 1 });
   await plain.redis.compareAndSet("key", "old", "next");
-  for (const refusal of [{ status: 400, error: "ERR" }, { error: "ERR" }]) {
+  const refusals = [{ status: 400, error: "ERR" }, { status: 413 }, { error: "ERR" }];
+  for (const refusal of refusals) {
     const { redis, calls } = answering(refusal, { result: 1 });
     assert.equal(await redis.compareAndSet("key", "old", "next", ["a line"]), true);
     assert.equal(calls.length, 2);
     assert.equal(calls[0].at(-1), "a line");
     assert.deepEqual(calls[1], plain.calls[0]);
   }
-  assert.equal(logged.mock.callCount(), 2);
+  assert.equal(logged.mock.callCount(), refusals.length);
   // An ordinary conflict is not a refusal.
   const { redis, calls } = answering({ result: 0 });
   assert.equal(await redis.compareAndSet("key", "old", "next", ["a line"]), false);
@@ -267,31 +288,61 @@ test("the page says how much is recorded, what is missing and when it has stoppe
       row = report.coverage.at(-1);
     return { report, text: row.name + ": " + R.reach(row), copied: R.text(report) };
   };
-  const base = { world: 9, limit: 17280 };
+  const base = { world: 9, from: 16, limit: 17280 };
+  const quiet = (seen) => {
+    assert(!seen.report.warning, seen.report.warning);
+    assert.doesNotMatch(seen.copied, /not working/);
+  };
+  const warns = (seen, half) => {
+    assert.match(seen.report.warning, new RegExp("not working.* latest " + half + " did not"));
+    assert(seen.copied.includes(seen.report.warning));
+  };
   const whole = shown({ ...base, kept: 100, first: end(17), last: end(116) });
-  assert.match(whole.text, /100 of 17280 half-hours, back to Day 1, 8:30 AM \(2\.1 days\)/);
-  assert.match(whole.text, /None missing$/);
-  assert(whole.copied.includes(whole.text));
-  assert.doesNotMatch(whole.copied, /fallen behind|Not kept at all/);
   assert.match(
-    shown({ ...base, kept: 97, first: end(17), last: end(116) }).text,
-    /3 half-hours missing$/,
+    whole.text,
+    /: 100 half-hours, back to Day 1, 8:30 AM \(2\.1 days\)\. None missing$/,
   );
-  const late = shown({ ...base, kept: 98, first: end(17), last: end(114) });
-  assert.match(late.report.warning, /fallen behind.* latest 2 half-hours did not reach/);
-  assert.match(late.copied, /fallen behind/);
+  assert(whole.copied.includes(whole.text));
+  assert.doesNotMatch(whole.copied, /Not kept at all/);
+  quiet(whole);
+  const gap = shown({ ...base, kept: 97, first: end(17), last: end(116) });
+  assert.match(gap.text, /3 half-hours missing$/);
+  quiet(gap);
+  const full = shown({ ...base, limit: 90, kept: 100, first: end(17), last: end(116) });
+  assert.match(full.text, /None missing\. Older ones are gone$/);
+  warns(shown({ ...base, kept: 98, first: end(17), last: end(114) }), "2 half-hours");
+
   const mixed = shown({ ...base, kept: 150, first: end(900, 0), last: end(116, 9, "bbbb") });
   assert.match(
     mixed.text,
     /back to Day 19, .* before a reset or import, so missing ones are not counted here/,
   );
   assert.match(mixed.text, /rules changed along the way/);
-  assert.doesNotMatch(mixed.copied, /fallen behind/);
+  quiet(mixed);
   // Straight after a reset or import, the last line is still from the town before.
-  const reset = shown({ ...base, kept: 100, first: end(17, 0), last: end(116, 0) });
+  const before = { kept: 100, first: end(17, 0), last: end(900, 0) };
+  const reset = shown({ ...base, ...before, from: 116 });
   assert.match(reset.text, /Nothing yet since the latest reset or import/);
-  assert.doesNotMatch(reset.copied, /fallen behind/);
-  assert.match(shown({ ...base, kept: 0, first: null, last: null }).text, /Nothing yet/);
+  quiet(reset);
+  // A half-hour later that is no longer normal.
+  warns(shown({ ...base, ...before, from: 115 }), "1 half-hour");
+
+  // A new history is quiet until something should have been in it.
+  const none = { kept: 0, first: null, last: null };
+  for (const from of [null, 116]) {
+    const fresh = shown({ ...base, ...none, from });
+    assert.match(fresh.text, /Nothing yet\. It starts with the next half-hour lived$/);
+    quiet(fresh);
+  }
+  const never = shown({ ...base, ...none });
+  assert.match(never.text, /Nothing yet$/);
+  warns(never, "100 half-hours");
+
+  // The town can be saved again between the two reads, or even be reset.
+  const ahead = shown({ ...base, kept: 101, first: end(17), last: end(117) });
+  assert.match(ahead.text, /None missing$/);
+  quiet(ahead);
+  quiet(shown({ ...base, kept: 101, first: end(17), last: end(17, 10) }));
   for (const missing of [undefined, { unavailable: true }])
     assert.match(shown(missing).text, /Could not be read this time/);
   assert.match(shown(undefined, "sandbox").text, /Not kept at all/);

@@ -92,30 +92,35 @@
   function recording(town, history) {
     if (!history || history.unavailable)
       return { reach: "Could not be read this time. Everything else here was." };
-    const { world, kept, limit, first, last } = history;
-    if (!kept) return { reach: "Nothing yet. It starts with the next half-hour the town lives." };
-    const missing = last.tick - first.tick + 1 - kept,
-      behind = town.tick - last.tick,
-      one = first.world === last.world && missing >= 0,
-      current = last.world === world && behind >= 0;
-    const facts = [
-      kept + " of " + limit + " half-hours, back to " + when(first.tick),
-      one
-        ? (missing ? times(missing, "half-hour") : "None") + " missing"
-        : "That was before a reset or import, so missing ones are not counted here",
-    ];
-    if (one) facts[0] += " (" + num((last.tick - first.tick + 1) / DAY) + " days)";
-    if (!current) facts.push("Nothing yet since the latest reset or import");
-    if (first.rules !== last.rules) facts.push("The town’s rules changed along the way");
-    return {
-      reach: facts.join(". "),
-      warning:
-        current && behind
-          ? "Recording has fallen behind. The town’s latest " +
-            times(behind, "half-hour") +
-            " did not reach its history."
-          : "",
-    };
+    const { world, from, kept, limit, first, last } = history;
+    // Where this town's history has reached, or where it should have begun. It is
+    // read just after the town, so it can be ahead, even by a whole reset.
+    const reached = last?.world > world ? town.tick : last?.world === world ? last.tick : from,
+      behind = reached === null ? 0 : Math.max(0, town.tick - reached),
+      warning =
+        behind &&
+        "Recording is not working. The town’s latest " +
+          times(behind, "half-hour") +
+          " did not reach its history.";
+    const facts = [];
+    if (kept) {
+      const missing = last.tick - first.tick + 1 - kept,
+        one = first.world === last.world && missing >= 0;
+      facts.push(
+        times(kept, "half-hour") +
+          ", back to " +
+          when(first.tick) +
+          (one ? " (" + num((last.tick - first.tick + 1) / DAY) + " days)" : ""),
+        one
+          ? (missing ? times(missing, "half-hour") : "None") + " missing"
+          : "That was before a reset or import, so missing ones are not counted here",
+      );
+      if (kept >= limit) facts.push("Older ones are gone");
+      if (last.world < world) facts.push("Nothing yet since the latest reset or import");
+      if (first.rules !== last.rules) facts.push("The town’s rules changed along the way");
+    } else
+      facts.push("Nothing yet", ...(behind ? [] : ["It starts with the next half-hour lived"]));
+    return { reach: facts.join(". "), warning };
   }
 
   // How far back each kind of record goes. An empty list is never reported as a

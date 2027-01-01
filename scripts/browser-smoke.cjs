@@ -267,6 +267,7 @@ async function checkLiveObservatory(browser, base) {
   const end = (tick) => ({ world: 1, tick, at: snapshot.clockAsOf, rules: "fixture" });
   const history = (last) => ({
     world: 1,
+    from: 59,
     kept: last - 60 - 1,
     limit: 17280,
     first: end(60),
@@ -352,9 +353,9 @@ async function checkLiveObservatory(browser, base) {
     const coverage = page.locator("#coverage");
     assert.match(
       await coverage.innerText(),
-      /Moods, energy, places, activities and bonds\s+\d+ of 17280 half-hours, back to Day 2, .* 2 half-hours missing/,
+      /Moods, energy, places, activities and bonds\s+\d+ half-hours, back to Day 2, .* 2 half-hours missing/,
     );
-    assert.doesNotMatch(about, /fallen behind/);
+    assert.doesNotMatch(about, /not working/);
     await coverage.screenshot({ path: path.join(screenshots, "live-observatory-history.png") });
     // A town whose latest half-hours never reached its history says so at the top.
     snapshot.history = history(snapshot.town.tick - 3);
@@ -362,9 +363,20 @@ async function checkLiveObservatory(browser, base) {
     await compared(page);
     assert.match(
       await page.locator("#about .warning").innerText(),
-      /Recording has fallen behind.* latest 3 half-hours did not reach its history/,
+      /Recording is not working.* latest 3 half-hours did not reach its history/,
     );
     await page.screenshot({ path: path.join(screenshots, "live-observatory-behind.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator("#about .warning").scrollIntoViewIfNeeded();
+    assert(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      "The private page must not scroll sideways on a phone",
+    );
+    await page.screenshot({ path: path.join(screenshots, "live-observatory-behind-phone.png") });
+    await coverage.screenshot({
+      path: path.join(screenshots, "live-observatory-history-phone.png"),
+    });
+    await page.setViewportSize({ width: 1360, height: 900 });
     snapshot.history = history(snapshot.town.tick);
 
     // A late reply must not bring back a source that is no longer chosen.
