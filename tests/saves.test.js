@@ -162,6 +162,34 @@ test("published mood changes stay valid for every resident, kind of meeting and 
     }
 });
 
+// Saves and recorded history name what a neighbor was doing by these words.
+const activities = [
+  ["kneading dough", "testing a honey loaf", "packing warm rolls"],
+  ["casting a line", "watching kingfishers", "comparing river stones"],
+  ["planting bulbs", "watering seedlings", "saving seeds"],
+  ["sorting brass gears", "testing a contraption", "sketching blueprints"],
+  ["cataloguing books", "writing town history", "mending old pages"],
+  ["drawing a treasure map", "looking for lost buttons", "inventing a game"],
+  ["sleeping at home", "napping at home", "resting at home"],
+  ["tinkering by lamplight", "reading by lamplight", "mapping the moonlit square"],
+  ["taking a walk in the moonlight"],
+  ["sharing a dry corner", "browsing the market", "investigating the letter"],
+  ["watching fireflies", "holding a candle", "looking for the puppy", "looking for the kitten"],
+  ["strolling around", "watching the fountain", "drinking tea", "listening to conversation"],
+  ["skipping stones", "enjoying the water", "admiring flowers", "enjoying the fresh air"],
+  ["reading a book", "looking through old maps"],
+  ["stopping for an early tea", "starting the day", "stopping by for a warm roll"],
+  ["taking a lunch break", "looking for a friend", "taking some space"],
+  ["celebrating Founders’ Day", "out for a visit", "gathering in the square"],
+].flat();
+test("every published activity is still known by the same words", () => {
+  assert.deepEqual(
+    Object.keys(T.ACTIVITIES).sort(),
+    activities.sort(),
+    "Add a new activity to this list. Never reword or remove one",
+  );
+});
+
 test("published activities, event moments and held moods stay valid", () => {
   const outing = (id, loc, topic, tick = 20, extra = {}) => {
     const s = T.fresh();

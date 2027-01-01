@@ -36,8 +36,8 @@ Search by name instead of reading the large files end to end. Update this sectio
 
 **To add something, edit here.** Saved text and lists only grow; see the save rules below. Anything that changes a seeded town also needs new fingerprints.
 
-- **Event:** `EVENTS`, `eventActivities` and `special` in `engine.js`, and `specials` in `chronicle.js`. Events that start in the evening are also listed in `advanceEvents`. An event that is retired must still load, as the kitten does.
-- **Activity:** `destination`, `restChoice` or a resident's `work` list in `engine.js`, and `activityProp` in `app.js` to draw it. Rules compare some activity text exactly, so search for it first.
+- **Event:** `EVENTS`, `eventActivities` and `special` in `engine.js`, and `specials` in `chronicle.js`. What neighbors do during it is an activity of its own. Events that start in the evening are also listed in `advanceEvents`. An event that is retired must still load, as the kitten does.
+- **Activity:** its definition in `ACTIVITIES` in `engine.js`, and its text in the list in `tests/saves.test.js`. Free time picks up a `free` one by itself. Any other also needs a resident's `work` list or a rule that chooses it, such as `destination` or `restChoice`. `activityProp` in `app.js` draws it. The text is the permanent name, and some rules compare it exactly, so never reword one.
 - **Small talk topic:** `exchanges`, `followUps` and `writeChat` in `engine.js`.
 - **Argument topic:** `disputes` in `chronicle.js`. **Friendly moment:** `moments` in `engine.js`, with its headline at the same position in `titles` and optional spoken lines in `friendly`, both in `chronicle.js`.
 - **Mood effect of an encounter:** a new version in `responses`, named in `currentResponse`. **Other mood cause:** `influences` and `reasons` in `engine.js`, and `FEELINGS` in `guide.js`.
@@ -47,7 +47,7 @@ Search by name instead of reading the large files end to end. Update this sectio
 - **Observatory trend:** `view`, `compare` and `text` in `trends.js`, and `trendCharts` in `dev.js` to draw it, always with a table of the same numbers.
 - **Something to record each half-hour:** `write` and `read` in `history.js`, with the same change to "lines alone hold everything a town lived" in `tests/history.test.js`.
 - **Guide text:** `content` in `guide.js`; short tips are in `HELP` and `TIPS`.
-- **Resident:** not a small change. Saves and many lists depend on six residents in a fixed order; see F4 and F6 in `docs/technical-debt.md`.
+- **A resident's routine, habit or trait:** that resident's entry in `PEOPLE` in `engine.js`. Give a trait a name instead of checking a resident's number. **Another resident:** not a small change. Saves and many lists depend on six residents in a fixed order; see F4 and F6 in `docs/technical-debt.md`.
 
 ## Technical Director and handoffs
 - **Continuing work** ("Continue PR 12"): follow `docs/handoff.md`. The PR description holds the approved scope, status and next step; its short reading list replaces reading the full roadmap. Keep that description current and push at every meaningful step, so another platform can take over.
