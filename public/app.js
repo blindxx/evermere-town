@@ -979,10 +979,13 @@ function refreshHolds(target) {
       )
       .join("");
     $("devActivity").value = (choices.find((c) => c.activity === wanted) || choices[0]).activity;
-    $("devWho").textContent = PEOPLE[target].name;
-    $("devOther").innerHTML = PEOPLE.flatMap((p, i) =>
-      i === target ? [] : ['<option value="' + i + '">' + escape(p.name) + "</option>"],
-    ).join("");
+    // An event also changes the list, and must not change whom a bond is meant for.
+    if (target !== offeredTo) {
+      $("devWho").textContent = PEOPLE[target].name;
+      $("devOther").innerHTML = PEOPLE.flatMap((p, i) =>
+        i === target ? [] : ['<option value="' + i + '">' + escape(p.name) + "</option>"],
+      ).join("");
+    }
     offered = list;
     offeredTo = target;
     refreshSpots(target);
@@ -2043,8 +2046,13 @@ function initSandbox() {
       activity: $("devActivity").value,
       loc: $("devSpot").value,
     });
-  $("devRelease").onclick = () => action("release", { person: target() });
-  $("devReleaseAll").onclick = () => action("release", { person: null });
+  // Both buttons can go out of use with this. Keep the keyboard's place beside them.
+  const release = (person) => {
+    action("release", { person });
+    $("devHold").focus({ preventScroll: true });
+  };
+  $("devRelease").onclick = () => release(target());
+  $("devReleaseAll").onclick = () => release(null);
   $("devFeelings").onclick = () =>
     action("feelings", {
       person: target(),

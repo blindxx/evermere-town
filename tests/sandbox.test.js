@@ -814,10 +814,23 @@ test("a hold for an event ends with that event, even in the middle of a jump", (
     apply(s, { type: "time", hour: 12 }, now, held);
     assert.equal(s.event.id, "market");
     assert.deepEqual(Object.keys(held), ["1"]);
-    // Replacing the event ends it at once.
+    // Nor does one that starts in the half-hour when the first ends.
+    apply(s, { type: "time", hour: 6 }, now, held);
+    apply(s, { type: "forceEvent", event: "market" }, now, held);
     apply(s, browse, now, held);
-    apply(s, { type: "forceEvent", event: "puppy" }, now, held);
+    s.event.until = s.tick + 4;
+    s.plannedEvent = "market";
+    apply(s, { type: "advance", ticks: 2 }, now, held);
+    assert.deepEqual(Object.keys(held), ["1", "2"]);
+    apply(s, { type: "advance", ticks: 2 }, now, held);
+    assert.equal(s.event.until, s.tick + Town.eventById("market").ticks);
     assert.deepEqual(Object.keys(held), ["1"]);
+    // Replacing the event ends it at once.
+    for (const event of ["market", "puppy"]) {
+      apply(s, browse, now, held);
+      apply(s, { type: "forceEvent", event }, now, held);
+      assert.deepEqual(Object.keys(held), ["1"]);
+    }
   }));
 test("held neighbors still talk, meet, argue and gather like anyone else", () =>
   withRandom(seeded(3), () => {
@@ -1039,6 +1052,7 @@ onEverySandbox("the neighbor controls hold, release and set one neighbor", (page
   assert.equal(elem("devChoice").textContent, "");
   elem("devRelease").onclick();
   assert.match(elem("devHeld").textContent, /^Held: Finn \(/);
+  assert.equal(page.calls.focus.at(-1), "devHold");
   elem("devReleaseAll").onclick();
   assert.equal(elem("devHeld").textContent, "No one is held.");
 

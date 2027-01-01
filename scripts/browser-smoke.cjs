@@ -2319,10 +2319,37 @@ async function checkView(browser, base, width, height, scope) {
     await page.locator("#devBond").click();
     assert.match(await page.locator("#devChoice").textContent(), /Otto and Mara.*-60, Rivals/);
     assert.match(await page.locator("#devScores").textContent(), /Mood 10 · Energy 90.*Mara -60/);
+    // A half-hour leaves the lists alone, so one that is open stays open. An event changes
+    // the activities on offer, but never whom the bond is meant for.
+    const lists = ["#devActivity", "#devSpot", "#devOther"],
+      tag = (q) => page.locator(q).evaluate((el) => (el.firstElementChild.qaSame = true)),
+      kept = (q) => page.locator(q).evaluate((el) => el.firstElementChild.qaSame === true);
+    await page.evaluate(() => {
+      s.event = null;
+      refresh();
+    });
+    await Promise.all(lists.map(tag));
+    await page.evaluate(() => refresh());
+    for (const q of lists) assert(await kept(q), q + " was built again");
+    await page.locator("#devOther").selectOption("4");
+    await page.locator("#devCloseness").fill("50");
+    const offersMarket = () =>
+      page.locator("#devActivity").evaluate((el) => el.textContent.includes("browsing the market"));
+    for (const event of [{ id: "market", until: 1e6 }, null]) {
+      await page.evaluate((event) => {
+        s.event = event;
+        refresh();
+      }, event);
+      assert.equal(await offersMarket(), !!event);
+      assert.equal(await page.locator("#devOther").inputValue(), "4");
+      assert.equal(await page.locator("#devCloseness").inputValue(), "50");
+    }
+    await page.locator("#devCloseness").fill("");
     await page.locator("#devHeld").evaluate((el) => el.scrollIntoView({ block: "center" }));
     await page.screenshot({ path: path.join(screenshots, width + "-held.png") });
-    await page.locator("#devRelease").click();
+    await page.locator("#devRelease").press("Enter");
     assert.equal(await held.textContent(), "No one is held.");
+    assert(await page.locator("#devHold").evaluate((el) => el === document.activeElement));
     await page.locator("#devResident").selectOption("follow");
     await page.locator("#devRandom").uncheck();
     await page.locator("#devFirst").selectOption("0");

@@ -12,10 +12,12 @@
   function letGo(held, ended = () => true) {
     for (const i of Object.keys(held)) if (ended(held[i])) delete held[i];
   }
-  const eventOver = (town) => (hold) => !root.Town.canHappen(town, hold[1]);
+  const forAnEvent = ([, activity]) => root.Town.activityInfo(activity).kind === "event";
   function tick(town, held, staged = null) {
+    const { event } = town;
     root.Town.tick(town, staged, held);
-    letGo(held, eventOver(town));
+    // Another market straight after this one is still another event.
+    if (town.event !== event) letGo(held, forAnEvent);
   }
   function advanceClock(town, now, held = {}) {
     if (town.paused) return false;
@@ -209,7 +211,7 @@
         if (!T.EVENTS.some((e) => e.id === action.event)) throw Error("Unknown event.");
         town.lastEvent = 0;
         if (!T.introduce(town, action.event)) throw Error("Could not introduce event.");
-        letGo(held, eventOver(town));
+        letGo(held, forAnEvent);
         break;
       default:
         throw Error("Unknown sandbox action.");
