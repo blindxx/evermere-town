@@ -223,7 +223,7 @@
   function content(topic, T) {
     switch (topic) {
       case "welcome":
-        return '<h3>Welcome to Evermere</h3><p>Six neighbors live their own lives. Watch them work, make friends and chase ambitions. The live town catches up when you return.</p><h4>Explore the town</h4><ul><li>Select a resident on the map to follow them and see what they are doing. The page stays where it is. Choose the name after Following, or a card in Meet the neighbors, to open the full profile. Select the card again to collapse it. On phones, the Following line is in Town.</li><li>On phones, switch between Town, Residents, Events, News and Guide. Residents, Events and News keep the map, clock and event notice in view.</li><li>On desktop, read Around Evermere beside the map. On a quiet first morning, you may see a neighbor making progress on their own. The two speech bubbles mark a conversation. Select them for a short description, then choose Read in Around Evermere for every word. Scroll down to keep a smaller map in view while exploring Meet the neighbors, Town traditions and Small interventions. Scroll inside a panel to keep its title in sight.</li><li>Use the shortcuts to jump between sections. Hide them to enlarge the desktop mini map. Dev tools are available only in the sandbox.</li></ul><h4>The town clock</h4><p>At 1x, five real minutes equal half an hour in town. Owner access allows pause, 3x, 12x or step to control the shared clock. Sandbox controls affect only your local test town, saved in this browser. Reopen the same branch preview URL in the same browser to catch up unless paused. New pushes to that URL keep your save. In sandbox developer tools, Jump to next encounter advances up to one town day and saves the result. Resume the clock and wait for any elapsed-time catch-up to finish first.</p><p class="guide-note">Small strolls are visual; the resident profile shows their actual activity and location.</p>';
+        return '<h3>Welcome to Evermere</h3><p>Six neighbors live their own lives. Watch them work, make friends and chase ambitions. The live town catches up when you return.</p><h4>Explore the town</h4><ul><li>Select a resident on the map to follow them and see what they are doing. The page stays where it is. Choose the name after Following, or a card in Meet the neighbors, to open the full profile. Select the card again to collapse it. On phones, the Following line is in Town.</li><li>On phones, switch between Town, Residents, Events, News and Guide. Residents, Events and News keep the map, clock and event notice in view.</li><li>On desktop, read Around Evermere beside the map. On a quiet first morning, you may see a neighbor making progress on their own. The two speech bubbles mark a conversation. Select them for a short description, then choose Read in Around Evermere for every word. Scroll down to keep a smaller map in view while exploring Meet the neighbors, Town traditions and Small interventions. Scroll inside a panel to keep its title in sight.</li><li>Use the shortcuts to jump between sections. Hide them to enlarge the desktop mini map. Dev tools are available only in the sandbox.</li></ul><h4>The town clock</h4><p>At 1x, five real minutes equal half an hour in town. Owner access allows pause, 3x, 12x or step to control the shared clock. Sandbox controls affect only your local test town, saved in this browser. Reopen the same branch preview URL in the same browser to catch up unless paused. New pushes to that URL keep your save. In sandbox developer tools, Jump to next encounter advances up to one town day and saves the result. Resume the clock and wait for any elapsed-time catch-up to finish first.</p><h4>What neighbors show on the map</h4><p>Neighbors walk to a spot that suits what they are doing. Once there, many hold something that shows it, such as a fishing line at the dock, a watering can among the flower beds or the letter outside the library.</p><p>Now and then a small bubble shows beside one neighbor’s head. Dots mean a thought, a note means cheerful, a star proud and a scribble upset. Point to that neighbor or tap them while it shows to read what is behind a feeling.</p><p class="guide-note">Moving from spot to spot is only for show. The resident profile shows their actual activity and location.</p>';
       case "residents":
         return (
           '<h3>Meet the neighbors</h3><p>Each resident has a role, personality and goal. Routines, energy and friendships guide their choices.</p><div class="guide-residents">' +
@@ -484,6 +484,11 @@
     fatigue: [false, "Worn down by", "a tiring stretch"],
     dispute: [false, "Upset after", "an argument"],
   };
+  // What is behind a feeling that shows on the map, to follow an activity and a comma.
+  function felt(kind) {
+    const [, verb, cause] = FEELINGS[kind];
+    return verb.toLowerCase() + " " + cause;
+  }
   const MOOD_ORDER = ["Grumpy", "Uneasy", "Quiet", "Content", "Delighted"];
   // Why the resident feels this way now, from the recorded change behind the
   // current label. The dated account belongs to Personal memories.
@@ -622,6 +627,7 @@
     interaction,
     cueSummary,
     feeling,
+    felt,
     account,
     effects,
     pairHistory,

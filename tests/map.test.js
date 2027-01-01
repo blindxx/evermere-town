@@ -1,6 +1,8 @@
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const { openPage } = require("./support/page");
+require("../public/engine");
+require("../public/motion");
 
 // Every color, word and ellipse painted while something runs. The fake browser
 // gives the map and its scenery the same context, so both can be watched.
@@ -50,13 +52,13 @@ test("drawing changes nothing it is given, and the same frame always looks the s
     const met = state.positions.some((p) => p.meeting && !p.moving);
     if (!met && kept.length) continue;
     // Give the neighbors who are not meeting something to hold.
-    for (const [i, loc] of [
-      [1, "river"],
-      [2, "garden"],
-      [4, "library"],
+    for (const [i, activity] of [
+      [1, "casting a line"],
+      [2, "watering seedlings"],
+      [4, "holding a candle"],
     ]) {
-      state.town.people[i].loc = loc;
-      Object.assign(state.positions[i], { moving: false, meeting: null });
+      state.town.people[i].activity = activity;
+      Object.assign(state.positions[i], { moving: false, arrived: true, meeting: null });
     }
     kept.push(state);
   }
@@ -82,19 +84,132 @@ test("drawing changes nothing it is given, and the same frame always looks the s
             residents,
             selected: 2,
             hover: 4,
+            thoughts: [
+              { i: 1, kind: "thinking" },
+              { i: 4, kind: "proud" },
+            ],
             ring: { person: 2, age: 0.3 },
             time: 12345,
             darkness,
             reduced,
+            small: false,
             compass: true,
             routes: true,
           });
           const first = look(view);
+          // The scenery comes first on every frame, and only once.
+          assert.deepEqual([first[0][0], first[0].slice(2)], ["drawImage", [0, 0]]);
+          assert.equal(first.filter(([name]) => name === "drawImage").length, 1);
           look({ ...view, time: 99999, selected: 5, hover: -1, ring: null, compass: false });
           assert.deepEqual(look(view), first);
           pictures.add(JSON.stringify(first));
         }
   assert.equal(pictures.size, 24, "Each of these frames looks different");
+});
+// One neighbor alone on the map, doing this, with a way to change the frame.
+function alone() {
+  const page = openPage(),
+    { LOC, PEOPLE } = page.run("Town"),
+    { ctx, calls } = recorder(),
+    draw = page.run("TownMap").create(ctx);
+  return (i, activity, { position = {}, loc = "square", ...view } = {}) => {
+    const people = PEOPLE.map(() => ({ loc, activity })),
+      // The same spot whatever they do, so that only what they hold differs.
+      positions = page.run("TownMotion").create(
+        people.map(({ loc }) => ({ loc })),
+        LOC,
+      );
+    Object.assign(positions[i], position);
+    calls.length = 0;
+    draw({
+      town: { ...page.town(), people },
+      positions,
+      residents: [{ x: 500, y: 300, i }],
+      selected: -1,
+      hover: -1,
+      thoughts: [],
+      ring: null,
+      time: 1300,
+      darkness: 0,
+      reduced: false,
+      small: false,
+      compass: false,
+      routes: false,
+      ...view,
+    });
+    return [...calls];
+  };
+}
+// The colors set from one frame to the next, where they differ.
+const colors = (calls) =>
+  calls.filter(([name]) => /^(fill|stroke)Style$/.test(name)).map(([, color]) => color);
+test("gear follows the activity, whoever does it, and never shows on the way", () => {
+  const { ACTIVITIES } = globalThis.Town,
+    gear = openPage().run("TownMap").GEAR,
+    look = alone();
+  // A new activity needs something to hold, or a place here among those that need nothing.
+  const nothing = [
+    "sleeping at home",
+    "napping at home",
+    "resting at home",
+    "taking a walk in the moonlight",
+    "strolling around",
+    "watching the fountain",
+    "listening to conversation",
+    "enjoying the water",
+    "admiring flowers",
+    "enjoying the fresh air",
+    "starting the day",
+    "looking for a friend",
+    "taking some space",
+    "out for a visit",
+    "gathering in the square",
+  ];
+  assert.deepEqual([...Object.keys(gear), ...nothing].sort(), Object.keys(ACTIVITIES).sort());
+  const pictures = new Map();
+  for (const activity of [
+    ...Object.keys(ACTIVITIES),
+    "joining Tea at Three",
+    "exploring",
+    "constructor",
+  ])
+    for (const i of [0, 1, 3]) {
+      const plain = colors(look(i, "")),
+        seen = colors(look(i, activity)),
+        extra = seen.length - plain.length,
+        label = i + " " + activity;
+      assert.equal(extra > 0, Object.hasOwn(gear, activity), label);
+      if (!extra) assert.deepEqual(seen, plain, label);
+      // What is added is the same for everyone.
+      const from = plain.findIndex((color, n) => color !== seen[n]),
+        start = from < 0 ? plain.length : from,
+        held = seen.slice(start, start + extra).join();
+      if (pictures.has(activity)) assert.equal(held, pictures.get(activity), label);
+      pictures.set(activity, held);
+      const meeting = { side: 1, offset: 0, kind: "chat" };
+      for (const position of [{ moving: true }, { arrived: false }, { meeting }])
+        assert.deepEqual(look(i, activity, { position }), look(i, "", { position }), label);
+    }
+  // Otto at the river has Finn's line, and Finn at the same river only looks through a glass.
+  const line = "#e0684f";
+  assert(pictures.get("casting a line").includes(line));
+  assert(!pictures.get("watching kingfishers").includes(line));
+});
+test("a small bubble shows beside the neighbor it belongs to, larger on a small map", () => {
+  const look = alone(),
+    plain = look(2, "");
+  const bubble = (kind, more) => look(2, "", { thoughts: [{ i: 2, kind }], ...more });
+  const pictures = ["thinking", "glad", "proud", "upset"].map((kind) =>
+    JSON.stringify(bubble(kind)),
+  );
+  assert.equal(new Set([...pictures, JSON.stringify(plain)]).size, 5);
+  assert.deepEqual(look(2, "", { thoughts: [{ i: 3, kind: "glad" }] }), plain);
+  const size = (more) => bubble("glad", more).find(([name]) => name === "scale")[1];
+  assert(size({ small: true }) > size({ small: false }));
+  assert.deepEqual(
+    Object.values(globalThis.TownMotion.FELT).filter((k) => !/^(glad|proud|upset)$/.test(k)),
+    [],
+  );
 });
 test("the scenery is painted once, and the same way each time", () => {
   const page = openPage(),

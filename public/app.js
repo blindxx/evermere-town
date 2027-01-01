@@ -26,6 +26,9 @@ if (!sandboxMode)
     accessKey = sessionStorage.getItem(SESSION_KEY) || "";
   } catch {}
 const cues = TownMotion.encounterCues();
+// Nobody walks while the town is paused, so a new choice puts them in place at once.
+const sameChoices = (people, before) =>
+  people.every((a, i) => a.loc === before[i].loc && a.activity === before[i].activity);
 function cloudStatus(t) {
   $("saveStatus").textContent = t;
 }
@@ -92,7 +95,7 @@ async function request(action = null) {
         jump > 8 ||
         action?.type === "reset" ||
         action?.type === "import" ||
-        (data.town.paused && data.town.people.some((a, i) => a.loc !== s.people[i].loc))
+        (data.town.paused && !sameChoices(data.town.people, s.people))
       )
         positions = TownMotion.create(data.town.people, LOC);
       s = data.town;
@@ -211,7 +214,7 @@ function sandboxAction(type, fields = {}) {
     const previous = s,
       oldTick = s.tick,
       oldId = s.socialSeq ?? 0,
-      oldLoc = s.people.map((a) => a.loc);
+      before = s.people.map(({ loc, activity }) => ({ loc, activity }));
     s = TownSandbox.apply(s, { type, ...fields }, Date.now(), held);
     const seeking = type === "nextEncounter";
     const found = seeking && s.social?.find((e) => e.tick === s.tick && Town.isEncounter(e));
@@ -231,7 +234,7 @@ function sandboxAction(type, fields = {}) {
       type === "reset" ||
       s !== previous ||
       s.tick - oldTick > 8 ||
-      (s.paused && s.people.some((a, i) => a.loc !== oldLoc[i]))
+      (s.paused && !sameChoices(s.people, before))
     )
       positions = TownMotion.create(s.people, LOC);
     if (persistSandbox()) {
@@ -1021,7 +1024,9 @@ function refreshSpots(target) {
 }
 const returning = new Set();
 // Encounters whose bubbles are on the map right now, as last drawn.
-let talking = [];
+let talking = [],
+  // The same for the small bubbles beside one neighbor's head.
+  thoughts = [];
 // Every view describes a resident through this one function. It only reads.
 function activityAt(i) {
   const a = s.people[i],
@@ -1652,8 +1657,13 @@ let tip = null,
   returningFocus = false;
 function tipCopy() {
   if (tip.person !== undefined) {
-    const { activity, place } = activityAt(tip.person);
-    return [PEOPLE[tip.person].name, activity, activity.includes(place) ? "" : place];
+    const { activity, place } = activityAt(tip.person),
+      felt = thoughts.find((n) => n.i === tip.person && n.cause);
+    return [
+      PEOPLE[tip.person].name,
+      activity + (felt ? ", " + TownGuide.felt(felt.cause) : ""),
+      activity.includes(place) ? "" : place,
+    ];
   }
   const e = talking.find((e) => String(e.id) === tip.cue);
   return (
@@ -1814,12 +1824,7 @@ function drawEncounters() {
       group = active.filter((other) => other.loc === e.loc);
     const offset = group.indexOf(e) - (group.length - 1) / 2;
     const center = site.x + (positions[e.ids[0]].meeting?.offset || 0);
-    const left =
-      "calc(" +
-      center / 10 +
-      "% + " +
-      offset * (docked || isResidentMobile() || mobileView === "news" ? 27 : 6) +
-      "px)";
+    const left = "calc(" + center / 10 + "% + " + offset * (smallMap() ? 27 : 6) + "px)";
     const description =
       label + ": " + e.ids.map((i) => PEOPLE[i].name).join(" and ") + ", " + site.name;
     const id = "cue-" + e.id;
@@ -1854,6 +1859,16 @@ function drawEncounters() {
     if (!seen.has(button.id)) button.remove();
   markLive();
 }
+// Small bubbles are drawn on the map itself. The map tip also puts a feeling into words, and
+// screen readers hear it. Anywhere else, words that come and go would move the page.
+function updateThoughts() {
+  thoughts = cues.thoughts(s, positions, performance.now());
+  const felt = thoughts
+    .filter((n) => n.cause)
+    .map((n) => PEOPLE[n.i].name + ": " + TownGuide.felt(n.cause) + ".");
+  setText("feelingStatus", felt.join(" "));
+}
+const smallMap = () => docked || isResidentMobile() || mobileView === "news";
 // Moves the neighbors, then passes map.js everything this frame shows.
 function draw(t, dt) {
   const reduced = reducedMotion.matches;
@@ -1887,16 +1902,19 @@ function draw(t, dt) {
   // The tap ring lasts a second of real time, so it also plays while paused.
   const ringAge = ring ? (performance.now() - ring.start) / 1000 : 0;
   if (ringAge >= 1) ring = null;
+  updateThoughts();
   drawMap({
     town: s,
     positions,
     residents: displayPos,
     selected,
     hover,
+    thoughts,
     ring: ring && { person: ring.person, age: ringAge },
     time: visualTime,
     darkness,
     reduced,
+    small: smallMap(),
     compass: !docked && mobileView !== "news" && (!isResidentMobile() || mobileView === "town"),
     routes: sandboxMode && !toolsHidden && $("devRoutes").checked,
   });
@@ -2046,10 +2064,11 @@ function initSandbox() {
       activity: $("devActivity").value,
       loc: $("devSpot").value,
     });
-  // Both buttons can go out of use with this. Keep the keyboard's place beside them.
+  // Both buttons can go out of use with this. Keep the keyboard's place on the line that
+  // names who is held, where Enter does nothing.
   const release = (person) => {
     action("release", { person });
-    $("devHold").focus({ preventScroll: true });
+    $("devHeld").focus({ preventScroll: true });
   };
   $("devRelease").onclick = () => release(target());
   $("devReleaseAll").onclick = () => release(null);
