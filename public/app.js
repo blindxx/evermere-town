@@ -147,7 +147,7 @@ function sandboxSaveStatus(status) {
         : "Sandbox - local save pending",
   );
 }
-// A copy exists only once the new town has been saved, and only if there was room.
+// There is a copy only if there was room for it.
 const unreadable = () =>
   "Local save was unreadable. Started a fresh sandbox." +
   (sandboxStore.kept() ? " The old save can be downloaded below." : "");
@@ -158,9 +158,12 @@ function adoptSandboxSnapshot(result) {
   positions = TownMotion.create(s.people, LOC);
   refresh();
   if (result.status !== "invalid") return;
-  // Save now instead of with the next half-hour, so the copy offered is this one.
-  sandboxSaveStatus(sandboxStore.save(s).status);
-  $("devKept").hidden = !sandboxStore.kept();
+  // Copy it now, so the download is this one. Leave the save itself to the next
+  // half-hour or button: a newer version in another tab may still be using it.
+  sandboxStore.keep();
+  const kept = !!sandboxStore.kept();
+  sandboxSaveStatus(kept ? "pending" : "unavailable");
+  $("devKept").hidden = !kept;
   $("devStatus").textContent = unreadable();
 }
 function syncSandbox() {

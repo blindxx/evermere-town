@@ -73,7 +73,7 @@ Vercel preview deployments open sandbox mode at the root automatically. The buil
 
 A score less than one point outside the range counts as within it.
 
-Choose a neighbor or a pair under **Show** to see only theirs. **Copy report** copies the same facts as text, with Trends for the chosen days: 41,000 to 50,000 characters for everyone and 12,000 to 24,000 for one neighbor. It is cut short at 50,000, so a long comparison of everyone can lose the last lines of small talk. It never holds a key or the save itself.
+Choose a neighbor or a pair under **Show** to see only theirs. **Copy report** copies the same facts as text, with Trends for the chosen days: 41,000 to 50,000 characters for everyone and 12,000 to 25,000 for one neighbor. It is cut short at 50,000, so a long report for everyone can lose its last sections. It never holds a key or the save itself.
 
 The same report runs in a terminal, for a simulated town or an exported file. It takes no key:
 

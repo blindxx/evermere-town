@@ -158,6 +158,16 @@
         return { status: "unavailable", changed: false };
       }
     }
+    // Another version may still read what this one cannot, so copy it before a new town
+    // replaces it. Without room for a copy, saving stops and the old save stays.
+    function keep() {
+      try {
+        storage.setItem(keptKey, raw);
+        unreadable = false;
+      } catch {
+        enabled = false;
+      }
+    }
     function save(town) {
       if (!enabled) return { status: "unavailable", changed: false };
       // Avoid overwriting a newer snapshot already written by another tab.
@@ -165,12 +175,10 @@
       if (latest.changed || latest.status === "unavailable") return latest;
       try {
         const next = JSON.stringify(town);
-        // Another version may still read what this one cannot. Without room for a
-        // copy, this fails and leaves the old save where it is.
-        if (unreadable) storage.setItem(keptKey, raw);
+        if (unreadable) keep();
+        if (!enabled) return { status: "unavailable", changed: false };
         if (next !== raw) storage.setItem(key, next);
         raw = next;
-        unreadable = false;
         return { status: "saved", changed: false };
       } catch {
         enabled = false;
@@ -185,7 +193,7 @@
         return null;
       }
     }
-    return { key, sync, save, kept };
+    return { key, sync, save, keep, kept };
   }
   const api = { pendingTicks, advanceClock, apply, openLocalStore };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

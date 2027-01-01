@@ -431,7 +431,7 @@ test("the sandbox page offers a save it could not read as a download", () => {
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), [
     ["not a town", "Evermere-sandbox-unreadable.json"],
   ]);
-  // The same when another tab writes one while this page is open: the page says so and
+  // The same when another tab writes one while a page is open: the page says so and
   // offers that save, whatever it was doing when it noticed.
   const noticed = [
     "advanceSandbox(true)",
@@ -441,15 +441,29 @@ test("the sandbox page offers a save it could not read as a download", () => {
     "advanceSandbox(true);advanceSandbox(true)",
   ];
   noticed.forEach((code, i) => {
-    data.set("evermere.sandbox.v1:branch", "from another tab " + i);
-    page.elem("devStatus").textContent = "";
-    page.run(code);
-    assert.match(page.elem("devStatus").textContent, /unreadable.*downloaded below/, code);
-    assert.match(page.elem("saveStatus").textContent, /saved locally/, code);
-    assert.equal(data.get("evermere.sandbox.v1:branch:unreadable"), "from another tab " + i);
-    assert.equal(page.elem("devKept").hidden, false);
-    assert.equal(page.town().tick, 16);
-    assert.equal(Town.valid(JSON.parse(data.get("evermere.sandbox.v1:branch"))), true);
+    const key = "evermere.sandbox.v1:tab" + i,
+      tab = openPage({
+        scope: "tab" + i,
+        now: () => 1700000000000,
+        localStorage: { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) },
+      });
+    assert.equal(tab.elem("devKept").hidden, true);
+    for (const written of ["from another tab", "and again"]) {
+      data.set(key, written);
+      tab.elem("devStatus").textContent = "";
+      tab.run(code);
+      assert.match(tab.elem("devStatus").textContent, /unreadable.*downloaded below/, code);
+      assert.match(tab.elem("saveStatus").textContent, /save pending/, code);
+      assert.equal(data.get(key + ":unreadable"), written);
+      assert.equal(tab.elem("devKept").hidden, false);
+      assert.equal(tab.town().tick, 16);
+      // The other tab may be a newer version that is still using its town.
+      assert.equal(data.get(key), written);
+    }
+    tab.run('sandboxAction("step")');
+    assert.equal(JSON.parse(data.get(key)).tick, 17);
+    assert.match(tab.elem("saveStatus").textContent, /saved locally/);
+    assert.equal(data.get(key + ":unreadable"), "and again");
   });
   // With no room for a copy, nothing promises one.
   const full = openPage({
@@ -464,6 +478,7 @@ test("the sandbox page offers a save it could not read as a download", () => {
   });
   assert.match(full.elem("devStatus").textContent, /Started a fresh sandbox\.$/);
   assert.equal(full.elem("devKept").hidden, true);
+  assert.match(full.elem("saveStatus").textContent, /saving unavailable/);
   const usual = openPage({
     scope: "other",
     now: () => 1700000000000,

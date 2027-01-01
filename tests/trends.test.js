@@ -319,6 +319,21 @@ test("two periods are compared for every 24 hours recorded", () => {
     [named(places, "Whisperbank").now, named(places, "At home").now],
     ["100%", "0%"],
   );
+  // Copied places are never left out, not even one that a neighbor saw just once.
+  const visit = on(lines, 9)[0],
+    once = lines.map((line) => ({
+      ...line,
+      people: line.people.map((a) => ({
+        ...a,
+        loc: line === visit && a === line.people[0] ? "garden" : "river",
+      })),
+    }));
+  assert.match(
+    Trends.text(Trends.view(once, { from: 9, to: 14 }), Trends.view(once, { from: 6, to: 8 })).join(
+      "\n",
+    ),
+    /\n- Sunpatch Garden: 0\.1%, before 0% \(\+0\.1\)\n/,
+  );
   // Too little of either period is said, not stretched into a daily number.
   const short = Trends.view(lines.slice(0, 20), { from: 1, to: 1 });
   assert.equal(Trends.compare(now, short), null);
@@ -328,11 +343,12 @@ test("two periods are compared for every 24 hours recorded", () => {
   assert.match(Trends.compareNotes(now, none).join(), /No half-hours are recorded for Day 40 to/);
   const copied = Trends.text(now, before).join("\n");
   assert.match(copied, /compared with Day 6 to Day 8[^]*Arguments: /);
-  // The copied text counts the smallest activities instead of listing them.
+  // The smallest activities are counted instead of listed.
+  const against = copied.slice(copied.indexOf("## Trends compared with"));
   const all = named(groups, "Share of time by activity").rows,
     [, listed, more] =
       /### Share of time by activity\n(- sleeping at home: [^]*)\n- and (\d+) more, each under 1% in both periods\n/.exec(
-        copied.slice(copied.indexOf("## Trends compared with")),
+        against,
       );
   assert.equal(listed.split("\n").length + +more, all.length);
   for (const r of all)
