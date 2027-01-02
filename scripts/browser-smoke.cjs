@@ -1011,47 +1011,60 @@ async function checkMap(browser, base, width, height, reducedMotion) {
       await page.waitForFunction(() => !document.body.classList.contains("desktop-map-docked"));
       await settle();
     }
-    // Two pairs at one place: the bubbles stay clear of each other, and each points at its pair.
-    const pairs = async (label) => {
-      await page.evaluate(() => {
+    // Pairs at one place: the bubbles stay clear of each other, and each points at its pair.
+    const pairs = async (label, count) => {
+      await page.evaluate((count) => {
         action("reset", { confirm: true });
         action("stageEncounter", { kind: "dispute", first: 0, second: 1, loc: "inn" });
         const first = s.social.at(-1);
-        s.social = [first, { ...first, id: first.id + 1, kind: "moment", ids: [3, 4] }];
-        s.people.forEach((a, i) => (a.loc = [0, 1, 3, 4].includes(i) ? "inn" : "river"));
+        const all = [
+          first,
+          { ...first, id: first.id + 1, kind: "moment", ids: [3, 4] },
+          { ...first, id: first.id + 2, kind: "repair", ids: [2, 5] },
+        ];
+        s.social = all.slice(0, count);
+        // Nobody else may start talking there.
+        s.chats = [];
+        const there = s.social.flatMap((e) => e.ids);
+        s.people.forEach((a, i) => (a.loc = there.includes(i) ? "inn" : "river"));
         // Start them there, because a walk across town can take longer than the wait below.
         positions = TownMotion.create(s.people, Town.LOC);
         cues.clear();
         cues.observe(s, s.tick - 1, first.id - 1);
-      });
-      await page.waitForFunction(() => talking.length === 2, null, { timeout: 25000 });
+      }, count);
+      await page.waitForFunction((count) => talking.length === count, count, { timeout: 25000 });
       await settle();
       const seen = await page.evaluate(() => {
         const map = document.querySelector("#map").getBoundingClientRect();
         return talking.map((e) => {
           const cue = document.querySelector("#cue-" + e.id),
             { left, right } = cue.getBoundingClientRect(),
-            // A border, then the tail, which is 11 pixels across.
-            tail = left + 2 + parseFloat(getComputedStyle(cue, "::after").left) + 5.5,
+            // The tail is a square of 11 pixels, turned so that one corner is the tip.
+            turned = new DOMMatrix(getComputedStyle(cue, "::after").transform),
+            tail = (left + right) / 2 + turned.transformPoint({ x: 5.5, y: 5.5 }).x,
             [a, b] = e.ids.map((i) => positions[i].x);
           return { left, right, tail, pair: map.left + ((a + b) / 2000) * map.width };
         });
       });
-      const [one, two] = seen.sort((a, b) => a.left - b.left);
-      assert(one.right <= two.left + 0.5, label + ": bubbles overlap " + JSON.stringify(seen));
+      seen.sort((a, b) => a.left - b.left);
+      for (const [k, { left }] of seen.entries())
+        assert(!k || seen[k - 1].right <= left + 0.5, label + ": overlap " + JSON.stringify(seen));
       for (const { tail, pair } of seen)
         assert(Math.abs(tail - pair) < 3, label + ": a tail is off " + JSON.stringify(seen));
       await page.screenshot({
-        path: path.join(screenshots, width + "-" + label.replace(" ", "-") + "-two-pairs.png"),
+        path: path.join(
+          screenshots,
+          [width, label.replace(" ", "-"), count, "pairs.png"].join("-"),
+        ),
       });
       await page.evaluate(() => cues.clear());
       await settle();
     };
     if (phone) await page.locator('[data-mobile-tab="town"]').tap();
-    await pairs("full map");
+    for (const count of [2, 3]) await pairs("full map", count);
     if (phone) {
       await page.locator('[data-mobile-tab="residents"]').tap();
-      await pairs("mini map");
+      for (const count of [2, 3]) await pairs("mini map", count);
       await page.locator('[data-mobile-tab="town"]').tap();
     }
     // One real encounter, described the same way everywhere until it ends.
@@ -1526,7 +1539,11 @@ async function checkView(browser, base, width, height, scope) {
         "rgba(0, 0, 0, 0)",
       );
       // Tap Finn on the rendered map, outdoors. Return to Mara for the profile checks below.
-      await page.evaluate(() => action("move", { person: 1, loc: "square" }));
+      // Start Finn there, because a slow machine could tap where he was a moment ago.
+      await page.evaluate(() => {
+        action("move", { person: 1, loc: "square" });
+        positions = TownMotion.create(s.people, Town.LOC);
+      });
       await page.waitForFunction(() => displayPos.some((p) => p.i === 1));
       const point = await map.evaluate((el) => {
         const p = displayPos.find((p) => p.i === 1),

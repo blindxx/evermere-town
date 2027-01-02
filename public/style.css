@@ -2675,11 +2675,12 @@ footer button[hidden] {
   outline: 3px solid #fff;
   box-shadow: 0 0 0 5px #2f4839;
 }
-/* A bubble sits over its pair. Where two pairs talk at one place and the map is small, each
-   moves aside only as far as the other needs, and its tail stays with its pair. Pairs stand
-   6.6% of the map apart, which is PAIR_GAP. */
+/* A bubble sits over its pair. Where pairs talk at one place and the map is small, each moves
+   aside only as far as the others need, and its tail swings round to point at its pair. Pairs
+   stand 6.6% of the map apart, which is PAIR_GAP. */
 .map-cue {
   --cue-width: 44px;
+  --cue-height: 35px;
   position: absolute;
   left: calc(var(--cue-x) + var(--cue-pair) * max(0px, var(--cue-width) + 2px - 6.6%));
   pointer-events: auto;
@@ -2688,7 +2689,7 @@ footer button[hidden] {
   place-items: center;
   padding: 0;
   width: var(--cue-width);
-  height: 35px;
+  height: var(--cue-height);
   border-radius: 16px;
   background: var(--cue-paper);
   color: var(--cue-ink);
@@ -2702,17 +2703,21 @@ footer button[hidden] {
   content: "";
   position: absolute;
   bottom: -6px;
-  left: clamp(
-    3px,
-    50% - 5.5px - var(--cue-pair) * max(0px, var(--cue-width) + 2px - 6.6cqw),
-    100% - 14px
-  );
   width: 9px;
   height: 9px;
   transform: rotate(45deg);
   background: inherit;
   border: solid currentColor;
   border-width: 0 2px 2px 0;
+}
+@supports (transform: rotate(atan2(1cqw, 1px))) {
+  .map-cue::after {
+    /* From the middle of the bubble to the middle of its tail. The tip is 8 pixels further. */
+    --reach: calc(var(--cue-height) / 2 - 1.5px);
+    --aside: calc(var(--cue-pair) * max(0px, var(--cue-width) + 2px - 6.6cqw));
+    transform: translateY(calc(-1 * var(--reach))) rotate(atan2(var(--aside), var(--reach) + 8px))
+      translateY(var(--reach)) rotate(45deg);
+  }
 }
 .map-cue:hover,
 .map-cue:focus-visible {
@@ -3031,7 +3036,7 @@ footer button[hidden] {
   }
   .map-cue {
     --cue-width: 33px;
-    height: 30px;
+    --cue-height: 30px;
     font-size: 17px;
   }
   .map-tip {
@@ -3052,7 +3057,7 @@ footer button[hidden] {
 }
 body.desktop-map-docked .map-cue {
   --cue-width: 32px;
-  height: 29px;
+  --cue-height: 29px;
   font-size: 16px;
 }
 .pair-toggle {
