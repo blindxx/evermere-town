@@ -589,7 +589,7 @@ test("a door stands open while someone awake is inside, and closes for sleep", (
   assert.deepEqual(step(4), [1, 6]);
   assert.deepEqual(step(13), [0, 10]);
 });
-test("windows shine where someone is awake, and the inn turns to candles when its lamps fail", () => {
+test("windows shine where someone is awake, or show candles there when the town loses power", () => {
   const { BUILDINGS } = globalThis.TownMotion;
   // How strongly the windows of each building are lit, both the same.
   const light = (people, view) => {
@@ -620,20 +620,32 @@ test("windows shine where someone is awake, and the inn turns to candles when it
     { loc: "home2", activity: "sleeping at home" },
   ];
   assert.deepEqual(shining(people).sort(), ["inn", "workshop"]);
-  // The flames in the inn's windows, and the windows that are dark.
-  const inn = (view) => {
-    const calls = indoors(people, { darkness: 0.32, ...view });
-    return ["#ff9d2e", "#2b3338"].map((color) => shapes(calls, color).length);
+  // The buildings with a dark pane, and those with a flame, in both windows.
+  const outage = (view) => {
+    const calls = indoors(people, { darkness: 0.32, event: "power", ...view });
+    return ["#2b3338", "#ff9d2e"].map((color) => {
+      const drawn = shapes(calls, color),
+        found = Object.entries(BUILDINGS).flatMap(([loc, { x, y, size }]) =>
+          [-25, 28].every((side) =>
+            drawn.some(
+              (one) =>
+                Math.abs(one.x - (x + side * size)) < 1 && Math.abs(one.y - (y - 15 * size)) < 3,
+            ),
+          )
+            ? [loc]
+            : [],
+        );
+      assert.equal(drawn.length, 2 * found.length);
+      return found.sort();
+    });
   };
-  assert.deepEqual(inn(), [0, 0]);
-  assert.deepEqual(shining(people, { event: "power" }), ["workshop"]);
-  assert.deepEqual(inn({ event: "fireflies" }), [0, 0]);
-  assert.deepEqual(inn({ event: "power" }), [2, 2]);
-  assert.deepEqual(
-    inn({ event: "power", darkness: 0 }),
-    [2, 2],
-    "The sandbox can start it at noon",
-  );
+  const all = Object.keys(BUILDINGS).sort();
+  for (const event of [null, "fireflies"]) assert.deepEqual(outage({ event }), [[], []]);
+  // Nobody lights a candle in their sleep.
+  assert.deepEqual(outage(), [all, ["inn", "workshop"]]);
+  assert.deepEqual(outage({ darkness: 0 }), [all, ["inn", "workshop"]], "Even at noon");
+  const electric = (event) => shapes(indoors(people, { darkness: 0.32, event }), "#f9d889").length;
+  assert.deepEqual([electric(null), electric("power")], [2 * all.length, 0]);
   // The flame moves, unless someone asked for less motion.
   const flame = (view) =>
     JSON.stringify(shapes(indoors(people, { darkness: 0.32, event: "power", ...view }), "#ff9d2e"));
@@ -642,9 +654,10 @@ test("windows shine where someone is awake, and the inn turns to candles when it
   // An open door lets the light out.
   const glow = (people) => shapes(indoors(people, { darkness: 0.32 }), "#f9d88970").length;
   assert.deepEqual([glow(people), glow([people[1]])], [1, 0]);
-  // Nobody is there to light one, so the windows stay dark.
+  // Someone awake at home has candles too, and a place everyone left goes dark.
   people[1].loc = "square";
-  assert.deepEqual(inn({ event: "power" }), [0, 2]);
+  people[2].activity = "resting at home";
+  assert.deepEqual(outage(), [all, ["home2", "workshop"]]);
 });
 test("someone inside is not drawn, but their name, feeling and sleep show over the roof", () => {
   const coat = globalThis.Town.PEOPLE[0].color,

@@ -687,14 +687,13 @@
     const { inside, front } = whoIsAt(loc, town, positions);
     return [...inside, ...front].some((i) => !ASLEEP.has(town.people[i].activity));
   }
-  const byCandle = (loc, town) => loc === "inn" && town.event?.id === "power";
+  const powerOut = (town) => town.event?.id === "power";
   // A building's windows shine while it is in use, and the others keep a faint glow.
   function nightLights(c, view) {
     const { town, time: t, darkness: night } = view;
     if (night <= 0.025) return;
     c.save();
-    for (const [loc, { x, y, size: k }] of Object.entries(BUILDINGS)) {
-      if (byCandle(loc, town)) continue;
+    for (const [loc, { x, y, size: k }] of powerOut(town) ? [] : Object.entries(BUILDINGS)) {
       const lit = inUse(loc, view);
       c.globalAlpha = Math.min(0.8, night * 2.4) * (lit ? 1 : 0.3);
       for (const wx of [-25, 28]) {
@@ -710,23 +709,29 @@
       ellipse(c, x, y, 1.2 + Math.sin(t * 0.004 + i) * 0.65, 1.3, "#fff0a2aa");
     }
   }
-  // When the inn's lamps go out its windows turn dark, at any hour, until someone there lights
-  // a candle in each.
+  // When the town loses power every window turns dark, at any hour. A building in use has a
+  // candle in each.
   function candlelight(c, view) {
-    if (!byCandle("inn", view.town)) return;
-    const { x, y, size: k } = BUILDINGS.inn,
-      lit = inUse("inn", view);
-    for (const wx of [-25, 28]) {
-      const px = x + wx * k,
-        py = y - 15 * k,
-        t = view.reduced ? 0 : view.time;
-      round(c, px - 5.5 * k, py - 6.5 * k, 11 * k, 13 * k, 2, "#2b3338");
-      if (!lit) continue;
-      const flicker = Math.sin(t * 0.009 + wx) * 0.6 + Math.sin(t * 0.023 + wx * 2) * 0.4;
-      ellipse(c, px, py, 21 + flicker * 3, 20 + flicker * 3, "#ffb84a30");
-      ellipse(c, px, py, 12 + flicker * 2, 12 + flicker * 2, "#ffc45c50");
-      ellipse(c, px + flicker * 0.5, py + 1, 2.6, 5.4 + flicker * 1.1, "#ff9d2e");
-      ellipse(c, px + flicker * 0.4, py + 2.4, 1.3, 2.8 + flicker * 0.6, "#fff3c0");
+    if (!powerOut(view.town)) return;
+    const t = view.reduced ? 0 : view.time;
+    for (const [loc, { x, y, size: k }] of Object.entries(BUILDINGS)) {
+      const lit = inUse(loc, view);
+      for (const wx of [-25, 28]) {
+        const px = x + wx * k,
+          py = y - 15 * k;
+        round(c, px - 5.5 * k, py - 6.5 * k, 11 * k, 13 * k, 2, "#2b3338");
+        if (!lit) continue;
+        // No two flames move together. A cottage's is a little large for its window, so that
+        // it can be seen on a phone.
+        const flicker = Math.sin(t * 0.009 + px) * 0.6 + Math.sin(t * 0.023 + px * 2) * 0.4,
+          size = Math.max(0.8, k),
+          at = (aside, down, w, h, color) =>
+            ellipse(c, px + aside, py + down, w * size, h * size, color);
+        at(0, 0, 22 + flicker * 3, 21 + flicker * 3, "#ffb84a30");
+        at(0, 0, 13 + flicker * 2, 13 + flicker * 2, "#ffc45c50");
+        at(flicker * 0.5, 1, 2.8, 5.8 + flicker * 1.1, "#ff9d2e");
+        at(flicker * 0.4, 2.4, 1.4, 3 + flicker * 0.6, "#fff3c0");
+      }
     }
   }
   // What a neighbor can hold. Each is drawn as if they stood at 0, 0 and faced right, with

@@ -323,7 +323,7 @@
       ticks: 4,
       icon: "🕯",
       name: "Lights go out",
-      desc: "The inn's lamps go dark. The neighbors gather by candlelight.",
+      desc: "The whole town loses power. Neighbors light candles and gather at the inn.",
     },
     {
       id: "puppy",
