@@ -740,6 +740,17 @@
     ellipse(c, x, y, r, r, "#ffe08a30");
     ellipse(c, x, y, r * 0.6, r * 0.6, "#ffe08a48");
   };
+  const kite = (c, x, y, sway) => {
+    const [top, right, foot, left] = [
+      [x, y - 11],
+      [x + 7, y - 1],
+      [x, y + 9],
+      [x - 7, y - 1],
+    ];
+    line(c, [foot, [x - 3 + sway, y + 15], [x + 2 - sway, y + 21]], "#7fa7c4", 1.4);
+    path(c, [top, right, foot, left], "#e0684f", "#8b3a2c", 0.9);
+    path(c, [top, right, foot], "#f2c14e");
+  };
   const ITEMS = {
     dough(c, sway) {
       ellipse(c, 12, -8, 7 + sway * 0.5, 4.5 - sway * 0.4, "#f6e8cb", "#b59b72");
@@ -755,6 +766,27 @@
     bun(c, sway) {
       ellipse(c, 11, -12 + sway, 4.5, 3.4, "#e5ba70", "#96724b");
       ellipse(c, 10, -13 + sway, 1.8, 0.9, "#f6e0a8");
+    },
+    tray(c, sway, t) {
+      for (const x of [10, 18]) {
+        const rise = (t * 0.0005 + x / 16) % 1;
+        ellipse(c, x, -14 - rise * 10, 1.3, 2, "rgba(255,255,255," + (1 - rise) + ")");
+        ellipse(c, x, -9, 4.4, 3, "#e5ba70", "#96724b");
+      }
+      line(c, pts(4, -5, 24, -5), "#8a643c", 2.5);
+    },
+    birds(c, sway, t) {
+      for (const [x, y] of [...pts(14, 4, 22, 7), [26, 3]]) ellipse(c, x, y, 0.9, 0.7, "#f6e4b8");
+      for (const [x, y, way] of [
+        [17, 3, 1],
+        [30, 6, -1],
+      ]) {
+        const peck = y - 6 + Math.max(0, Math.sin(t * 0.004 + x)) * 3;
+        line(c, pts(x - way * 3, y - 3, x - way * 7, y - 4.5), "#6d5543", 1.6);
+        ellipse(c, x, y - 3, 3.8, 2.7, "#94775d", "#6d5543", 0.6);
+        line(c, pts(x + way * 5, peck, x + way * 7, peck + 0.5), "#e0a03c", 1.3);
+        ellipse(c, x + way * 3.4, peck, 2.1, 2, "#6d5543");
+      }
     },
     cup(c, sway, t) {
       for (const k of [0, 1]) {
@@ -790,6 +822,46 @@
           ellipse(c, x, y, 2 + age * 4, 1 + age * 1.6, "#0000", "#f3fbf6cc", 1.2);
       });
     },
+    net(c, sway) {
+      const top = [5, 11, 17, 23],
+        foot = [8, 12, 16, 20];
+      for (const k of [0, 1, 2]) {
+        line(c, pts(top[k], -13, foot[k + 1] + sway * 0.4, 3), "#8a7750", 1);
+        line(c, pts(top[k + 1], -13, foot[k] + sway * 0.4, 3), "#8a7750", 1);
+      }
+      line(c, pts(4, -13, 24, -13), "#6f5f40", 1.5);
+      for (const x of [5, 14, 23]) ellipse(c, x, -13, 2, 2, "#d9764f");
+    },
+    carving(c, sway) {
+      path(c, [[16, -10], ...pts(21, -13, 21, -7)], "#c99a63", "#7a5a38", 0.9);
+      ellipse(c, 12, -10, 5.5, 3, "#c99a63", "#7a5a38");
+      ellipse(c, 8.8, -10.5, 0.8, 0.8, "#4d3a26");
+      line(c, pts(8 + sway, -17, 14 + sway, -14), "#b9c4c6", 1.8);
+    },
+    boat(c, sway, t, y) {
+      // On the water from the bank. No open water is in reach from the dock, so it stays in hand.
+      const afloat = y > 515 && y < 545,
+        [u, v] = afloat ? [24 + Math.sin(t * 0.0009) * 3, 26 + sway * 0.4] : [13, -9];
+      if (afloat) ellipse(c, u, v + 2, 9, 2.5, "#0000", "#f3fbf6cc", 1.2);
+      path(c, [[u, v - 10], ...pts(u + 4, v - 2, u - 4, v - 2)], "#fffdf4", "#8b979c", 0.8);
+      path(
+        c,
+        [...pts(u - 8, v - 3, u + 8, v - 3), ...pts(u + 4, v + 2, u - 4, v + 2)],
+        "#fffdf4",
+        "#8b979c",
+        0.8,
+      );
+    },
+    posy(c, sway) {
+      for (const [x, y, color] of [
+        [8, -17, "#f2c14e"],
+        [17, -16, "#d98aa8"],
+        [12.5, -20, "#8f9fd6"],
+      ]) {
+        line(c, pts(11, -7, x + sway * 0.3, y), "#698d4b", 1.3);
+        ellipse(c, x + sway * 0.3, y, 3, 3, color, "#fff6df", 0.8);
+      }
+    },
     trowel(c, sway) {
       line(c, pts(10, -9 + sway, 14, -3 + sway), "#8a5f3a", 3);
       path(c, [...pts(12, -4 + sway, 17, -4 + sway), [17, 4 + sway]], "#a9b6b8", "#5f6d70");
@@ -806,6 +878,46 @@
       ellipse(c, 11.5, -10, 2.4, 2.4, "#e2ac56");
       line(c, pts(11.5, -8, 11.5, -5), "#698d4b", 1.3);
     },
+    boot(c, sway) {
+      const tip = 12 + sway * 0.4;
+      line(c, pts(11.5, -11, tip, -20), "#698d4b", 1.6);
+      for (const x of [-2.8, 2.8]) ellipse(c, tip + x, -20, 3, 1.8, "#7fa35a", "#55773b", 0.6);
+      path(
+        c,
+        [...pts(7, -12, 15, -12), ...pts(15, -5, 22, -3), ...pts(22, 2, 7, 2)],
+        "#8a5f3a",
+        "#55402b",
+      );
+    },
+    moonflower(c, sway) {
+      line(c, pts(17, 6, 16, -7), "#5f8a5a", 1.8);
+      ellipse(c, 20, -1, 3.4, 1.8, "#7fa35a");
+      glow(c, 16, -10, 10);
+      for (let k = 0; k < 5; k++) {
+        const a = (k * Math.PI * 2) / 5 + sway * 0.05;
+        ellipse(c, 16 + Math.cos(a) * 3.6, -10 + Math.sin(a) * 3.6, 2.6, 2.6, "#fbf9ff");
+      }
+      ellipse(c, 16, -10, 1.8, 1.8, "#f2d98a");
+    },
+    butterflies(c, sway, t) {
+      ["#f0b45c", "#dd8f9f", "#f6e7a6"].forEach((color, k) => {
+        const x = 18 + Math.sin(t * 0.0012 + k * 2.1) * 11,
+          y = -17 + Math.cos(t * 0.0016 + k * 1.7) * 9,
+          wing = 1.2 + Math.abs(Math.sin(t * 0.015 + k)) * 2.4;
+        for (const way of [-1, 1]) ellipse(c, x + way * wing, y, wing, 2.5, color, "#7a5a4a", 0.5);
+      });
+    },
+    tinbird(c, sway, t) {
+      const key = 0.7 + Math.abs(Math.cos(t * 0.004)) * 2.6;
+      path(c, [[9, -12], ...pts(2, -16, 3, -10)], "#a9bcc4", "#5f737b", 0.9);
+      line(c, pts(21, -16.5, 25, -15.5), "#e2a33d", 2);
+      ellipse(c, 13, -12, 6, 4.2, "#a9bcc4", "#5f737b");
+      ellipse(c, 18.5, -16.5, 3, 2.8, "#a9bcc4", "#5f737b");
+      ellipse(c, 19.2, -17, 0.8, 0.8, "#33434a");
+      path(c, [...pts(10, -13, 16, -13), [10, -19 - sway * 1.6]], "#dce8ec", "#5f737b", 0.9);
+      line(c, pts(13, -8, 13, -4), "#8d6a26", 1.5);
+      ellipse(c, 13, -2.5, key, 2.2, "#e2b64e", "#8d6a26", 0.8);
+    },
     cog(c, sway, t) {
       for (let k = 0; k < 8; k++) {
         const a = (k * Math.PI) / 4 + t * 0.0008;
@@ -818,11 +930,44 @@
       line(c, pts(10, -9, 15 + sway, -19), "#735c46", 2.5);
       line(c, pts(11 + sway, -21, 19 + sway, -18), "#819291", 4);
     },
+    bell(c, sway) {
+      line(c, pts(13, -23, 13, -19), "#7a6348", 2);
+      ellipse(c, 13 + sway, -5.5, 2, 2, "#8d6a26");
+      path(
+        c,
+        [...pts(6, -7, 9, -11), ...pts(10, -18, 16, -18), ...pts(17, -11, 20, -7)],
+        "#e2b64e",
+        "#8d6a26",
+      );
+    },
     blueprint(c) {
       round(c, 5, -19, 16, 12, 1, "#5f8fb8", "#3d6285");
       line(c, pts(8, -16, 18, -16), "#e6f1f8", 1);
       ellipse(c, 11, -11.5, 2.2, 2.2, "#0000", "#e6f1f8");
       line(c, pts(15, -13, 18, -10), "#e6f1f8", 1);
+    },
+    sign(c, sway) {
+      const lean = sway * 1.2;
+      line(c, pts(15, 6, 15, -14), "#7a6348", 2.6);
+      path(
+        c,
+        [...pts(6, -22 + lean, 24, -22 - lean), ...pts(24, -12 - lean, 6, -12 + lean)],
+        "#e0c084",
+        "#7a6348",
+      );
+      line(c, pts(10, -17 + lean * 0.6, 20, -17 - lean * 0.6), "#7a6348", 1.4);
+    },
+    newspaper(c, sway) {
+      const y = sway * 0.3;
+      round(c, 3, -21 + y, 21, 15, 1, "#f7f4ea", "#7d7a6c");
+      line(c, pts(6, -18 + y, 21, -18 + y), "#4d4a42", 1.8);
+      for (const d of [-14.5, -12, -9.5])
+        for (const x of [6, 15]) line(c, pts(x, d + y, x + 6, d + y), "#9c988a", 1);
+    },
+    sketch(c, sway) {
+      round(c, 4, -20, 17, 13, 1, "#fffaf0", "#8a7c66");
+      line(c, [...pts(6, -10, 9.5, -15), ...pts(13, -10, 16, -14), [19, -10]], "#7d6a55", 1.3);
+      line(c, pts(17 + sway, -11, 23 + sway, -19), "#d9a441", 2);
     },
     books(c) {
       ["#a05a4b", "#5f8a6d", "#c79b4a"].forEach((color, k) =>
@@ -869,6 +1014,30 @@
       const up = Math.abs(Math.sin(t * 0.0032));
       ellipse(c, 14, -11 - up * 17, 4.2, 4.2, "#d9644f", "#8b3a2c");
       ellipse(c, 13, -12.5 - up * 17, 1.4, 1.1, "#ffe7d9");
+    },
+    kite(c, sway) {
+      kite(c, 15, -12, sway);
+    },
+    kiteAloft(c, sway, t) {
+      const x = 36 + Math.sin(t * 0.0011) * 6,
+        y = -74 + Math.cos(t * 0.0017) * 4;
+      line(c, [...pts(11, -9, 22, -28), [x, y]], "#fbf6e6", 1);
+      kite(c, x, y, sway);
+    },
+    coin(c, sway, t) {
+      // Up and into the water, then another from the pocket.
+      const f = Math.min(1, (t * 0.0006) % 1.6),
+        flying = (t * 0.0006) % 1.6 < 1;
+      const [x, y] = flying ? [11 + f * 20, -10 - Math.sin(f * Math.PI) * 20 + f * 6] : [12, -10];
+      ellipse(
+        c,
+        x,
+        y,
+        flying ? 0.8 + Math.abs(Math.cos(t * 0.02)) * 2 : 2.8,
+        2.8,
+        "#f0c648",
+        "#96721f",
+      );
     },
     lantern(c, sway, t) {
       glow(c, 14, -4, 12 + Math.sin(t * 0.004));
@@ -924,24 +1093,31 @@
     "kneading dough": ["dough"],
     "testing a honey loaf": ["loaf"],
     "packing warm rolls": ["rolls"],
+    "cooling loaves by the door": ["tray"],
     "casting a line": ["rod"],
     "watching kingfishers": ["spyglass"],
     "comparing river stones": ["pebble", "pebble"],
+    "mending a net": ["net"],
     "planting bulbs": ["trowel"],
     "watering seedlings": ["can"],
     "saving seeds": ["seeds"],
+    "planting seeds in old boots": ["boot"],
     "sorting brass gears": ["cog"],
     "testing a contraption": ["hammer"],
     "sketching blueprints": ["blueprint"],
+    "tuning the weather bell": ["bell", "hammer"],
     "cataloguing books": ["books"],
     "writing town history": ["quill"],
     "mending old pages": ["pages"],
+    "straightening crooked signs": ["sign"],
     "drawing a treasure map": ["chart"],
     "looking for lost buttons": ["lens"],
     "inventing a game": ["ball"],
+    "building a kite": ["kite"],
     "tinkering by lamplight": ["hammer", "lantern"],
     "reading by lamplight": ["book", "lantern"],
     "mapping the moonlit square": ["chart", "lantern"],
+    "tending the moonflowers": ["moonflower", "lantern"],
     "browsing the market": ["basket"],
     "investigating the letter": ["letter"],
     "watching fireflies": ["lantern"],
@@ -952,6 +1128,18 @@
     "skipping stones": ["skips"],
     "reading a book": ["book"],
     "looking through old maps": ["chart"],
+    "tossing a coin in the fountain": ["coin"],
+    "reading the Evermere Post": ["newspaper"],
+    "floating a paper boat": ["boat"],
+    "counting butterflies": ["butterflies"],
+    "sketching the rooftops": ["sketch"],
+    "watching the stars": ["spyglass"],
+    "feeding crumbs to the birds": ["birds"],
+    "whittling a wooden fish": ["carving"],
+    "picking wildflowers": ["posy"],
+    "winding up a tin bird": ["tinbird"],
+    "jotting down gossip": ["quill"],
+    "flying a kite": ["kiteAloft"],
     "stopping for an early tea": ["cup"],
     "stopping by for a warm roll": ["bun"],
     "taking a lunch break": ["bun"],

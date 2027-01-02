@@ -163,6 +163,7 @@ test("gear follows the activity, whoever does it, and never shows on the way", (
     "enjoying the water",
     "admiring flowers",
     "enjoying the fresh air",
+    "listening to the crickets",
     "starting the day",
     "looking for a friend",
     "taking some space",
@@ -371,6 +372,36 @@ test("a skipped stone lands on the water, never on the dock or the boat", () => 
   }
   // From the end of the dock no open water is in reach, so nothing is shown landing.
   assert.deepEqual(counts, [3, 3, 3, 3, 3, 0]);
+});
+test("a paper boat floats on the water from the bank, and stays in hand on the dock", () => {
+  const look = alone(),
+    { bank, dock: pier } = globalThis.TownMotion.PLACES.river,
+    hull = "#8b979c",
+    ring = "#f3fbf6cc";
+  const at = ([x, y, side], time) =>
+    look(0, "floating a paper boat", {
+      loc: "river",
+      position: { x, y, spot: [x, y, side] },
+      residents: [{ x, y, i: 0 }],
+      time,
+    });
+  for (const group of [bank, pier])
+    for (const spot of group.flat().filter((p) => p.length === 3))
+      for (let time = 0; time < 9000; time += 90) {
+        const calls = at(spot, time),
+          [around, ...more] = shapes(calls, ring);
+        assert(shapes(calls, hull).length, "There is a boat");
+        assert.equal(more.length, 0);
+        assert.equal(!!around, group === bank, "On the water at " + spot);
+        if (!around) continue;
+        for (const other of ["#a2875e", "#916846"].map((color) => shapes(calls, color)[0]))
+          assert(
+            Math.abs(around.x - other.x) > around.w + other.w ||
+              Math.abs(around.y - other.y) > around.h + other.h,
+            spot + ": against the dock or the boat",
+          );
+        assert(around.y - around.h > 536 && around.y + around.h < 597, "on the sand");
+      }
 });
 test("the river's moving highlights pass under the dock and the boat", () => {
   const order = colors(alone()(0, ""));

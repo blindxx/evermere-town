@@ -18,6 +18,7 @@
   // One definition for each neighbor. Saves depend on this order.
   // Rates in a routine are per half-hour, and recovery pulls toward a personal resting
   // mood. A late habit can be chosen once, at bedtime, never rerolled each half-hour.
+  // A pastime belongs to that neighbor alone, and turns up in free time at its place.
   // Named traits, so that no rule depends on a neighbor's number:
   //   solitary   time alone lifts their mood
   //   restless   repeating an activity wears on them more
@@ -40,7 +41,13 @@
       temper: 0.43,
       umbrella: { rain: 0.75, storm: 0.9 },
       goal: "Perfect a signature honey loaf",
-      work: ["kneading dough", "testing a honey loaf", "packing warm rolls"],
+      work: [
+        "kneading dough",
+        "testing a honey loaf",
+        "packing warm rolls",
+        "cooling loaves by the door",
+      ],
+      pastime: "feeding crumbs to the birds",
       project: "the honey loaf",
       achievement: "Mara's signature honey loaf emerges from the oven to rave reviews.",
       routine: {
@@ -70,7 +77,8 @@
       temper: 0.14,
       umbrella: { rain: 0.05, storm: 0.2 },
       goal: "Find the river's legendary blue fish",
-      work: ["casting a line", "watching kingfishers", "comparing river stones"],
+      work: ["casting a line", "watching kingfishers", "comparing river stones", "mending a net"],
+      pastime: "whittling a wooden fish",
       project: "the search for the blue fish",
       achievement: "Finn caught a remarkable blue fish, sketched it, and released it.",
       solitary: true,
@@ -100,7 +108,8 @@
       temper: 0.28,
       umbrella: { rain: 0.05, storm: 0.15 },
       goal: "Grow a garden everyone can share",
-      work: ["planting bulbs", "watering seedlings", "saving seeds"],
+      work: ["planting bulbs", "watering seedlings", "saving seeds", "planting seeds in old boots"],
+      pastime: "picking wildflowers",
       project: "the community garden",
       achievement: "Juniper opens a new community flower bed to everyone.",
       rainproof: true,
@@ -113,6 +122,7 @@
         wake: 6,
         rest: 5,
         drain: 2.3,
+        late: "tending the moonflowers",
       },
     },
     {
@@ -129,7 +139,13 @@
       temper: 0.76,
       umbrella: { rain: 0.25, storm: 0.7 },
       goal: "Build a self-ringing weather bell",
-      work: ["sorting brass gears", "testing a contraption", "sketching blueprints"],
+      work: [
+        "sorting brass gears",
+        "testing a contraption",
+        "sketching blueprints",
+        "tuning the weather bell",
+      ],
+      pastime: "winding up a tin bird",
       project: "the weather bell",
       achievement: "Otto's self-ringing bell actually works. Mostly.",
       routine: {
@@ -158,7 +174,13 @@
       temper: 0.37,
       umbrella: { rain: 0.8, storm: 0.9 },
       goal: "Write the first history of Evermere",
-      work: ["cataloguing books", "writing town history", "mending old pages"],
+      work: [
+        "cataloguing books",
+        "writing town history",
+        "mending old pages",
+        "straightening crooked signs",
+      ],
+      pastime: "jotting down gossip",
       project: "the town history",
       achievement: "Bea completes a new volume of the town's history.",
       solitary: true,
@@ -189,7 +211,13 @@
       temper: 0.49,
       umbrella: { rain: 0.2, storm: 0.6 },
       goal: "Map every secret corner of town",
-      work: ["drawing a treasure map", "looking for lost buttons", "inventing a game"],
+      work: [
+        "drawing a treasure map",
+        "looking for lost buttons",
+        "inventing a game",
+        "building a kite",
+      ],
+      pastime: "flying a kite",
       project: "the map of Evermere",
       achievement: "Pip reveals a new hidden corner on the secret map.",
       restless: true,
@@ -211,29 +239,39 @@
   // One definition for each activity. Its text is its permanent name: visitors read it, and
   // saves and recorded history keep it. So add new ones, and never reword or remove one.
   //   kind    work, rest, late (in the quiet hours), event (only during its event),
-  //           free (picked for free time) or other
+  //           free (picked for free time), pastime (free time of one neighbor) or other
   //   places  where it can happen. "home" is the neighbor's own cottage
   //   inside  it happens indoors. Visitors to the inn, bakery and library stay out front
+  //   from    the hour when it can begin
   //   until   the hour when it ends, on the same day. It cannot pass midnight
+  //   weather the kinds of weather it needs. It ends when they do
+  const DAYLIGHT = { from: 6, until: 19 },
+    DRY = ["Clear", "Cloudy", "Mist"];
   const ACTIVITIES = {
     "kneading dough": { kind: "work", places: ["bakery"], inside: true },
     "testing a honey loaf": { kind: "work", places: ["bakery"], inside: true },
     "packing warm rolls": { kind: "work", places: ["bakery"], inside: true },
+    "cooling loaves by the door": { kind: "work", places: ["bakery"], weather: DRY },
     "casting a line": { kind: "work", places: ["river"] },
     "watching kingfishers": { kind: "work", places: ["river"] },
     "comparing river stones": { kind: "work", places: ["river"] },
+    "mending a net": { kind: "work", places: ["river"] },
     "planting bulbs": { kind: "work", places: ["garden"] },
     "watering seedlings": { kind: "work", places: ["garden"] },
     "saving seeds": { kind: "work", places: ["garden"] },
+    "planting seeds in old boots": { kind: "work", places: ["garden"] },
     "sorting brass gears": { kind: "work", places: ["workshop"], inside: true },
     "testing a contraption": { kind: "work", places: ["workshop"], inside: true },
     "sketching blueprints": { kind: "work", places: ["workshop"], inside: true },
+    "tuning the weather bell": { kind: "work", places: ["workshop"] },
     "cataloguing books": { kind: "work", places: ["library"], inside: true },
     "writing town history": { kind: "work", places: ["library"], inside: true },
     "mending old pages": { kind: "work", places: ["library"], inside: true },
+    "straightening crooked signs": { kind: "work", places: ["library"] },
     "drawing a treasure map": { kind: "work", places: ["square"] },
     "looking for lost buttons": { kind: "work", places: ["square"] },
     "inventing a game": { kind: "work", places: ["square"] },
+    "building a kite": { kind: "work", places: ["square"] },
 
     "sleeping at home": { kind: "rest", places: ["home"], inside: true },
     "napping at home": { kind: "rest", places: ["home"], inside: true },
@@ -243,6 +281,7 @@
     "tinkering by lamplight": { kind: "late", places: ["workshop"], inside: true },
     "reading by lamplight": { kind: "late", places: ["library"], inside: true },
     "mapping the moonlit square": { kind: "late", places: ["square"] },
+    "tending the moonflowers": { kind: "late", places: ["garden"] },
     "taking a walk in the moonlight": { kind: "late", places: ["square"] },
 
     "sharing a dry corner": { kind: "event", places: ["inn"], inside: true },
@@ -254,17 +293,41 @@
     // Only while an old save finishes its kitten visit.
     "looking for the kitten": { kind: "event", places: ["garden"] },
 
-    // Free time picks at random from those at one place, in this order.
+    // Free time picks at random from those at one place that suit the hour and weather.
     "strolling around": { kind: "free", places: ["square"] },
     "watching the fountain": { kind: "free", places: ["square"] },
+    "tossing a coin in the fountain": { kind: "free", places: ["square"] },
     "drinking tea": { kind: "free", places: ["inn"] },
     "listening to conversation": { kind: "free", places: ["inn"] },
+    "reading the Evermere Post": { kind: "free", places: ["inn"] },
     "skipping stones": { kind: "free", places: ["river"] },
     "enjoying the water": { kind: "free", places: ["river"] },
+    "floating a paper boat": { kind: "free", places: ["river"], weather: DRY },
     "admiring flowers": { kind: "free", places: ["garden"] },
     "enjoying the fresh air": { kind: "free", places: ["garden"] },
+    "counting butterflies": { kind: "free", places: ["garden"], ...DAYLIGHT, weather: DRY },
+    "listening to the crickets": { kind: "free", places: ["garden"], from: 19, weather: DRY },
     "reading a book": { kind: "free", places: ["library"] },
     "looking through old maps": { kind: "free", places: ["library"] },
+    "sketching the rooftops": { kind: "free", places: ["library"], weather: DRY },
+    "watching the stars": {
+      kind: "free",
+      places: ["square", "river"],
+      from: 20,
+      weather: ["Clear"],
+    },
+
+    "feeding crumbs to the birds": {
+      kind: "pastime",
+      places: ["square"],
+      ...DAYLIGHT,
+      weather: DRY,
+    },
+    "whittling a wooden fish": { kind: "pastime", places: ["inn"] },
+    "picking wildflowers": { kind: "pastime", places: ["river"], ...DAYLIGHT, weather: DRY },
+    "winding up a tin bird": { kind: "pastime", places: ["garden"], ...DAYLIGHT, weather: DRY },
+    "jotting down gossip": { kind: "pastime", places: ["inn"] },
+    "flying a kite": { kind: "pastime", places: ["river"], ...DAYLIGHT, weather: DRY },
 
     "stopping for an early tea": { kind: "other", places: ["inn"], until: 6 },
     "starting the day": { kind: "other", places: ["inn", "square", "river", "garden"] },
@@ -285,6 +348,9 @@
   }
   // A choice is a place and an activity. This is the choice of one that has a single place.
   const only = (text) => [ACTIVITIES[text].places[0], text];
+  // Whether the hour and weather allow something that needs them.
+  const suits = (s, { from, until, weather }) =>
+    !(hour(s) < from || hour(s) >= until || (weather && !weather.includes(s.weather)));
   const freeTime = {};
   for (const [text, { kind, places }] of Object.entries(ACTIVITIES))
     if (kind === "free") for (const loc of places) (freeTime[loc] ??= []).push(text);
@@ -689,6 +755,12 @@
     );
   }
   const walk = "taking a walk in the moonlight";
+  // From its second meeting on, a tradition gathers for an hour and a half.
+  const underWay = (s, t) =>
+    day(s) > t.first &&
+    day(s) % t.every === t.first % t.every &&
+    hour(s) >= t.hour &&
+    hour(s) < t.hour + 1.5;
   function restChoice(s, i) {
     const a = s.people[i],
       r = PEOPLE[i].routine,
@@ -726,11 +798,13 @@
     if (held?.[i] && canHappen(s, held[i][1])) return held[i];
     const rest = restChoice(s, i);
     if (rest) return rest;
+    const joined = s.traditions.find((t) => a.activity === "joining " + t.name);
     if (
       a.loc.startsWith("home") ||
       now.kind === "late" ||
-      h >= now.until ||
+      !suits(s, now) ||
       !canHappen(s, a.activity) ||
+      (joined && !underWay(s, joined)) ||
       h === 12 ||
       h === 14 ||
       h === 17.5 ||
@@ -823,6 +897,13 @@
   function quietOpening(s) {
     return day(s) === 1 && !s.event && !s.chats?.length && !s.social?.length && !s.outings?.length;
   }
+  function freeActivity(s, i, loc) {
+    const { pastime } = PEOPLE[i],
+      fits = (text) => ACTIVITIES[text].places.includes(loc) && suits(s, ACTIVITIES[text]);
+    // At its own place, about half of that neighbor's free time.
+    if (fits(pastime) && chance(0.5)) return pastime;
+    return pick(freeTime[loc].filter(fits));
+  }
   function destination(s, i) {
     let p = PEOPLE[i],
       h = hour(s);
@@ -831,13 +912,7 @@
     if (e && chance(0.72)) {
       return eventActivities[e];
     }
-    let tradition = s.traditions.find(
-      (t) =>
-        day(s) >= t.first + 1 &&
-        day(s) % t.every === t.first % t.every &&
-        h >= t.hour &&
-        h < t.hour + 1.5,
-    );
+    let tradition = s.traditions.find((t) => underWay(s, t));
     if (tradition && chance(0.85)) return [tradition.loc, "joining " + tradition.name];
     // On a quiet first morning an already wandering neighbor may visit the bakery.
     if (h >= 9 && h < 10 && p.job !== "bakery" && quietOpening(s) && chance(0.45))
@@ -845,7 +920,7 @@
     if (h < 6 && p.routine.early) return chance(0.28) ? only(p.routine.early) : [p.job, p.work[0]];
     if (h < 8) return [chance(0.55) ? "inn" : p.favorite, "starting the day"];
     if (h < 12 || (h >= 14 && h < 17.5)) {
-      if (chance(0.82)) return [p.job, pick(p.work)];
+      if (chance(0.82)) return [p.job, pick(p.work.filter((text) => suits(s, ACTIVITIES[text])))];
     }
     if (h >= 12 && h < 14) {
       return [chance(0.55) ? "bakery" : "inn", "taking a lunch break"];
@@ -857,7 +932,7 @@
       return freeChoice(s, i, [s.people[pick(candidates)].loc, "looking for a friend"]);
     }
     let dest = pick([p.favorite, p.favorite, "square", "inn", "river", "garden", "library"]);
-    return freeChoice(s, i, [dest, pick(freeTime[dest])]);
+    return freeChoice(s, i, [dest, freeActivity(s, i, dest)]);
   }
   const moments = {
     square: [
@@ -891,6 +966,11 @@
       "discovered a smooth heart-shaped stone",
     ],
     inn: ["shared a pot of tea", "invented a peculiar toast", "swapped childhood stories"],
+  };
+  // Friendly moments that need a certain hour or weather. The others fit any.
+  const momentNeeds = {
+    "watched clouds and made up names for them": { ...DAYLIGHT, weather: ["Clear", "Cloudy"] },
+    "planted a row of flowers together": DAYLIGHT,
   };
   const special = {
     rain: "shared an umbrella and laughed at the puddles",
@@ -978,14 +1058,17 @@
       section = "Connections";
     } else {
       kind = "moment";
+      const fitting = (moments[loc] || moments.square).filter((text) =>
+        suits(s, momentNeeds[text] || {}),
+      );
       if (event && (event === "rain" || eventActivities[event]?.[0] === loc) && chance(0.7)) {
         const repeated = s.social?.slice(-4).some((row) => row.trigger === event);
-        if (repeated) topic = moments[loc][(s.tick + a + b) % moments[loc].length];
+        if (repeated) topic = fitting[(s.tick + a + b) % fitting.length];
         else {
           topic = special[event];
           trigger = event;
         }
-      } else topic = pick(moments[loc] || moments.square);
+      } else topic = pick(fitting);
       delta = 3 + Math.floor(Math.random() * 7);
       publish = chance(0.44) || !!event;
       section = "Little moments";
@@ -1648,12 +1731,7 @@
       }
     }
     for (let t of s.traditions) {
-      if (
-        day(s) > t.last &&
-        day(s) % t.every === t.first % t.every &&
-        h >= t.hour &&
-        h < t.hour + 1.5
-      ) {
+      if (day(s) > t.last && underWay(s, t)) {
         let ids = s.people.map((p, i) => (p.loc === t.loc ? i : -1)).filter((i) => i >= 0);
         if (ids.length >= 2) {
           t.last = day(s);

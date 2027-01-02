@@ -1008,6 +1008,7 @@ const ACTIVITY_GROUPS = {
   late: "Late at night",
   event: "During this event",
   free: "Free time",
+  pastime: "Own pastime",
   other: "Everyday",
 };
 function refreshSpots(target) {
