@@ -75,10 +75,12 @@ function openPage({
     style: {},
     attrs: {},
     listeners: {},
+    dataset: {},
     hidden: false,
     offsetWidth: 1000,
     offsetHeight: 660,
     classList: classList(),
+    querySelector: () => null,
     querySelectorAll: () => [],
     getContext: () => context,
     focus() {

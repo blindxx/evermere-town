@@ -204,3 +204,56 @@ test("a trait works for whichever neighbor has it, not for a neighbor's number",
   assert.deepEqual(having("crowdShy"), ["Bea"]);
   assert.deepEqual(having("rainproof"), ["Juniper"]);
 });
+test("an umbrella is a likelihood, by habit, kind of rain and mood, and never a certainty", () => {
+  const { PEOPLE, LOC, hasUmbrella } = Town,
+    places = Object.keys(LOC);
+  // How often a neighbor has one over many days and places. No dice of the town's are thrown.
+  const often = (i, mood, storm) =>
+    withRandom(
+      () => assert.fail("An umbrella must not use the town's random numbers"),
+      () => {
+        let yes = 0;
+        for (let day = 0; day < 400; day++)
+          for (const loc of places) {
+            const people = PEOPLE.map(() => ({ loc, mood }));
+            const event = storm ? { id: "rain" } : null;
+            const s = { tick: day * 48, weather: "Rain", event, people };
+            yes += hasUmbrella(s, i);
+            assert(!hasUmbrella({ ...s, weather: "Cloudy" }, i));
+          }
+        return yes / (400 * places.length);
+      },
+    );
+  for (const [i, { name, umbrella }] of PEOPLE.entries()) {
+    assert(umbrella.storm > umbrella.rain, name + " minds a rainstorm more");
+    for (const [storm, chance] of [umbrella.rain, umbrella.storm].entries()) {
+      const label = name + (storm ? " in a storm" : " in rain"),
+        [grumpy, content, delighted] = [10, 70, 95].map((mood) => often(i, mood, storm));
+      assert(Math.abs(content - chance) < 0.03, label + ": " + content);
+      assert(grumpy > content && content >= delighted, label);
+      for (const share of [grumpy, content, delighted]) assert(share > 0.02 && share < 0.98, label);
+    }
+  }
+  // Each has a roll of their own. Mara and Bea have almost the same habit, and still differ.
+  let differ = 0;
+  for (let day = 0; day < 400; day++) {
+    const people = PEOPLE.map(() => ({ loc: "square", mood: 70 })),
+      s = { tick: day * 48, weather: "Rain", event: null, people };
+    differ += hasUmbrella(s, 0) !== hasUmbrella(s, 4);
+  }
+  assert(differ > 400 * 0.25 && differ < 400 * 0.45, "Days apart: " + differ);
+});
+test("whether someone has an umbrella holds while they stay, and changes nothing", () =>
+  withRandom(seeded(5), () => {
+    const s = Town.fresh();
+    s.weather = "Rain";
+    const before = JSON.stringify(s),
+      all = () => s.people.map((_, i) => Town.hasUmbrella(s, i)),
+      first = all();
+    for (let n = 0; n < 5; n++) assert.deepEqual(all(), first);
+    assert.equal(JSON.stringify(s), before);
+    // Later that day, in the same place and mood.
+    s.tick += 3;
+    assert.equal(Town.day(s), 1);
+    assert.deepEqual(all(), first);
+  }));

@@ -316,7 +316,7 @@ const phone = "(max-width:780px)",
 test("event status strip follows the map and precedes resident label; pulse respects reduced motion", () => {
   assert.match(
     html,
-    /<\/canvas><div id="mapCues"><\/div><div id="mapTip" [^>]*hidden>.*?<\/div><\/div><div class="map-status" id="mapStatus"><div class="map-event" id="mapEvent" role="status"[^>]*hidden><\/div><div class="maphint" id="mapHint">/,
+    /<\/canvas><div id="mapPlaces" role="group"[^>]*><\/div><div id="mapCues"><\/div><div id="mapTip" [^>]*hidden>.*?<\/div><\/div><div class="map-status" id="mapStatus"><div class="map-event" id="mapEvent" role="status"[^>]*hidden><\/div><div class="maphint" id="mapHint">/,
   );
   assert.deepEqual(values(".map-event.event-arrival", "animation"), [
     "event-arrival 850ms ease-out 1",

@@ -2,8 +2,8 @@
   "use strict";
   // Draws the map. The page passes in everything a frame shows. Nothing here
   // changes it, and only the painted scenery is kept between frames.
-  const { PEOPLE, hour } = root.Town,
-    { ROADS } = root.TownMotion;
+  const { PEOPLE, LOC, hour } = root.Town,
+    { ROADS, BUILDINGS, DOORS, FOUNTAIN, FENCE, ASLEEP, whoIsAt } = root.TownMotion;
   // The map's own pixels. Places, roads and positions all use them.
   const W = 1000,
     H = 660;
@@ -343,7 +343,7 @@
         1.3,
       );
     }
-    ellipse(g, 498, 308, 28, 17, "#8c9b91", "#736b57", 2);
+    ellipse(g, FOUNTAIN.x, FOUNTAIN.y, FOUNTAIN.width, FOUNTAIN.height, "#8c9b91", "#736b57", 2);
     ellipse(g, 498, 304, 23, 13, "#80b6c1", "#d8e8d7", 2);
     round(g, 494, 282, 8, 21, 2, "#bbbca7");
     ellipse(g, 498, 283, 11, 5, "#e5dfc7");
@@ -378,16 +378,8 @@
       );
     }
     // cottage neighborhoods and shop fronts
-    cottage(103, 147, 0.64, "#f1d4af", "#ad7656");
-    cottage(94, 440, 0.67, "#e8e1bc", "#71938d");
-    cottage(862, 111, 0.65, "#f4e1b2", "#a87855");
-    cottage(113, 289, 0.62, "#e3d2af", "#77917b");
-    cottage(881, 400, 0.65, "#ecd4c7", "#987a94");
-    cottage(863, 280, 0.62, "#efd3a0", "#b99052");
-    cottage(292, 182, 1.02, "#f5d9af", "#bc7759", "BAKERY");
-    cottage(498, 100, 0.91, "#ede4be", "#7d9c73", "FIRE FLY");
-    cottage(228, 375, 0.95, "#dfd0b1", "#7b8d8a", "TINKERY");
-    cottage(708, 361, 1, "#e9d5b7", "#8a799a", "BOOKS");
+    for (const { x, y, size, wall, roof, board } of Object.values(BUILDINGS))
+      cottage(x, y, size, wall, roof, board);
     // garden plots
     round(g, 671, 123, 120, 71, 9, "#d7c19a", "#9e966e", 2);
     for (let r = 0; r < 2; r++)
@@ -402,16 +394,17 @@
         }
       }
     // The fence, with a gate where the path arrives.
+    const { left, right, top, bottom, gate } = FENCE;
     for (const side of [
       [
-        [666, 125],
-        [666, 194],
-        [718, 194],
+        [left, top],
+        [left, bottom],
+        [gate[0], bottom],
       ],
       [
-        [744, 194],
-        [797, 194],
-        [797, 125],
+        [gate[1], bottom],
+        [right, bottom],
+        [right, top],
       ],
     ])
       line(g, side, "#c5b17f", 3);
@@ -527,18 +520,6 @@
       [1040, 483],
     ],
   ];
-  const houses = [
-    [103, 147, 0.64],
-    [94, 440, 0.67],
-    [862, 111, 0.65],
-    [113, 289, 0.62],
-    [881, 400, 0.65],
-    [863, 280, 0.62],
-    [292, 182, 1.02],
-    [498, 100, 0.91],
-    [228, 375, 0.95],
-    [708, 361, 1],
-  ];
   // The dock and the boat, drawn over the water's moving highlights.
   function dock(c) {
     round(c, 485, 540, 39, 47, 3, "#a2875e", "#746749", 2);
@@ -585,7 +566,7 @@
     dock(c);
     if (h >= 6 && h < 20 && weather !== "Rain") {
       // Smoke wanders from real chimneys; tiny butterflies orbit the planted beds.
-      for (const [x, y, k] of [houses[6], houses[7]])
+      for (const { x, y, size: k } of [BUILDINGS.bakery, BUILDINGS.inn])
         for (let i = 0; i < 5; i++) {
           let f = (t * 0.00022 + i / 5) % 1;
           ellipse(
@@ -623,21 +604,134 @@
       );
     }
   }
-  function nightLights(c, t, night) {
+  // A door stands open while someone awake is inside, and as anyone steps through it.
+  function isOpen(loc, { town, positions }) {
+    const [x, y] = DOORS[loc];
+    return (
+      whoIsAt(loc, town, positions).inside.some((i) => !ASLEEP.has(town.people[i].activity)) ||
+      positions.some((p) => !p.inside && Math.hypot(p.x - x, p.y - y) < 12)
+    );
+  }
+  function openDoors(c, view) {
+    for (const [loc, { x, y, size }] of Object.entries(BUILDINGS)) {
+      if (!isOpen(loc, view)) continue;
+      c.save();
+      c.translate(x, y);
+      c.scale(size, size);
+      round(c, -9, -15, 20, 35, 3, "#57402e", "#5b5944", 1.2);
+      path(c, [...pts(-8, 19, 10, 19), ...pts(7, 8, -5, 8)], "#f3d79a66");
+      const leaf = [...pts(-9, -14, -18, -9), ...pts(-18, 25, -9, 19)];
+      path(c, leaf, "#8c6d49");
+      line(c, [...leaf, leaf[0]], "#5b5944", 1.2);
+      ellipse(c, -16, 8, 1.5, 1.8, "#e4c17d");
+      c.restore();
+    }
+  }
+  // Whose cottage it is, on the full map only.
+  function cottageNames(c) {
+    for (const [loc, { name, x, y }] of Object.entries(LOC)) {
+      if (!loc.startsWith("home")) continue;
+      const label = name.split(" ")[0];
+      c.font = "bold 10px Georgia";
+      const w = c.measureText(label).width + 12;
+      round(c, x - w / 2, y + 11, w, 15, 5, "#f6edcfd9", "#867f62", 0.8);
+      text(c, label, x, y + 19, "bold 10px Georgia", "#464c37");
+    }
+  }
+  // Points out a building: under the mouse, chosen, or with the followed neighbor inside.
+  function outline(c, { x, y, size }) {
+    const edge = [
+      [-45, 21],
+      [-45, -38],
+      [-60, -41],
+      [0, -92],
+      [23, -80],
+      [81, -28],
+      [68, -28],
+      [68, 10],
+      [45, 21],
+    ].map(([u, v]) => [x + u * size, y + v * size]);
+    for (const [color, width] of [
+      ["#2f4839", 5],
+      ["#fff5bc", 2.5],
+    ])
+      line(c, [...edge, edge[0]], color, width);
+  }
+  // What a building shows for a neighbor inside: the name of the one being followed, and a
+  // feeling or sleep over the roof.
+  function overRoofs(c, view) {
+    const { positions, thoughts, selected } = view,
+      taken = new Map();
+    const roof = (i) => {
+      const { x, y, size } = BUILDINGS[positions[i].loc];
+      return [x, y - 91 * size];
+    };
+    const named = positions[selected]?.inside;
+    if (named) {
+      const [x, y] = roof(selected);
+      nameLabel(c, PEOPLE[selected].name, x, Math.max(12, y - 7));
+    }
+    for (const { i, kind } of thoughts) {
+      if (!positions[i].inside) continue;
+      const loc = positions[i].loc,
+        before = taken.get(loc) || 0,
+        size = view.small ? 1.7 : 1,
+        [x, y] = roof(i);
+      taken.set(loc, before + 1);
+      const gap = named && positions[selected].loc === loc ? 20 + 4 * size : 6;
+      drawThought(c, x + gap + before * 24 * size, Math.max(21 * size, y + 6), 1, kind, size);
+    }
+  }
+  // Whether someone awake is there, inside or out front.
+  function inUse(loc, { town, positions }) {
+    const { inside, front } = whoIsAt(loc, town, positions);
+    return [...inside, ...front].some((i) => !ASLEEP.has(town.people[i].activity));
+  }
+  const powerOut = (town) => town.event?.id === "power";
+  // A building's windows shine while it is in use, and the others keep a faint glow.
+  function nightLights(c, view) {
+    const { town, time: t, darkness: night } = view;
     if (night <= 0.025) return;
     c.save();
-    c.globalAlpha = Math.min(0.8, night * 2.4);
-    for (const [x, y, k] of houses) {
+    for (const [loc, { x, y, size: k }] of powerOut(town) ? [] : Object.entries(BUILDINGS)) {
+      const lit = inUse(loc, view);
+      c.globalAlpha = Math.min(0.8, night * 2.4) * (lit ? 1 : 0.3);
       for (const wx of [-25, 28]) {
         ellipse(c, x + wx * k, y - 15 * k, 11 * k, 10 * k, "#f9d67632");
         round(c, x + (wx - 5) * k, y - 21 * k, 10 * k, 12 * k, 2, "#f9d889");
       }
+      if (lit && isOpen(loc, view)) round(c, x - 8 * k, y - 14 * k, 18 * k, 33 * k, 2, "#f9d88970");
     }
     c.restore();
     for (let i = 0; i < 18; i++) {
       let x = ((i * 151 + 55) % W) + Math.sin(t * 0.001 + i) * 6,
         y = 350 + ((i * 79) % 230) + Math.cos(t * 0.0013 + i) * 4;
       ellipse(c, x, y, 1.2 + Math.sin(t * 0.004 + i) * 0.65, 1.3, "#fff0a2aa");
+    }
+  }
+  // When the town loses power every window turns dark, at any hour. A building in use has a
+  // candle in each.
+  function candlelight(c, view) {
+    if (!powerOut(view.town)) return;
+    const t = view.reduced ? 0 : view.time;
+    for (const [loc, { x, y, size: k }] of Object.entries(BUILDINGS)) {
+      const lit = inUse(loc, view);
+      for (const wx of [-25, 28]) {
+        const px = x + wx * k,
+          py = y - 15 * k;
+        round(c, px - 5.5 * k, py - 6.5 * k, 11 * k, 13 * k, 2, "#2b3338");
+        if (!lit) continue;
+        // No two flames move together. A cottage's is a little large for its window, so that
+        // it can be seen on a phone.
+        const flicker = Math.sin(t * 0.009 + px) * 0.6 + Math.sin(t * 0.023 + px * 2) * 0.4,
+          size = Math.max(0.8, k),
+          at = (aside, down, w, h, color) =>
+            ellipse(c, px + aside, py + down, w * size, h * size, color);
+        at(0, 0, 22 + flicker * 3, 21 + flicker * 3, "#ffb84a30");
+        at(0, 0, 13 + flicker * 2, 13 + flicker * 2, "#ffc45c50");
+        at(flicker * 0.5, 1, 2.8, 5.8 + flicker * 1.1, "#ff9d2e");
+        at(flicker * 0.4, 2.4, 1.4, 3 + flicker * 0.6, "#fff3c0");
+      }
     }
   }
   // What a neighbor can hold. Each is drawn as if they stood at 0, 0 and faced right, with
@@ -788,18 +882,6 @@
       ellipse(c, 12, -17.5, 1.9, 3.4 + flicker * 0.5, "#ffb53d");
       ellipse(c, 12, -17, 0.9, 1.7, "#fff3c0");
     },
-    umbrella(c) {
-      line(c, pts(11, -8, 8, -44), "#6b5a45", 1.8);
-      c.beginPath();
-      c.arc(6, -37, 19, Math.PI, 0);
-      c.closePath();
-      c.fillStyle = "#c9574b";
-      c.fill();
-      c.strokeStyle = "#7c3129";
-      c.lineWidth = 1.2;
-      c.stroke();
-      line(c, [...pts(0, -37, 6, -56), [12, -37]], "#f0c9b6", 1);
-    },
     basket(c) {
       ellipse(c, 11, -8, 2.6, 2.6, "#d9644f");
       ellipse(c, 16, -9, 2.6, 2.6, "#7fa7c4");
@@ -836,7 +918,8 @@
     ];
   }
   // What each activity puts in someone's hands, found by its text like the rest of its
-  // definition. A second item goes in the other hand. Anything not listed needs none.
+  // definition. A second item goes in the other hand. Anything not listed needs none. What is
+  // held indoors stays out of sight until the town has interiors.
   const GEAR = {
     "kneading dough": ["dough"],
     "testing a honey loaf": ["loaf"],
@@ -859,7 +942,6 @@
     "tinkering by lamplight": ["hammer", "lantern"],
     "reading by lamplight": ["book", "lantern"],
     "mapping the moonlit square": ["chart", "lantern"],
-    "sharing a dry corner": ["umbrella"],
     "browsing the market": ["basket"],
     "investigating the letter": ["letter"],
     "watching fireflies": ["lantern"],
@@ -874,14 +956,20 @@
     "stopping by for a warm roll": ["bun"],
     "taking a lunch break": ["bun"],
     "celebrating Founders’ Day": ["pennant"],
+    "joining The shared loaf": ["loaf"],
+    "joining Seed-swap afternoon": ["seeds"],
+    "joining Make-do club": ["hammer"],
+    "joining The secret story circle": ["book"],
+    "joining Whisperbank lantern walk": ["lantern"],
+    "joining Teatime tales": ["cup"],
   };
-  // Only for someone who has arrived and stands still.
-  function drawGear(c, view, x, y, i, side) {
+  // Only for someone who has arrived and stands still. An umbrella takes the other hand.
+  function drawGear(c, view, { x, y, i, umbrella }, side) {
     const { activity } = view.town.people[i],
       t = view.time,
       sway = Math.sin(t * 0.006 + i) * 2;
     if (!Object.hasOwn(GEAR, activity)) return;
-    GEAR[activity].forEach((item, k) => {
+    GEAR[activity].slice(0, umbrella ? 1 : 2).forEach((item, k) => {
       c.save();
       c.translate(x, y);
       c.scale(k ? -side : side, 1);
@@ -889,7 +977,41 @@
       c.restore();
     });
   }
-  function drawResident(c, view, x, y, i) {
+  // Fades out on the way in, and back in on the way out, over the last few steps.
+  function doorway({ x, y }) {
+    const steps = Object.values(DOORS).map((door) => Math.hypot(x - door[0], y - door[1]));
+    return Math.min(1, 0.2 + Math.min(...steps) / 10);
+  }
+  // Each neighbor has an umbrella in their own color, held in the hand on this side. A shared
+  // one is wider, and held between the two.
+  function drawUmbrella(c, x, y, side, color, shared) {
+    c.save();
+    c.translate(x, y);
+    c.scale(shared ? -side * 1.4 : side, 1);
+    line(c, pts(11, -8, 7, -56), "#6b5a45", 1.8);
+    c.beginPath();
+    c.moveTo(-10, -39);
+    c.bezierCurveTo(-8, -58, 20, -58, 23, -39);
+    c.quadraticCurveTo(17, -43, 12, -39);
+    c.quadraticCurveTo(6.5, -43, 1, -39);
+    c.quadraticCurveTo(-4, -43, -10, -39);
+    c.closePath();
+    c.fillStyle = color;
+    c.fill();
+    c.strokeStyle = "#424a3d";
+    c.lineWidth = 1.2;
+    c.stroke();
+    line(c, [...pts(1, -39, 7, -53), [12, -39]], "#fff6df99", 1);
+    c.restore();
+  }
+  function nameLabel(c, name, x, y) {
+    const w = 42;
+    round(c, x - w / 2, y - 9, w, 17, 6, "#2f4839", "#f8f0d3");
+    text(c, name, x, y, "bold 11px Arial", "#fff6df");
+  }
+  // Draws one neighbor, and returns what belongs above everyone: their name and thought.
+  function drawResident(c, view, resident) {
+    const { x, y, i, umbrella } = resident;
     const { positions, selected, hover, ring, reduced, time: t } = view;
     let p = PEOPLE[i],
       { moving, arrived, spot } = positions[i];
@@ -901,6 +1023,8 @@
     const turn = meeting && !reduced && Math.sin(t * 0.003) * facing > 0;
     if (turn) bob += meeting.kind === "moment" ? -3 : angry ? -1 : 1;
     let yy = y + bob;
+    c.save();
+    c.globalAlpha = doorway(positions[i]);
     ellipse(c, x, y + 5, 12, 5, "#29483150");
     if (i === selected) {
       ellipse(c, x, y + 2, 18, 10, "#fff4bd60", "#fff5bc", 2.5);
@@ -986,19 +1110,20 @@
         "#8f7750",
       );
     }
-    if (arrived && !moving && !meeting) drawGear(c, view, x, y, i, facing || 1);
-    if (i === selected || i === hover) {
-      let w = 42;
-      round(c, x - w / 2, yy - 59, w, 17, 6, "#2f4839", "#f8f0d3");
-      text(c, p.name, x, yy - 50, "bold 11px Arial", "#fff6df");
-    }
-    const thought = view.thoughts.find((n) => n.i === i),
-      side = -(facing || 1);
-    if (thought) {
-      // Clear of the name label, when it shows.
-      const gap = i === selected || i === hover ? 22 : 11;
+    const side = -(facing || 1);
+    if (arrived && !moving && !meeting) drawGear(c, view, resident, -side);
+    if (umbrella) drawUmbrella(c, x, yy, side, p.color, umbrella === "shared");
+    c.restore();
+    return () => {
+      const named = i === selected || i === hover;
+      // Above an umbrella, except in an encounter, whose bubble would cover it there.
+      if (named) nameLabel(c, p.name, x, yy - (umbrella && !meeting ? 67 : 50));
+      const thought = view.thoughts.find((n) => n.i === i);
+      if (!thought) return;
+      // Clear of the name label or the umbrella, when one shows.
+      const gap = umbrella ? 26 : named ? 22 : 11;
       drawThought(c, x + side * gap, yy - 29, side, thought.kind, view.small ? 1.7 : 1);
-    }
+    };
   }
   // A small thought bubble beside the head, away from what they hold. Larger on a small map.
   function drawThought(c, x, y, side, kind, size) {
@@ -1033,6 +1158,8 @@
         "#9a6b12",
         0.9,
       );
+    const face = { tired: "🥱", napping: "😴", asleep: "💤" }[kind];
+    if (face) text(c, face, 0, 0.8, "12px sans-serif", "#37583f");
     if (kind === "upset")
       line(
         c,
@@ -1060,18 +1187,21 @@
   }
   // What the page passes in on each frame:
   //   town, positions   the saved town, and where TownMotion has put everyone
-  //   residents         who to draw, back to front: { x, y, i }
+  //   residents         who is outside, back to front: { x, y, i, umbrella }, where umbrella
+  //                     is "own", "shared" or false
   //   selected, hover   resident numbers, or -1
-  //   thoughts          { i, kind } for each small bubble beside a head
+  //   outlined          the places whose buildings to point out
+  //   thoughts          { i, kind } for each small bubble beside a head or over a roof
   //   ring              { person, age } in seconds after a tap, or null
   //   time, darkness    the animation clock in ms, and how dark it is (0 to 1)
   //   reduced           hold still for reduced motion
   //   small             whether the map is small on screen, so that thoughts stay readable
-  //   compass, routes   whether to show each
+  //   full              whether this is the full map, with its compass and cottage names
+  //   routes            whether to show where everyone is walking
   function draw(ctx, scenery, view) {
     const { town, positions, residents, time, darkness } = view;
     ctx.drawImage(scenery, 0, 0);
-    if (view.compass) {
+    if (view.full) {
       ctx.save();
       ctx.translate(943, 56);
       ellipse(ctx, 0, 0, 30, 30, "#f8edd1c9", "#88956c", 1.5);
@@ -1099,11 +1229,14 @@
       ctx.restore();
     }
     atmosphere(ctx, time, hour(town), town.weather);
+    openDoors(ctx, view);
+    if (view.full) cottageNames(ctx);
     if (darkness > 0.005) {
       ctx.fillStyle = "rgba(31,48,88," + darkness + ")";
       ctx.fillRect(0, 0, W, H);
-      nightLights(ctx, time, darkness);
+      nightLights(ctx, view);
     }
+    candlelight(ctx, view);
     if (town.weather === "Rain") {
       for (let i = 0; i < 75; i++) {
         let x = (i * 117 + time * 0.09) % W,
@@ -1128,7 +1261,17 @@
         if (p.waypoints.length) line(ctx, [[p.x, p.y], ...p.waypoints], PEOPLE[i].color, 3);
       });
     }
-    residents.forEach((p) => drawResident(ctx, view, p.x, p.y, p.i));
+    const { ring, selected } = view,
+      at = positions[selected];
+    const shown = new Set(at?.inside ? [...view.outlined, at.loc] : view.outlined);
+    for (const loc of shown) if (BUILDINGS[loc]) outline(ctx, BUILDINGS[loc]);
+    if (ring && positions[ring.person].inside) {
+      const { x, y } = BUILDINGS[positions[ring.person].loc];
+      drawRing(ctx, x, y, ring.age, view.reduced);
+    }
+    const above = residents.map((resident) => drawResident(ctx, view, resident));
+    above.forEach((show) => show());
+    overRoofs(ctx, view);
   }
   // Paints the scenery, then returns the function that draws one frame.
   function create(ctx) {

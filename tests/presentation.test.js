@@ -219,6 +219,49 @@ test("the map tip and screen readers get a strong feeling in words, and nothing 
   assert.equal(page.run("JSON.stringify(s)"), saved, "Presentation never writes to the town");
   assert.deepEqual(look(2, 11000), [ordinary(2), ""]);
 });
+test("the map tip says who is under an umbrella, and a shared one is held by one of the two", () => {
+  const page = openPage(),
+    tip = (i) => {
+      page.run("showTip({person:" + i + ",pinned:true})");
+      page.draw();
+      return page.elem("tipActivity").textContent;
+    },
+    held = () => JSON.parse(page.run("JSON.stringify(displayPos)")).sort((a, b) => a.i - b.i);
+  page.run(
+    "s.people.forEach(a=>Object.assign(a,{loc:'river',activity:'strolling around'}));" +
+      "Object.assign(s.people[5],{loc:'home5',activity:'resting at home'});" +
+      "positions=TownMotion.create(s.people,LOC);Town.hasUmbrella=(s,i)=>i===0||i===5",
+  );
+  assert.equal(tip(0), "Strolling around under an umbrella");
+  assert.equal(tip(1), "Strolling around");
+  assert.equal(tip(5), "Resting at home", "Nobody needs one indoors");
+  // On the way to work the umbrella shows, but the work is not done under it.
+  page.run(
+    "Object.assign(s.people[0],{loc:'bakery',activity:'kneading dough'});" +
+      "Object.assign(positions[0],{loc:'bakery',inside:false,arrived:false})",
+  );
+  assert.equal(tip(0), "Kneading dough");
+  assert.equal(held().find(({ i }) => i === 0).umbrella, "own");
+  page.run(
+    "Object.assign(s.people[0],{loc:'river',activity:'strolling around'});" +
+      "positions=TownMotion.create(s.people,LOC)",
+  );
+  page.draw();
+  assert.deepEqual(
+    held().map(({ umbrella }) => umbrella),
+    ["own", false, false, false, false],
+  );
+  // Two who share one have a single umbrella, whatever each would carry alone.
+  page.run(
+    "cues.visible=()=>[{id:1,tick:s.tick,loc:'river',kind:'moment',trigger:'rain',ids:[1,0]}]",
+  );
+  page.draw();
+  for (const i of [0, 1]) assert.match(tip(i), /^Spending time with \w+ under an umbrella$/);
+  assert.deepEqual(
+    held().map(({ umbrella }) => umbrella),
+    [false, "shared", false, false, false],
+  );
+});
 test("screen readers hear each feeling once, as it starts", () => {
   const page = openPage();
   const heard = [];

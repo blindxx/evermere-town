@@ -84,6 +84,7 @@ test("drawing changes nothing it is given, and the same frame always looks the s
             residents,
             selected: 2,
             hover: 4,
+            outlined: ["inn"],
             thoughts: [
               { i: 1, kind: "thinking" },
               { i: 4, kind: "proud" },
@@ -93,14 +94,14 @@ test("drawing changes nothing it is given, and the same frame always looks the s
             darkness,
             reduced,
             small: false,
-            compass: true,
+            full: true,
             routes: true,
           });
           const first = look(view);
           // The scenery comes first on every frame, and only once.
           assert.deepEqual([first[0][0], first[0].slice(2)], ["drawImage", [0, 0]]);
           assert.equal(first.filter(([name]) => name === "drawImage").length, 1);
-          look({ ...view, time: 99999, selected: 5, hover: -1, ring: null, compass: false });
+          look({ ...view, time: 99999, selected: 5, hover: -1, ring: null, full: false });
           assert.deepEqual(look(view), first);
           pictures.add(JSON.stringify(first));
         }
@@ -112,7 +113,7 @@ function alone() {
     { LOC, PEOPLE } = page.run("Town"),
     { ctx, calls } = recorder(),
     draw = page.run("TownMap").create(ctx);
-  return (i, activity, { position = {}, loc = "square", ...view } = {}) => {
+  return (i, activity, { position = {}, loc = "square", umbrella = false, ...view } = {}) => {
     const people = PEOPLE.map(() => ({ loc, activity })),
       // The same spot whatever they do, so that only what they hold differs.
       positions = page.run("TownMotion").create(
@@ -124,16 +125,17 @@ function alone() {
     draw({
       town: { ...page.town(), people },
       positions,
-      residents: [{ x: 500, y: 300, i }],
+      residents: [{ x: 500, y: 300, i, umbrella }],
       selected: -1,
       hover: -1,
+      outlined: [],
       thoughts: [],
       ring: null,
       time: 1300,
       darkness: 0,
       reduced: false,
       small: false,
-      compass: false,
+      full: false,
       routes: false,
       ...view,
     });
@@ -144,10 +146,12 @@ function alone() {
 const colors = (calls) =>
   calls.filter(([name]) => /^(fill|stroke)Style$/.test(name)).map(([, color]) => color);
 test("gear follows the activity, whoever does it, and never shows on the way", () => {
-  const { ACTIVITIES } = globalThis.Town,
+  const { ACTIVITIES, TRADITIONS } = globalThis.Town,
     gear = openPage().run("TownMap").GEAR,
-    look = alone();
-  // A new activity needs something to hold, or a place here among those that need nothing.
+    look = alone(),
+    gatherings = Object.values(TRADITIONS).map((name) => "joining " + name);
+  // A new activity or tradition needs something to hold, or a place here among those that
+  // need nothing.
   const nothing = [
     "sleeping at home",
     "napping at home",
@@ -164,11 +168,17 @@ test("gear follows the activity, whoever does it, and never shows on the way", (
     "taking some space",
     "out for a visit",
     "gathering in the square",
+    "sharing a dry corner",
+    "joining Fountain wishes",
   ];
-  assert.deepEqual([...Object.keys(gear), ...nothing].sort(), Object.keys(ACTIVITIES).sort());
+  assert.deepEqual(
+    [...Object.keys(gear), ...nothing].sort(),
+    [...Object.keys(ACTIVITIES), ...gatherings].sort(),
+  );
   const pictures = new Map();
   for (const activity of [
     ...Object.keys(ACTIVITIES),
+    ...gatherings,
     "joining Tea at Three",
     "exploring",
     "constructor",
@@ -194,6 +204,118 @@ test("gear follows the activity, whoever does it, and never shows on the way", (
   const line = "#e0684f";
   assert(pictures.get("casting a line").includes(line));
   assert(!pictures.get("watching kingfishers").includes(line));
+  // Tea is tea, alone or together.
+  assert.equal(pictures.get("joining Teatime tales"), pictures.get("drinking tea"));
+});
+test("an umbrella shows walking, standing and talking, and leaves one hand for gear", () => {
+  const { PEOPLE } = globalThis.Town,
+    look = alone();
+  const added = (i, activity, position, umbrella) => {
+    const plain = look(i, activity, { position }),
+      calls = look(i, activity, { position, umbrella });
+    const own = (calls) => colors(calls).filter((color) => color === PEOPLE[i].color).length;
+    return own(calls) - own(plain);
+  };
+  const meeting = { side: 1, offset: 0, kind: "moment" };
+  for (const i of PEOPLE.keys())
+    for (const position of [{}, { moving: true, arrived: false }, { meeting }])
+      for (const umbrella of ["own", "shared"])
+        assert.equal(added(i, "", position, umbrella), 1, PEOPLE[i].name + " " + umbrella);
+  // Otto reads with a lantern in the other hand, until that hand holds an umbrella.
+  const lantern = "#ffdf84",
+    reads = (umbrella) => colors(look(3, "reading by lamplight", { umbrella })).includes(lantern);
+  assert(reads(false));
+  assert(!reads("own"));
+  // Away from the other neighbor, so the two stay apart, or over both when it is shared.
+  const side = (umbrella) => {
+    const calls = look(0, "", { position: { meeting }, umbrella }),
+      canopy = calls.findIndex(([name, x, y]) => name === "moveTo" && x === -10 && y === -39);
+    return Math.sign(calls.slice(0, canopy).findLast(([name]) => name === "scale")[1]);
+  };
+  assert.deepEqual([side("own"), side("shared")], [1, -1]);
+  // A name shows above an umbrella, except in an encounter, whose bubble is up there.
+  const name = (view) => {
+    const calls = look(0, "", { selected: 0, ...view });
+    return 300 - calls.find(([name, words]) => name === "fillText" && words === "Mara")[3];
+  };
+  assert(name({}) < 56 && name({ position: { meeting } }) < 56);
+  assert(name({ umbrella: "own" }) > 62);
+  for (const umbrella of ["own", "shared"])
+    assert(name({ umbrella, position: { meeting } }) < 56, "In an encounter: " + umbrella);
+  // A thought shows beside an umbrella, not behind it.
+  const aside = (umbrella) => {
+    const calls = look(0, "", { umbrella, thoughts: [{ i: 0, kind: "glad" }] });
+    return Math.abs(calls.findLast(([name, , y]) => name === "translate" && y > 200)[1] - 500);
+  };
+  assert(aside(false) < 23 && aside("own") > 23);
+});
+test("names and thoughts show in front of everyone, umbrellas included", () => {
+  const { PEOPLE } = globalThis.Town,
+    calls = indoors([], {
+      selected: 0,
+      thoughts: [{ i: 0, kind: "proud" }],
+      residents: PEOPLE.map((_, i) => ({ x: 480 + i * 20, y: 300 + i, i, umbrella: "own" })),
+    });
+  const order = (found) => calls.findLastIndex(found),
+    figures = order(([name, color]) => name === "fillStyle" && color === PEOPLE[5].color);
+  assert(figures > 0);
+  assert(order(([name, words]) => name === "fillText" && words === "Mara") > figures);
+  assert(order(([name, x]) => name === "scale" && x === 1) > figures);
+});
+test("the tip and a tap allow for the size of an umbrella", () => {
+  const page = openPage(),
+    map = page.elem("map").listeners,
+    box = page.elem("mapTip");
+  Object.assign(box, { offsetWidth: 120, offsetHeight: 40 });
+  // No phone navigation, so the whole map is free.
+  page.elem(".mobile-nav").getBoundingClientRect = () => ({ top: 0, height: 0 });
+  page.run(
+    "action('pause',{paused:true});" +
+      "s.people.forEach((a,i)=>Object.assign(a,{loc:i?'inn':'river',activity:'strolling around'}));" +
+      "positions=TownMotion.create(s.people,LOC)",
+  );
+  const { x, y } = JSON.parse(page.run("JSON.stringify(positions[0])"));
+  const tap = (carried, aside) => {
+    page.run("Town.hasUmbrella=()=>" + carried + ";hideTip()");
+    page.draw();
+    map.pointerdown({ pointerType: "touch" });
+    map.click({ clientX: x + aside, clientY: y - 50 });
+    return page.run("tip?.person");
+  };
+  for (const aside of [-20, 0, 20]) {
+    assert.equal(tap(false, aside), undefined, "Open ground above their head");
+    assert.equal(tap(true, aside), 0);
+  }
+  const bottom = (carried) => {
+    page.run("Town.hasUmbrella=()=>" + carried + ";showTip({person:0,pinned:true})");
+    page.draw();
+    return Number(box.style.transform.match(/,(-?\d+)px/)[1]) + 40;
+  };
+  assert(bottom(false) < y - 59, "Above the name");
+  assert(bottom(true) < y - 76, "Above the name over an umbrella");
+});
+test("a tap picks a neighbor who is walking, where they are drawn at that moment", () => {
+  const page = openPage(),
+    map = page.elem("map").listeners;
+  page.elem(".mobile-nav").getBoundingClientRect = () => ({ top: 0, height: 0 });
+  page.run(
+    "s.people.forEach((a)=>Object.assign(a,{loc:'inn',activity:'strolling around'}));" +
+      "positions=TownMotion.create(s.people,LOC);" +
+      "Object.assign(s.people[1],{loc:'river'})",
+  );
+  const places = new Set();
+  for (let n = 0; n < 200; n++) {
+    page.draw();
+    const finn = JSON.parse(page.run("JSON.stringify({...positions[1],drawn:displayPos})"));
+    if (n < 100 || n % 20 || !finn.moving) continue;
+    const { x, y } = finn.drawn.find((p) => p.i === 1);
+    page.run("hideTip();selected=0");
+    map.pointerdown({ pointerType: "touch" });
+    map.click({ clientX: x, clientY: y - 17 });
+    assert.deepEqual([page.run("tip?.person"), page.run("selected")], [1, 1]);
+    places.add(x + "," + y);
+  }
+  assert(places.size > 2, "Finn kept walking");
 });
 // The shapes drawn in a color, wherever the drawing had moved to by then.
 function shapes(calls, wanted) {
@@ -405,4 +527,296 @@ test("each frame shows what the page knows: weather, night, names, taps, compass
   assert.equal(shows(route), true);
   page.run("toolsHidden=true");
   assert.equal(shows(route), false);
+});
+// Two neighbors at one place, and the picture of it.
+function indoors(people, { event, walking = {}, ...view } = {}) {
+  const page = openPage(),
+    { LOC, PEOPLE } = page.run("Town"),
+    { ctx, calls } = recorder(),
+    draw = page.run("TownMap").create(ctx);
+  const everyone = PEOPLE.map((_, i) => people[i] || { loc: "square", activity: "drinking tea" }),
+    positions = page.run("TownMotion").create(everyone, LOC);
+  // Someone on their way, where the test wants them.
+  for (const [i, at] of Object.entries(walking))
+    Object.assign(positions[i], { inside: false, arrived: false, moving: true, ...at });
+  calls.length = 0;
+  draw({
+    town: { ...page.town(), people: everyone, event: event ? { id: event } : null },
+    positions,
+    residents: positions.flatMap(({ x, y, inside }, i) => (inside ? [] : [{ x, y, i }])),
+    selected: -1,
+    hover: -1,
+    outlined: [],
+    thoughts: [],
+    ring: null,
+    time: 1300,
+    darkness: 0,
+    reduced: false,
+    small: false,
+    full: true,
+    routes: false,
+    ...view,
+  });
+  return [...calls];
+}
+test("a door stands open while someone awake is inside, and closes for sleep", () => {
+  const leaf = "#57402e",
+    open = (people) => shapes(indoors(people), leaf).length;
+  assert.equal(open([]), 0);
+  assert.equal(open([{ loc: "home0", activity: "sleeping at home" }]), 0);
+  assert.equal(open([{ loc: "bakery", activity: "taking a lunch break" }]), 0);
+  assert.equal(open([{ loc: "bakery", activity: "kneading dough" }]), 1);
+  assert.equal(
+    open([
+      { loc: "bakery", activity: "kneading dough" },
+      { loc: "home1", activity: "resting at home" },
+    ]),
+    2,
+  );
+  // It also opens for someone stepping through, who fades on the way, but not for a passer-by.
+  const [x, y] = globalThis.TownMotion.DOORS.home1;
+  const step = (away) => {
+    const calls = indoors([{ loc: "home1", activity: "sleeping at home" }], {
+      walking: { 0: { x, y: y + away } },
+    });
+    const coat = calls.findIndex(
+      ([name, color]) => name === "fillStyle" && color === globalThis.Town.PEOPLE[0].color,
+    );
+    const alpha = calls.slice(0, coat).findLast(([name]) => name === "globalAlpha")[1];
+    return [shapes(calls, leaf).length, Math.round(alpha * 10)];
+  };
+  assert.deepEqual(step(0), [1, 2]);
+  assert.deepEqual(step(4), [1, 6]);
+  assert.deepEqual(step(13), [0, 10]);
+});
+test("windows shine where someone is awake, or show candles there when the town loses power", () => {
+  const { BUILDINGS } = globalThis.TownMotion;
+  // How strongly the windows of each building are lit, both the same.
+  const light = (people, view) => {
+    const lit = {};
+    let alpha = 1;
+    for (const [name, ...args] of indoors(people, { darkness: 0.32, ...view })) {
+      if (name === "globalAlpha") alpha = args[0];
+      if (name !== "ellipse") continue;
+      for (const [loc, { x, y, size }] of Object.entries(BUILDINGS))
+        for (const side of [-25, 28])
+          if (
+            Math.abs(args[0] - (x + side * size)) < 0.01 &&
+            Math.abs(args[1] - (y - 15 * size)) < 0.01
+          ) {
+            assert([undefined, alpha].includes(lit[loc]), loc);
+            lit[loc] = alpha;
+          }
+    }
+    return lit;
+  };
+  const shining = (people, view) =>
+    Object.entries(light(people, view)).flatMap(([loc, alpha]) => (alpha > 0.5 ? [loc] : []));
+  assert.deepEqual(Object.keys(light([])).sort(), Object.keys(BUILDINGS).sort());
+  assert(Object.values(light([])).every((alpha) => alpha > 0.1 && alpha < 0.4));
+  const people = [
+    { loc: "workshop", activity: "tinkering by lamplight" },
+    { loc: "inn", activity: "drinking tea" },
+    { loc: "home2", activity: "sleeping at home" },
+  ];
+  assert.deepEqual(shining(people).sort(), ["inn", "workshop"]);
+  // The buildings with a dark pane, and those with a flame, in both windows.
+  const outage = (view) => {
+    const calls = indoors(people, { darkness: 0.32, event: "power", ...view });
+    return ["#2b3338", "#ff9d2e"].map((color) => {
+      const drawn = shapes(calls, color),
+        found = Object.entries(BUILDINGS).flatMap(([loc, { x, y, size }]) =>
+          [-25, 28].every((side) =>
+            drawn.some(
+              (one) =>
+                Math.abs(one.x - (x + side * size)) < 1 && Math.abs(one.y - (y - 15 * size)) < 3,
+            ),
+          )
+            ? [loc]
+            : [],
+        );
+      assert.equal(drawn.length, 2 * found.length);
+      return found.sort();
+    });
+  };
+  const all = Object.keys(BUILDINGS).sort();
+  for (const event of [null, "fireflies"]) assert.deepEqual(outage({ event }), [[], []]);
+  // Nobody lights a candle in their sleep.
+  assert.deepEqual(outage(), [all, ["inn", "workshop"]]);
+  assert.deepEqual(outage({ darkness: 0 }), [all, ["inn", "workshop"]], "Even at noon");
+  const electric = (event) => shapes(indoors(people, { darkness: 0.32, event }), "#f9d889").length;
+  assert.deepEqual([electric(null), electric("power")], [2 * all.length, 0]);
+  // The flame moves, unless someone asked for less motion.
+  const flame = (view) =>
+    JSON.stringify(shapes(indoors(people, { darkness: 0.32, event: "power", ...view }), "#ff9d2e"));
+  assert.notEqual(flame({ time: 1300 }), flame({ time: 1500 }));
+  assert.equal(flame({ time: 1300, reduced: true }), flame({ time: 1500, reduced: true }));
+  // An open door lets the light out.
+  const glow = (people) => shapes(indoors(people, { darkness: 0.32 }), "#f9d88970").length;
+  assert.deepEqual([glow(people), glow([people[1]])], [1, 0]);
+  // Someone awake at home has candles too, and a place everyone left goes dark.
+  people[1].loc = "square";
+  people[2].activity = "resting at home";
+  assert.deepEqual(outage(), [all, ["home2", "workshop"]]);
+});
+test("someone inside is not drawn, but their name, feeling and sleep show over the roof", () => {
+  const coat = globalThis.Town.PEOPLE[0].color,
+    words = (calls) => calls.filter(([name]) => name === "fillText").map(([, text]) => text);
+  const home = [{ loc: "home0", activity: "sleeping at home" }];
+  const plain = indoors(home),
+    shown = indoors(home, { selected: 0, thoughts: [{ i: 0, kind: "asleep" }] });
+  assert(!colors(plain).includes(coat));
+  assert(!colors(shown).includes(coat));
+  assert(!words(plain).includes("Mara"));
+  assert.deepEqual(
+    ["Mara", "💤"].filter((text) => words(shown).includes(text)),
+    ["Mara", "💤"],
+  );
+  // The cottage of a followed neighbor is pointed out, like a chosen building.
+  const edge = "#fff5bc",
+    edges = (calls) => colors(calls).filter((color) => color === edge).length;
+  assert.equal(edges(plain), 0);
+  assert.equal(edges(shown), 1);
+  assert.equal(edges(indoors(home, { selected: 0, outlined: ["home0", "inn"] })), 2);
+  for (const [kind, face] of [
+    ["napping", "😴"],
+    ["tired", "🥱"],
+  ])
+    assert(words(indoors(home, { thoughts: [{ i: 0, kind }] })).includes(face));
+  // Two at work under one roof each have a bubble of their own, side by side.
+  const at = (activity) => ({ loc: "workshop", activity });
+  for (const small of [false, true]) {
+    const origins = indoors([at("sketching blueprints"), at("sorting brass gears")], {
+      small,
+      thoughts: [
+        { i: 0, kind: "proud" },
+        { i: 1, kind: "glad" },
+      ],
+    })
+      .filter(([name], n, all) => name === "translate" && all[n + 1][0] === "scale")
+      .slice(-2)
+      .map(([, x]) => x);
+    // Each is about 21 wide.
+    assert(origins[1] - origins[0] >= 21 * (small ? 1.7 : 1), origins.join());
+  }
+});
+test("the full map names each cottage, and the mini map does not", () => {
+  const names = globalThis.Town.PEOPLE.map((p) => p.name + "'s"),
+    seen = (view) =>
+      indoors([], view)
+        .filter(([name, text]) => name === "fillText" && names.includes(text))
+        .map(([, text]) => text);
+  assert.deepEqual(seen().sort(), names.sort());
+  assert.deepEqual(seen({ full: false }), []);
+});
+test("a tap picks a drawn neighbor, then the building, then whoever is near", () => {
+  const page = openPage(),
+    map = page.elem("map").listeners;
+  page.run('action("pause",{paused:true})');
+  const put = (i, loc, activity) =>
+    page.run("Object.assign(s.people[" + i + "]," + JSON.stringify({ loc, activity }) + ")");
+  for (let i = 0; i < 6; i++) put(i, "square", "drinking tea");
+  put(0, "bakery", "kneading dough");
+  put(1, "bakery", "taking a lunch break");
+  page.run("positions=TownMotion.create(s.people,LOC)");
+  page.draw();
+  const { x, y } = JSON.parse(page.run("JSON.stringify(positions[1])")),
+    tap = (x, y) => {
+      map.pointerdown({ pointerType: "touch" });
+      map.click({ clientX: x, clientY: y });
+      page.draw();
+      return JSON.parse(page.run("JSON.stringify(tip)"));
+    };
+  const selected = () => page.run("selected"),
+    list = () => page.elem("tipPeople").innerHTML.replace(/<[^>]*>/g, "|");
+  // Finn stands in front of the bakery. A tap on Finn is for Finn.
+  assert.deepEqual(tap(x, y - 15), { person: 1, pinned: true });
+  assert.equal(selected(), 1);
+  // Right behind the door Mara is at work, but a tap there is for the bakery.
+  page.run("selected=5");
+  assert.deepEqual(tap(...page.run("TownMotion.DOORS.bakery")), { place: "bakery", pinned: true });
+  assert.equal(selected(), 5, "Looking inside follows nobody");
+  assert.match(list(), /\|Inside\|.*Mara.*Kneading dough.*Out front.*Finn.*Taking a lunch break/);
+  assert.equal(page.elem("tipName").textContent, "Crumb & Clover");
+  // The wall beside Finn is still the bakery, although Finn is within reach.
+  tap(330, 470);
+  assert.deepEqual(tap(x + 14, y - 30), { place: "bakery", pinned: true });
+  // The same tap again puts it away.
+  assert.equal(tap(...page.run("TownMotion.DOORS.bakery")), null);
+  // Near someone on open ground is still good enough, and nothing is nothing.
+  assert.deepEqual(tap(x, y + 10), { person: 1, pinned: true });
+  assert.equal(tap(330, 470), null);
+  // An empty cottage says so.
+  const { x: homeX, y: homeY } = page.run("TownMotion.BUILDINGS.home2");
+  assert.deepEqual(tap(homeX, homeY - 20), { place: "home2", pinned: true });
+  assert.match(list(), /Nobody is here right now/);
+  // Choosing a name from a list follows them, and the tip stays at their building.
+  tap(...page.run("TownMotion.DOORS.bakery"));
+  page.elem("tipPeople").onclick({
+    detail: 1,
+    target: { closest: () => ({ dataset: { neighbor: "0" } }) },
+  });
+  page.draw();
+  assert.deepEqual([selected(), page.run("tip.person")], [0, 0]);
+  assert.equal(page.elem("tipActivity").textContent, "Kneading dough");
+  assert.equal(page.elem("tipPeople").hidden, true);
+});
+test("a building's tip says what is behind a feeling, and goes with the mouse", () => {
+  const page = openPage(),
+    map = page.elem("map").listeners;
+  page.run(
+    "s.people.forEach((a,i)=>Object.assign(a,i?{loc:'square',activity:'drinking tea'}:" +
+      "{loc:'bakery',activity:'kneading dough'}));positions=TownMotion.create(s.people,LOC);" +
+      "cues.thoughts=()=>[{i:0,kind:'proud',cause:'achievement'}];selected=3",
+  );
+  page.draw();
+  const { x, y } = page.run("TownMotion.BUILDINGS.bakery"),
+    mouse = (clientX, clientY) => {
+      map.pointermove({ pointerType: "mouse", clientX, clientY });
+      page.draw();
+    },
+    people = page.elem("tipPeople"),
+    hidden = () => page.elem("mapTip").hidden;
+  const painted = watch(page),
+    edges = () => painted(() => page.draw()).filter((color) => color === "#fff5bc").length;
+  // The ring under Otto, who is being followed, has that color too.
+  const before = edges();
+  mouse(x, y - 30);
+  assert.match(people.innerHTML, /<b>Mara<\/b> · Kneading dough, proud of/);
+  assert.match(people.innerHTML, /role="group" aria-label="Inside"/);
+  assert.equal(people.inert, true, "Only a pinned list can be chosen from");
+  assert.equal(page.elem("map").style.cursor, "pointer");
+  assert.equal(edges(), before + 1);
+  mouse(330, 470);
+  assert.deepEqual([hidden(), edges()], [true, before]);
+  // Pinned, it stays when the mouse leaves, and its names can be chosen.
+  map.pointerdown({ pointerType: "mouse" });
+  map.click({ clientX: x, clientY: y - 30 });
+  mouse(330, 470);
+  assert.deepEqual([hidden(), people.inert], [false, false]);
+  // What is written about a neighbor is text, never markup.
+  page.run('s.people[0].activity="<i>kneading</i>";s.paused=true');
+  page.draw();
+  assert(people.innerHTML.includes("&lt;i&gt;kneading"));
+  assert(!people.innerHTML.includes("<i>"));
+});
+test("a finger may land just beside a cottage, and a mouse may not", () => {
+  const page = openPage(),
+    map = page.elem("map").listeners;
+  // The width of a phone's map.
+  page.elem("map").getBoundingClientRect = () => ({ width: 360, height: 237.6, left: 0, top: 0 });
+  page.run(
+    "s.people.forEach(a=>Object.assign(a,{loc:'square',activity:'drinking tea'}));" +
+      "positions=TownMotion.create(s.people,LOC)",
+  );
+  page.draw();
+  const { x, y } = page.run("TownMotion.BUILDINGS.home2"),
+    tap = (pointerType) => {
+      page.run("hideTip()");
+      map.pointerdown({ pointerType });
+      map.click({ clientX: (x - 55) * 0.36, clientY: (y - 10) * 0.36 });
+      return page.run("tip?.place");
+    };
+  assert.equal(tap("touch"), "home2");
+  assert.equal(tap("mouse"), undefined);
 });
