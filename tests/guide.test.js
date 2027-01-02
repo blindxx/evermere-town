@@ -32,6 +32,14 @@ test("guide reflects all current residents, ambitions, and events", () => {
   for (const [topic] of TOPICS) assert.ok(content(topic, T).includes("<h3>"));
   assert.equal(content("unknown", T), content("welcome", T));
 });
+test("the guide names each neighbor's own pastime", () => {
+  const cards = content("residents", T).split("<article>").slice(1);
+  assert.equal(cards.length, 6);
+  T.PEOPLE.forEach((p, i) => {
+    assert(cards[i].includes("<strong>" + p.name + " "), p.name);
+    assert(cards[i].includes("Pastime: " + p.pastime + "<"), p.pastime);
+  });
+});
 test("guide opens at the requested topic, navigates, closes, and restores focus", () => {
   let listener,
     focused = "";

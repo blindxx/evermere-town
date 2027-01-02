@@ -39,10 +39,10 @@
     "resting at home",
   ];
   // What one neighbor can be held to at any hour, and the places that fit it. Work and
-  // habits that belong to other neighbors are not among them.
+  // habits that belong to other neighbors are not among them, nor are their pastimes.
   function activities(town, person) {
     const T = root.Town,
-      own = ({ work, routine }) => [...work, routine.early, routine.late],
+      own = ({ work, pastime, routine }) => [...work, pastime, routine.early, routine.late],
       mine = own(T.PEOPLE[person]),
       others = T.PEOPLE.flatMap(own).filter((text) => !mine.includes(text));
     return Object.entries(T.ACTIVITIES).flatMap(([activity, { kind, places }]) =>

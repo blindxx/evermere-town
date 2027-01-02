@@ -910,12 +910,13 @@ test("the tools offer what fits each neighbor, with every place it can happen", 
   const s = Town.fresh(),
     texts = (town, i) => activities(town, i).map((c) => c.activity);
   const offered = new Set();
-  for (const [i, { work, routine }] of Town.PEOPLE.entries()) {
+  for (const [i, { work, pastime, routine }] of Town.PEOPLE.entries()) {
     const list = texts(s, i);
-    for (const own of [...work, routine.early, routine.late].filter(Boolean))
+    for (const own of [...work, pastime, routine.early, routine.late].filter(Boolean))
       assert.ok(list.includes(own), own);
     for (const [j, other] of Town.PEOPLE.entries())
-      if (j !== i) for (const text of other.work) assert.ok(!list.includes(text), text);
+      if (j !== i)
+        for (const text of [...other.work, other.pastime]) assert.ok(!list.includes(text), text);
     assert.equal(list.includes("taking a walk in the moonlight"), !!routine.late);
     for (const { activity, places } of activities(s, i)) {
       offered.add(activity);
@@ -1019,6 +1020,7 @@ onEverySandbox("the neighbor controls hold, release and set one neighbor", (page
   assert.equal(elem("devHeld").textContent, "No one is held.");
   assert.equal(elem("devRelease").disabled, true);
   assert.match(elem("devActivity").innerHTML, /kneading dough/);
+  assert.match(elem("devActivity").innerHTML, /"Own pastime".*feeding crumbs to the birds/);
   assert.doesNotMatch(elem("devActivity").innerHTML, /casting a line|During this event/);
   // Following someone else on the map offers what fits them.
   run("selectResident(1)");

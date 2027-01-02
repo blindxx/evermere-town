@@ -9,7 +9,7 @@
   const FORMAT = 1,
     // Names the rules that a half-hour was lived by. scripts/fingerprint.cjs
     // changes it whenever a seeded town would live differently.
-    RULES = "e8c26b34",
+    RULES = "08b0c8e2",
     // 360 town days, read at most 60 at a time to stay under Vercel's 4.5 MB reply.
     LIMIT = 360 * 48,
     PAGE = 60 * 48;

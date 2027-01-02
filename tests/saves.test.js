@@ -42,6 +42,13 @@ const towns = {
     s.social.some((e) => e.response === 2) &&
     s.people.some((p) => p.moodBand) &&
     s.outings.some((e) => e.progress),
+  // Seed 397, written by the pull request that added Juniper's habit, the pastimes and more
+  // kinds of work (3B.3B piece 7, part 1).
+  "3b3b-activities": (s) =>
+    s.outings.some((e) => e.topic === "tending the moonflowers") &&
+    s.outings.some((e) => e.ids[0] === 2 && e.loc === "square") &&
+    s.people[2].activity === "planting seeds in old boots" &&
+    s.people[5].activity === "building a kite",
 };
 test("every saved town is listed here", () => {
   const files = fs
@@ -181,6 +188,13 @@ const activities = [
   ["stopping for an early tea", "starting the day", "stopping by for a warm roll"],
   ["taking a lunch break", "looking for a friend", "taking some space"],
   ["celebrating Founders’ Day", "out for a visit", "gathering in the square"],
+  ["cooling loaves by the door", "mending a net", "planting seeds in old boots"],
+  ["tuning the weather bell", "straightening crooked signs", "building a kite"],
+  ["feeding crumbs to the birds", "whittling a wooden fish", "picking wildflowers"],
+  ["winding up a tin bird", "jotting down gossip", "flying a kite"],
+  ["tossing a coin in the fountain", "reading the Evermere Post", "floating a paper boat"],
+  ["counting butterflies", "sketching the rooftops"],
+  ["watching the stars", "listening to the crickets", "tending the moonflowers"],
 ].flat();
 test("every published activity is still known by the same words", () => {
   assert.deepEqual(
@@ -199,7 +213,8 @@ test("published activities, event moments and held moods stay valid", () => {
   };
   for (const [loc, topic, ids] of [
     ["inn", "stopping for an early tea", [0, 1]],
-    ["square", "taking a walk in the moonlight", [3, 4, 5]],
+    ["square", "taking a walk in the moonlight", [2, 3, 4, 5]],
+    ["garden", "tending the moonflowers", [2]],
     ["workshop", "tinkering by lamplight", [3]],
     ["library", "reading by lamplight", [4]],
     ["square", "mapping the moonlit square", [5]],
@@ -207,12 +222,42 @@ test("published activities, event moments and held moods stay valid", () => {
     for (const id of ids) opens(outing(id, loc, topic), topic);
   // A quiet first morning, from 9:30 to 11:30, records one resident at work.
   for (const [id, [loc, ...work]] of [
-    ["bakery", "kneading dough", "testing a honey loaf", "packing warm rolls"],
-    ["river", "casting a line", "watching kingfishers", "comparing river stones"],
-    ["garden", "planting bulbs", "watering seedlings", "saving seeds"],
-    ["workshop", "sorting brass gears", "testing a contraption", "sketching blueprints"],
-    ["library", "cataloguing books", "writing town history", "mending old pages"],
-    ["square", "drawing a treasure map", "looking for lost buttons", "inventing a game"],
+    [
+      "bakery",
+      "kneading dough",
+      "testing a honey loaf",
+      "packing warm rolls",
+      "cooling loaves by the door",
+    ],
+    ["river", "casting a line", "watching kingfishers", "comparing river stones", "mending a net"],
+    [
+      "garden",
+      "planting bulbs",
+      "watering seedlings",
+      "saving seeds",
+      "planting seeds in old boots",
+    ],
+    [
+      "workshop",
+      "sorting brass gears",
+      "testing a contraption",
+      "sketching blueprints",
+      "tuning the weather bell",
+    ],
+    [
+      "library",
+      "cataloguing books",
+      "writing town history",
+      "mending old pages",
+      "straightening crooked signs",
+    ],
+    [
+      "square",
+      "drawing a treasure map",
+      "looking for lost buttons",
+      "inventing a game",
+      "building a kite",
+    ],
   ].entries())
     for (const topic of work)
       for (const tick of [19, 23]) opens(outing(id, loc, topic, tick, { progress: true }), topic);

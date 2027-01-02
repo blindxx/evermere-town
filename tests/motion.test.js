@@ -164,6 +164,8 @@ test("each activity is done where it belongs", () => {
     belongs(text, "garden", (p) => !inBeds(p));
   for (const text of ["watching the fountain", "gathering in the square"])
     belongs(text, "square", (p) => dist(p, [498, 312]) < 60);
+  for (const text of ["feeding crumbs to the birds", "drawing a treasure map"])
+    belongs(text, "square", (p) => dist(p, [498, 312]) > 60);
   belongs("taking some space", "square", (p) => dist(p, [498, 312]) > 60);
 });
 test("a new place or a change of mind is walked to step by step, never jumped to", () => {

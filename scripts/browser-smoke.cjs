@@ -144,6 +144,72 @@ function observedTown() {
     return town;
   });
 }
+// A seeded town that comes to something by itself, before and after that half-hour, and the
+// roll that led to it. It is searched for, because neighbors live differently whenever the
+// town's rules change.
+function comesTo(happened, days) {
+  const T = globalThis.Town,
+    { withRandom } = require("../public/report");
+  const live = (seed, done) => {
+    let n = seed;
+    const random = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
+    return withRandom(random, () => {
+      const town = T.fresh();
+      while (town.tick < days * 48 && !done(town)) T.tick(town);
+      return { town, roll: n };
+    });
+  };
+  // Everything recorded in the half-hour that the town has just lived.
+  const now = (town) =>
+    [...(town.social || []), ...(town.chats || [])].filter((e) => e.tick === town.tick);
+  for (let seed = 1; seed <= 400; seed++) {
+    const { town } = live(seed, (town) => happened(town, now(town)));
+    if (!happened(town, now(town))) continue;
+    const before = live(seed, ({ tick }) => tick === town.tick - 1);
+    return { before: before.town, after: town, roll: before.roll };
+  }
+  throw Error("No seeded town comes to this");
+}
+const sandboxes = {
+  // Pip says sorry to Mara in the square by day, and neither meets anyone else just then.
+  apology: comesTo((town, now) => {
+    const theirs = now.filter((e) => e.ids.includes(0) || e.ids.includes(5)),
+      hour = globalThis.Town.hour(town);
+    return (
+      theirs.length === 1 &&
+      theirs[0].kind === "apology" &&
+      theirs[0].ids.join() === "5,0" &&
+      theirs[0].loc === "square" &&
+      hour >= 9 &&
+      hour < 18
+    );
+  }, 5),
+  // Pip and Otto argue, Pip gives Otto space at the library, and then says sorry. They remain
+  // rivals, and the day's paper has the story.
+  rivals: comesTo((town, now) => {
+    const last = now.find((e) => e.kind === "repair" && e.ids.join() === "5,3");
+    return (
+      last &&
+      town.social.some(
+        (e) =>
+          e.id > last.source && e.kind === "space" && e.ids.join() === "5,3" && e.loc === "library",
+      ) &&
+      town.news.some((n) => n.socialId === last.id && /remained rivals/.test(n.body))
+    );
+  }, 20),
+  // On the first morning, Pip and Finn have a moment or an argument at Whisperbank, and
+  // nobody else has anything to say.
+  morning: comesTo(
+    (town, now) =>
+      now.length === 1 &&
+      ["moment", "dispute"].includes(now[0].kind) &&
+      now[0].ids.join() === "5,1" &&
+      now[0].loc === "river" &&
+      town.tick > 17 &&
+      town.tick < 24,
+    0.5,
+  ),
+};
 const compared = (page) =>
   page.waitForFunction(() => document.querySelector("#standouts table"), null, { timeout: 20000 });
 const fits = async (page) =>
@@ -1334,26 +1400,20 @@ async function checkMap(browser, base, width, height, reducedMotion) {
     }
     if (width === 1360 || width === 390) {
       // A real ordinary-play apology that the old fixed order could never produce.
-      // Seed 13: Pip apologizes to Mara in Bellflower Square on tick 137.
-      const roll = await page.evaluate(() => {
-        const real = Math.random;
-        let n = 13;
-        try {
-          Math.random = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
-          const town = Town.fresh();
-          while (town.tick < 136) Town.tick(town);
+      const { before, roll } = sandboxes.apology,
+        { tick } = before;
+      await page.evaluate(
+        (town) =>
           localStorage.setItem(
             "evermere.sandbox.v1:" + EVERMERE_SANDBOX_SCOPE,
-            JSON.stringify(town),
-          );
-          return n;
-        } finally {
-          Math.random = real;
-        }
-      });
+            JSON.stringify({ ...town, lastReal: Date.now() }),
+          ),
+        before,
+      );
       await page.reload();
       await page.waitForFunction(
-        () => document.querySelector("#cloudGate").hidden && s.tick === 136,
+        (tick) => document.querySelector("#cloudGate").hidden && s.tick === tick,
+        tick,
       );
       const apology = await page.evaluate((n) => {
         const real = Math.random;
@@ -2223,36 +2283,29 @@ async function checkView(browser, base, width, height, scope) {
     );
     if (width !== 1024) {
       // Replay a real seeded dispute, a choice to give space, and a repair.
-      await page.evaluate((key) => {
-        const random = Math.random;
-        let n = 36;
-        try {
-          Math.random = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
-          const town = Town.fresh();
-          while (town.tick < 497) Town.tick(town);
-          town.paused = true;
-          town.traditions = [
-            "Teatime tales",
-            "Seed-swap afternoon",
-            "Fountain wishes",
-            "Whisperbank lantern walk",
-            "The shared loaf",
-            "The secret story circle",
-          ].map((name, i) => ({
-            name,
-            loc: ["inn", "garden", "square", "river", "bakery", "library"][i],
-            every: 2,
-            first: 1,
-            hour: 19,
-            founders: [0, 1],
-            gatherings: 18,
-            last: 3,
-          }));
-          localStorage.setItem(key, JSON.stringify(town));
-        } finally {
-          Math.random = random;
-        }
-      }, key);
+      const made = structuredClone(sandboxes.rivals.after);
+      made.paused = true;
+      made.traditions = [
+        "Teatime tales",
+        "Seed-swap afternoon",
+        "Fountain wishes",
+        "Whisperbank lantern walk",
+        "The shared loaf",
+        "The secret story circle",
+      ].map((name, i) => ({
+        name,
+        loc: ["inn", "garden", "square", "river", "bakery", "library"][i],
+        every: 2,
+        first: 1,
+        hour: 19,
+        founders: [0, 1],
+        gatherings: 18,
+        last: 3,
+      }));
+      await page.evaluate(
+        ([key, town]) => localStorage.setItem(key, town),
+        [key, JSON.stringify(made)],
+      );
       await page.reload();
       await ready();
       assert.equal(await page.locator("#encounterStatus").textContent(), "");
@@ -2393,21 +2446,14 @@ async function checkView(browser, base, width, height, scope) {
         await toggle.evaluate((el) => el.scrollIntoView({ block: "nearest", behavior: "instant" }));
       await toggle.click();
       assert(await feed.isVisible());
-      // Seed 2 naturally puts Finn and Pip at Whisperbank. Run the regular
+      // Finn and Pip are about to meet at Whisperbank. Run the regular
       // 1x clock over a five-minute boundary without clicking Step or Gather.
-      const seed = await page.evaluate((key) => {
-        const random = Math.random;
-        let n = 2;
-        try {
-          Math.random = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
-          const town = Town.fresh();
-          while (town.tick < 20) Town.tick(town);
-          localStorage.setItem(key, JSON.stringify(town));
-          return n;
-        } finally {
-          Math.random = random;
-        }
-      }, key);
+      const { before, roll } = sandboxes.morning;
+      await page.evaluate(
+        ([key, town]) =>
+          localStorage.setItem(key, JSON.stringify({ ...town, lastReal: Date.now() })),
+        [key, before],
+      );
       await page.reload();
       await ready();
       await page.evaluate(() => scrollTo(0, 0));
@@ -2418,7 +2464,7 @@ async function checkView(browser, base, width, height, scope) {
         const clock = Date.now;
         Math.random = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
         Date.now = () => clock() + 300000;
-      }, seed);
+      }, roll);
       const hasCue = () => document.querySelector("#encounterStatus").textContent.length > 0;
       await page.waitForFunction(
         () => document.querySelector("#encounterStatus").textContent.includes("Pip and Finn"),
@@ -2426,7 +2472,7 @@ async function checkView(browser, base, width, height, scope) {
         { timeout: 12000 },
       );
       assert.match(await page.locator("#encounterStatus").textContent(), /Pip and Finn/);
-      assert.equal((await state()).tick, 21);
+      assert.equal((await state()).tick, before.tick + 1);
       await page.screenshot({ path: path.join(screenshots, width + "-natural.png") });
       if (width >= 1150) {
         await page.waitForFunction(
@@ -2449,7 +2495,7 @@ async function checkView(browser, base, width, height, scope) {
         () => scrollY === 0 && !document.body.classList.contains("desktop-map-docked"),
       );
       const jumped = await state();
-      assert(jumped.tick > 21 && jumped.tick <= 69);
+      assert(jumped.tick > before.tick + 1 && jumped.tick <= before.tick + 49);
       assert(
         jumped.social.some(
           (e) =>
