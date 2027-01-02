@@ -146,10 +146,12 @@ function alone() {
 const colors = (calls) =>
   calls.filter(([name]) => /^(fill|stroke)Style$/.test(name)).map(([, color]) => color);
 test("gear follows the activity, whoever does it, and never shows on the way", () => {
-  const { ACTIVITIES } = globalThis.Town,
+  const { ACTIVITIES, TRADITIONS } = globalThis.Town,
     gear = openPage().run("TownMap").GEAR,
-    look = alone();
-  // A new activity needs something to hold, or a place here among those that need nothing.
+    look = alone(),
+    gatherings = Object.values(TRADITIONS).map((name) => "joining " + name);
+  // A new activity or tradition needs something to hold, or a place here among those that
+  // need nothing.
   const nothing = [
     "sleeping at home",
     "napping at home",
@@ -167,11 +169,16 @@ test("gear follows the activity, whoever does it, and never shows on the way", (
     "out for a visit",
     "gathering in the square",
     "sharing a dry corner",
+    "joining Fountain wishes",
   ];
-  assert.deepEqual([...Object.keys(gear), ...nothing].sort(), Object.keys(ACTIVITIES).sort());
+  assert.deepEqual(
+    [...Object.keys(gear), ...nothing].sort(),
+    [...Object.keys(ACTIVITIES), ...gatherings].sort(),
+  );
   const pictures = new Map();
   for (const activity of [
     ...Object.keys(ACTIVITIES),
+    ...gatherings,
     "joining Tea at Three",
     "exploring",
     "constructor",
@@ -197,6 +204,8 @@ test("gear follows the activity, whoever does it, and never shows on the way", (
   const line = "#e0684f";
   assert(pictures.get("casting a line").includes(line));
   assert(!pictures.get("watching kingfishers").includes(line));
+  // Tea is tea, alone or together.
+  assert.equal(pictures.get("joining Teatime tales"), pictures.get("drinking tea"));
 });
 test("an umbrella shows walking, standing and talking, and leaves one hand for gear", () => {
   const { PEOPLE } = globalThis.Town,
@@ -588,16 +597,31 @@ test("windows shine where someone is awake, and the inn turns to candles when it
     { loc: "home2", activity: "sleeping at home" },
   ];
   assert.deepEqual(shining(people).sort(), ["inn", "workshop"]);
-  const flames = (view) => shapes(indoors(people, { darkness: 0.32, ...view }), "#ffb53d").length;
-  assert.equal(flames(), 0);
+  // The flames in the inn's windows, and the windows that are dark.
+  const inn = (view) => {
+    const calls = indoors(people, { darkness: 0.32, ...view });
+    return ["#ff9d2e", "#2b3338"].map((color) => shapes(calls, color).length);
+  };
+  assert.deepEqual(inn(), [0, 0]);
   assert.deepEqual(shining(people, { event: "power" }), ["workshop"]);
-  assert.equal(flames({ event: "power" }), 2);
+  assert.deepEqual(inn({ event: "fireflies" }), [0, 0]);
+  assert.deepEqual(inn({ event: "power" }), [2, 2]);
+  assert.deepEqual(
+    inn({ event: "power", darkness: 0 }),
+    [2, 2],
+    "The sandbox can start it at noon",
+  );
+  // The flame moves, unless someone asked for less motion.
+  const flame = (view) =>
+    JSON.stringify(shapes(indoors(people, { darkness: 0.32, event: "power", ...view }), "#ff9d2e"));
+  assert.notEqual(flame({ time: 1300 }), flame({ time: 1500 }));
+  assert.equal(flame({ time: 1300, reduced: true }), flame({ time: 1500, reduced: true }));
   // An open door lets the light out.
   const glow = (people) => shapes(indoors(people, { darkness: 0.32 }), "#f9d88970").length;
   assert.deepEqual([glow(people), glow([people[1]])], [1, 0]);
-  // Nobody is there to light one.
+  // Nobody is there to light one, so the windows stay dark.
   people[1].loc = "square";
-  assert.equal(flames({ event: "power" }), 0);
+  assert.deepEqual(inn({ event: "power" }), [0, 2]);
 });
 test("someone inside is not drawn, but their name, feeling and sleep show over the roof", () => {
   const coat = globalThis.Town.PEOPLE[0].color,

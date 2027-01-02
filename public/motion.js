@@ -514,6 +514,9 @@
       if (!p.moving) moveOn(positions, i, seconds);
     });
   }
+  // How far apart two pairs stand when they talk at one place. The map bubbles in style.css
+  // count on it too.
+  const PAIR_GAP = 66;
   // How a recorded cause looks beside a neighbor's head, when it moved their mood this much.
   // The causes left out never do. Encounters have bubbles of their own, and tiredness is for
   // the way home.
@@ -559,7 +562,7 @@
         .map((e) => ({ e, started: null }));
       for (const cue of pending) {
         const group = pending.filter((c) => c.e.loc === cue.e.loc);
-        const offset = 66 * (group.indexOf(cue) - (group.length - 1) / 2);
+        const offset = PAIR_GAP * (group.indexOf(cue) - (group.length - 1) / 2);
         cue.plans = cue.e.ids.map((_, i) => ({ side: i ? 1 : -1, offset, kind: cue.e.kind }));
       }
       feelings = town.people.flatMap(({ cause }, i) =>
@@ -674,6 +677,7 @@
     whoIsAt,
     ASLEEP,
     encounterCues,
+    PAIR_GAP,
     ROADS,
     BUILDINGS,
     DOORS,

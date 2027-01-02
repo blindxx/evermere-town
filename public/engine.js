@@ -407,6 +407,16 @@
     );
     return s;
   }
+  // What neighbors found at each place. Being there is the activity "joining" and its name.
+  const TRADITIONS = {
+    square: "Fountain wishes",
+    bakery: "The shared loaf",
+    garden: "Seed-swap afternoon",
+    workshop: "Make-do club",
+    library: "The secret story circle",
+    river: "Whisperbank lantern walk",
+    inn: "Teatime tales",
+  };
   const moodLabels = ["Grumpy", "Uneasy", "Quiet", "Content", "Delighted"];
   const thresholds = [25, 45, 65, 85];
   const buffer = 2;
@@ -1037,15 +1047,7 @@
       chance(0.25) &&
       !s.traditions.some((x) => x.loc === loc)
     ) {
-      let name = {
-        square: "Fountain wishes",
-        bakery: "The shared loaf",
-        garden: "Seed-swap afternoon",
-        workshop: "Make-do club",
-        library: "The secret story circle",
-        river: "Whisperbank lantern walk",
-        inn: "Teatime tales",
-      }[loc];
+      let name = TRADITIONS[loc];
       if (name) {
         let every = pick([2, 3, 4]);
         s.traditions.push({
@@ -1925,6 +1927,7 @@
     LOC,
     PEOPLE,
     ACTIVITIES,
+    TRADITIONS,
     activityInfo,
     canHappen,
     EVENTS,

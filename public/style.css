@@ -2539,6 +2539,7 @@ footer button[hidden] {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  container-type: inline-size;
 }
 /* The hint ignores the pointer over the map. Only the followed name opens a profile. */
 .maphint .speaker {
@@ -2674,14 +2675,19 @@ footer button[hidden] {
   outline: 3px solid #fff;
   box-shadow: 0 0 0 5px #2f4839;
 }
+/* A bubble sits over its pair. Where two pairs talk at one place and the map is small, each
+   moves aside only as far as the other needs, and its tail stays with its pair. Pairs stand
+   6.6% of the map apart, which is PAIR_GAP. */
 .map-cue {
+  --cue-width: 44px;
   position: absolute;
+  left: calc(var(--cue-x) + var(--cue-pair) * max(0px, var(--cue-width) + 2px - 6.6%));
   pointer-events: auto;
   transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
   padding: 0;
-  width: 44px;
+  width: var(--cue-width);
   height: 35px;
   border-radius: 16px;
   background: var(--cue-paper);
@@ -2696,6 +2702,11 @@ footer button[hidden] {
   content: "";
   position: absolute;
   bottom: -6px;
+  left: clamp(
+    3px,
+    50% - 5.5px - var(--cue-pair) * max(0px, var(--cue-width) + 2px - 6.6cqw),
+    100% - 14px
+  );
   width: 9px;
   height: 9px;
   transform: rotate(45deg);
@@ -3019,8 +3030,8 @@ footer button[hidden] {
     font-size: 14px;
   }
   .map-cue {
+    --cue-width: 33px;
     height: 30px;
-    width: 33px;
     font-size: 17px;
   }
   .map-tip {
@@ -3040,7 +3051,7 @@ footer button[hidden] {
   }
 }
 body.desktop-map-docked .map-cue {
-  width: 32px;
+  --cue-width: 32px;
   height: 29px;
   font-size: 16px;
 }

@@ -1659,7 +1659,7 @@ function initFeed() {
 // after a tap or an opened bubble. The feed keeps the full story.
 let tip = null,
   returningFocus = false;
-const { BUILDINGS } = TownMotion;
+const { BUILDINGS, PAIR_GAP } = TownMotion;
 // The one umbrella two neighbors laugh under in a rainstorm, or a neighbor's own.
 const sharing = (i) => talking.find((e) => e.trigger === "rain" && e.ids.includes(i));
 const underUmbrella = (i) => !!sharing(i) || Town.hasUmbrella(s, i);
@@ -1963,18 +1963,12 @@ function drawEncounters() {
   for (const e of active) {
     const [mark, label, paper, ink] = symbols[e.kind];
     const site = LOC[e.loc],
-      group = active.filter((other) => other.loc === e.loc);
-    const offset = group.indexOf(e) - (group.length - 1) / 2;
-    const center = site.x + (positions[e.ids[0]].meeting?.offset || 0);
-    const left = "calc(" + center / 10 + "% + " + offset * (smallMap() ? 27 : 6) + "px)";
+      apart = positions[e.ids[0]].meeting?.offset || 0;
     const description =
       label + ": " + e.ids.map((i) => PEOPLE[i].name).join(" and ") + ", " + site.name;
     const id = "cue-" + e.id;
     seen.add(id);
-    if ($(id)) {
-      $(id).style.left = left;
-      continue;
-    }
+    if ($(id)) continue;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "map-cue";
@@ -1986,8 +1980,10 @@ function drawEncounters() {
       ink +
       ";--cue-paper:" +
       paper +
-      ";left:" +
-      left +
+      ";--cue-x:" +
+      (site.x + apart) / 10 +
+      "%;--cue-pair:" +
+      apart / PAIR_GAP +
       ";top:" +
       Math.max(11, (site.y - 88) / 6.6) +
       "%";
