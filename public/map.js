@@ -1024,20 +1024,14 @@
       line(c, [...pts(11, -9, 22, -28), [x, y]], "#fbf6e6", 1);
       kite(c, x, y, sway);
     },
-    coin(c, sway, t) {
-      // Up and into the water, then another from the pocket.
-      const f = Math.min(1, (t * 0.0006) % 1.6),
-        flying = (t * 0.0006) % 1.6 < 1;
-      const [x, y] = flying ? [11 + f * 20, -10 - Math.sin(f * Math.PI) * 20 + f * 6] : [12, -10];
-      ellipse(
-        c,
-        x,
-        y,
-        flying ? 0.8 + Math.abs(Math.cos(t * 0.02)) * 2 : 2.8,
-        2.8,
-        "#f0c648",
-        "#96721f",
-      );
+    coin(c, sway, t, y) {
+      // Up and into the water from any side, then another from the pocket.
+      const f = (t * 0.0006) % 1.6,
+        flying = f < 1,
+        fall = (FOUNTAIN.y - y + 10) * f,
+        [u, v] = flying ? [11 + f * 22, -10 + fall - Math.sin(f * Math.PI) * 20] : [12, -10],
+        spin = flying ? 0.8 + Math.abs(Math.cos(t * 0.02)) * 2 : 2.8;
+      ellipse(c, u, v, spin, 2.8, "#f0c648", "#96721f");
     },
     lantern(c, sway, t) {
       glow(c, 14, -4, 12 + Math.sin(t * 0.004));

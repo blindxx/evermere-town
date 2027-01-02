@@ -2446,7 +2446,7 @@ async function checkView(browser, base, width, height, scope) {
         await toggle.evaluate((el) => el.scrollIntoView({ block: "nearest", behavior: "instant" }));
       await toggle.click();
       assert(await feed.isVisible());
-      // Finn and Pip are at Whisperbank by themselves. Run the regular
+      // Finn and Pip are about to meet at Whisperbank. Run the regular
       // 1x clock over a five-minute boundary without clicking Step or Gather.
       const { before, roll } = sandboxes.morning;
       await page.evaluate(

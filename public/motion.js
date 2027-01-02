@@ -252,7 +252,7 @@
     "counting butterflies": { stay: 18 },
     "listening to the crickets": { stay: 28 },
     "watching the stars": { stay: 28 },
-    "feeding crumbs to the birds": { stay: 26 },
+    "feeding crumbs to the birds": { at: "lanes" },
     "picking wildflowers": { stay: 12 },
     "jotting down gossip": { thinks: true },
     "flying a kite": { at: "lanes" },

@@ -163,6 +163,30 @@ test("an activity ends when its hour, its event or the night is over", () => {
   assert.notEqual(next("watching the stars", 21, null, "Cloudy"), "watching the stars");
 });
 
+// The hours and weather that Scott approved with the list of activities.
+test("the activities that need an hour or weather are these, and no others", () => {
+  const dry = ["Clear", "Cloudy", "Mist"],
+    byDay = [6, 19, dry];
+  const needs = Object.entries(T.ACTIVITIES)
+    .filter(([, a]) => a.from !== undefined || a.until !== undefined || a.weather)
+    .map(([text, { from, until, weather }]) => [text, [from, until, weather]]);
+  assert.deepEqual(Object.fromEntries(needs), {
+    "cooling loaves by the door": [undefined, undefined, dry],
+    "floating a paper boat": [undefined, undefined, dry],
+    "sketching the rooftops": [undefined, undefined, dry],
+    "listening to the crickets": [19, undefined, dry],
+    "watching the stars": [20, undefined, ["Clear"]],
+    "counting butterflies": byDay,
+    "feeding crumbs to the birds": byDay,
+    "picking wildflowers": byDay,
+    "winding up a tin bird": byDay,
+    "flying a kite": byDay,
+    "stopping for an early tea": [undefined, 6, undefined],
+    "stopping by for a warm roll": [undefined, 10, undefined],
+    "celebrating Founders’ Day": [undefined, 19, undefined],
+  });
+});
+
 test("joining a tradition ends when its gathering does", () => {
   const joining = "joining Teatime tales";
   function next(day, hour) {

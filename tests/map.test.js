@@ -403,6 +403,33 @@ test("a paper boat floats on the water from the bank, and stays in hand on the d
         assert(around.y - around.h > 536 && around.y + around.h < 597, "on the sand");
       }
 });
+test("a coin lands in the fountain from every side, and the birds stay off the water", () => {
+  const look = alone(),
+    { PLACES, FOUNTAIN } = globalThis.TownMotion,
+    inWater = ({ x, y }) =>
+      ((x - FOUNTAIN.x) / FOUNTAIN.width) ** 2 + ((y - FOUNTAIN.y) / FOUNTAIN.height) ** 2 < 1;
+  const at = (activity, [x, y, side], time) =>
+    look(0, activity, {
+      loc: "square",
+      position: { x, y, spot: [x, y, side] },
+      residents: [{ x, y, i: 0 }],
+      time,
+    });
+  const spots = (group) => PLACES.square[group].flat().filter((p) => p.length === 3);
+  assert.equal(spots("fountain").length, 6);
+  for (const spot of spots("fountain")) {
+    const coin = (time) => shapes(at("tossing a coin in the fountain", spot, time), "#f0c648")[0];
+    // One toss takes 1/0.0006 ms. This is its last moment, and then a new coin in hand.
+    assert(inWater(coin(1660)), spot + ": " + JSON.stringify(coin(1660)));
+    assert(Math.abs(coin(1700).x - spot[0]) < 13 && coin(1700).y < spot[1], "In hand at " + spot);
+  }
+  for (const spot of spots("lanes"))
+    for (let time = 0; time < 4000; time += 100) {
+      const birds = shapes(at("feeding crumbs to the birds", spot, time), "#94775d");
+      assert.equal(birds.length, 2);
+      for (const bird of birds) assert(!inWater(bird), spot + ": " + JSON.stringify(bird));
+    }
+});
 test("the river's moving highlights pass under the dock and the boat", () => {
   const order = colors(alone()(0, ""));
   const water = order.lastIndexOf("#e3f5e57c");
