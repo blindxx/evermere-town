@@ -294,6 +294,29 @@ test("the tip and a tap allow for the size of an umbrella", () => {
   assert(bottom(false) < y - 59, "Above the name");
   assert(bottom(true) < y - 76, "Above the name over an umbrella");
 });
+test("a tap picks a neighbor who is walking, where they are drawn at that moment", () => {
+  const page = openPage(),
+    map = page.elem("map").listeners;
+  page.elem(".mobile-nav").getBoundingClientRect = () => ({ top: 0, height: 0 });
+  page.run(
+    "s.people.forEach((a)=>Object.assign(a,{loc:'inn',activity:'strolling around'}));" +
+      "positions=TownMotion.create(s.people,LOC);" +
+      "Object.assign(s.people[1],{loc:'river'})",
+  );
+  const places = new Set();
+  for (let n = 0; n < 200; n++) {
+    page.draw();
+    const finn = JSON.parse(page.run("JSON.stringify({...positions[1],drawn:displayPos})"));
+    if (n < 100 || n % 20 || !finn.moving) continue;
+    const { x, y } = finn.drawn.find((p) => p.i === 1);
+    page.run("hideTip();selected=0");
+    map.pointerdown({ pointerType: "touch" });
+    map.click({ clientX: x, clientY: y - 17 });
+    assert.deepEqual([page.run("tip?.person"), page.run("selected")], [1, 1]);
+    places.add(x + "," + y);
+  }
+  assert(places.size > 2, "Finn kept walking");
+});
 // The shapes drawn in a color, wherever the drawing had moved to by then.
 function shapes(calls, wanted) {
   const found = [],

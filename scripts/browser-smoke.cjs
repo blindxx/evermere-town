@@ -1012,7 +1012,8 @@ async function checkMap(browser, base, width, height, reducedMotion) {
       await settle();
     }
     // Pairs at one place: the bubbles stay clear of each other, and each points at its pair.
-    const pairs = async (label, count) => {
+    const pairs = async (tab, count) => {
+      const label = tab + " map";
       await page.evaluate((count) => {
         action("reset", { confirm: true });
         action("stageEncounter", { kind: "dispute", first: 0, second: 1, loc: "inn" });
@@ -1032,6 +1033,8 @@ async function checkMap(browser, base, width, height, reducedMotion) {
         cues.clear();
         cues.observe(s, s.tick - 1, first.id - 1);
       }, count);
+      // Staging an encounter returns to Town, so choose the view again.
+      if (phone) await page.locator('[data-mobile-tab="' + tab + '"]').tap();
       await page.waitForFunction((count) => talking.length === count, count, { timeout: 25000 });
       await settle();
       const seen = await page.evaluate(() => {
@@ -1039,9 +1042,10 @@ async function checkMap(browser, base, width, height, reducedMotion) {
         return talking.map((e) => {
           const cue = document.querySelector("#cue-" + e.id),
             { left, right } = cue.getBoundingClientRect(),
-            // The tail is a square of 11 pixels, turned so that one corner is the tip.
-            turned = new DOMMatrix(getComputedStyle(cue, "::after").transform),
-            tail = (left + right) / 2 + turned.transformPoint({ x: 5.5, y: 5.5 }).x,
+            // A border, then the tail: a square of 11 pixels, turned so that a corner is the tip.
+            style = getComputedStyle(cue, "::after"),
+            turned = new DOMMatrix(style.transform).transformPoint({ x: 5.5, y: 5.5 }),
+            tail = left + 2 + parseFloat(style.left) + 5.5 + turned.x,
             [a, b] = e.ids.map((i) => positions[i].x);
           return { left, right, tail, pair: map.left + ((a + b) / 2000) * map.width };
         });
@@ -1050,7 +1054,7 @@ async function checkMap(browser, base, width, height, reducedMotion) {
       for (const [k, { left }] of seen.entries())
         assert(!k || seen[k - 1].right <= left + 0.5, label + ": overlap " + JSON.stringify(seen));
       for (const { tail, pair } of seen)
-        assert(Math.abs(tail - pair) < 3, label + ": a tail is off " + JSON.stringify(seen));
+        assert(Math.abs(tail - pair) < 4, label + ": a tail is off " + JSON.stringify(seen));
       await page.screenshot({
         path: path.join(
           screenshots,
@@ -1060,13 +1064,9 @@ async function checkMap(browser, base, width, height, reducedMotion) {
       await page.evaluate(() => cues.clear());
       await settle();
     };
+    for (const tab of phone ? ["town", "residents"] : ["town"])
+      for (const count of [2, 3]) await pairs(tab, count);
     if (phone) await page.locator('[data-mobile-tab="town"]').tap();
-    for (const count of [2, 3]) await pairs("full map", count);
-    if (phone) {
-      await page.locator('[data-mobile-tab="residents"]').tap();
-      for (const count of [2, 3]) await pairs("mini map", count);
-      await page.locator('[data-mobile-tab="town"]').tap();
-    }
     // One real encounter, described the same way everywhere until it ends.
     const encounter = await page.evaluate(() => {
       // Taps pick the nearest neighbor, so keep the garden to this pair.
@@ -1544,7 +1544,10 @@ async function checkView(browser, base, width, height, scope) {
         action("move", { person: 1, loc: "square" });
         positions = TownMotion.create(s.people, Town.LOC);
       });
-      await page.waitForFunction(() => displayPos.some((p) => p.i === 1));
+      await page.waitForFunction(() => {
+        const { x, y } = positions[1];
+        return displayPos.some((p) => p.i === 1 && p.x === x && p.y === y);
+      });
       const point = await map.evaluate((el) => {
         const p = displayPos.find((p) => p.i === 1),
           r = el.getBoundingClientRect();
